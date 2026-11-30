@@ -1,0 +1,673 @@
+/**
+ * Seeko Proxy Bridge for Egern (`seeko.bridge/1`)
+ *
+ * Dual-mode Egern ES Module script (`export default async function (ctx)`):
+ * 1. `http_request` on `https?://bridge.seeko.internal/v1/...`:
+ *    Serves local status/drain/ack/clear endpoints directly inside Egern's NE
+ *    without touching any external server. Protected by `X-Seeko-Token`.
+ * 2. `http_response` on whitelisted JSON endpoints:
+ *    Redacts sensitive query parameters, trims oversized tracking subtrees if
+ *    needed, and appends HAR-compatible entries into a sharded bounded ring
+ *    buffer in `ctx.storage` (auto-evicting oldest items on overflow).
+ *
+ * Always fails open on `http_response` so normal browsing is never interrupted.
+ */
+
+const PROTOCOL = "seeko.bridge/1";
+const PROVIDER = "egern";
+const BRIDGE_HOST = "bridge.seeko.internal";
+const META_KEY = "seeko_bridge_meta_v1";
+const ITEM_KEY_PREFIX = "seeko_bridge_item_v1_";
+
+const DEFAULT_MAX_ITEMS = 120;
+const DEFAULT_MAX_TOTAL_BYTES = 3_500_000; // ~3.5 MB, safely within iOS NE memory cap
+const DEFAULT_MAX_ENTRY_BYTES = 240_000; // < Seeko HARArchive.maximumBodyBytes (262,144)
+const DEFAULT_DRAIN_LIMIT = 50;
+const MAX_DRAIN_LIMIT = 100;
+
+/**
+ * Default endpoint allowlist aligned with `Tools/RulePackages/xiaohongshu-ios.json` (rev 11).
+ * Can be overridden by Seeko-generated module YAML via `ctx.env.ENDPOINTS_JSON`.
+ */
+const DEFAULT_ENDPOINTS = [
+  { host: "rec.xiaohongshu.com", method: "GET", path: "/api/sns/v6/homefeed", statuses: [200] },
+  { host: "rec.xiaohongshu.com", method: "GET", path: "/api/sns/v4/note/videofeed", statuses: [200] },
+  { host: "edith.xiaohongshu.com", method: "GET", path: "/api/sns/v1/note/imagefeed", statuses: [200] },
+  { host: "edith.xiaohongshu.com", method: "POST", path: "/api/sns/v1/note/detailfeed/preload", statuses: [200] },
+  { host: "edith.xiaohongshu.com", method: "GET", path: "/api/sns/v4/note/user/posted", statuses: [200] },
+  { host: "edith.xiaohongshu.com", method: "GET", path: "/api/sns/v5/note/comment/list", statuses: [200] },
+  { host: "edith.xiaohongshu.com", method: "GET", path: "/api/sns/v3/note/comment/sub_comments", statuses: [200] },
+  { host: "edith.xiaohongshu.com", method: "POST", path: "/api/sns/v1/note/like", statuses: [200] },
+  { host: "edith.xiaohongshu.com", method: "POST", path: "/api/sns/v1/note/collect", statuses: [200] },
+  { host: "edith.xiaohongshu.com", method: "GET", path: "/api/sns/agentspark/dot/messages/anchor", statuses: [200] },
+  { host: "so.xiaohongshu.com", method: "GET", path: "/api/sns/v10/search/notes", statuses: [200] },
+];
+
+/**
+ * Query parameter names that carry credentials/signatures and must never be buffered.
+ */
+const SENSITIVE_PARAM_TOKENS = [
+  "token",
+  "auth",
+  "cookie",
+  "session",
+  "secret",
+  "password",
+  "passwd",
+  "credential",
+  "ticket",
+  "sig",
+  "sign",
+  "signature",
+  "apikey",
+  "api_key",
+  "access_key",
+  "x-s",
+  "x-t",
+  "x-b3",
+  "x-sign",
+  "sid",
+  "device_id",
+  "did",
+];
+
+/**
+ * Non-content telemetry/tracking keys pruned only when a response exceeds MAX_ENTRY_BYTES.
+ */
+const PRUNABLE_JSON_KEYS = new Set([
+  "ads_info",
+  "ad_info",
+  "track_id",
+  "trace_id",
+  "xsec_token",
+  "xsec_source",
+  "debug_info",
+  "ext_info",
+  "extra_info",
+  "log_extra",
+  "rec_extra",
+  "recommend_info",
+  "widget_info",
+  "live_info",
+  "video_info_v2",
+  "stream",
+  "media_info",
+  "image_scene_list",
+  "info_list",
+]);
+
+export default async function (ctx) {
+  const rawUrl = String(ctx?.request?.url || "");
+  const parsed = parseUrlSafe(rawUrl);
+  if (!parsed) return;
+
+  // 1. Bridge control endpoints (`http_request` on virtual host `bridge.seeko.internal`)
+  if (parsed.host === BRIDGE_HOST && !ctx.response) {
+    return ctx.respond(await handleBridgeRequest(ctx, parsed));
+  }
+
+  // 2. Passive capture path (`http_response` on whitelisted JSON endpoints)
+  if (ctx.response) {
+    try {
+      await handleCaptureResponse(ctx, parsed);
+    } catch (_err) {
+      // Fail-open: never disturb or block user browsing traffic.
+    }
+    return;
+  }
+}
+
+// MARK: - Bridge Control Endpoints (`http_request`)
+
+async function handleBridgeRequest(ctx, parsed) {
+  const env = ctx?.env || {};
+  const expectedToken = String(env.BRIDGE_TOKEN || "").trim();
+  if (!expectedToken || expectedToken === "REPLACE_WITH_SEEKO_PAIRING_TOKEN") {
+    return jsonResponse(503, {
+      protocol: PROTOCOL,
+      provider: PROVIDER,
+      error: "bridge_token_not_configured",
+      message: "Set BRIDGE_TOKEN in Egern module env before connecting from Seeko.",
+    });
+  }
+
+  const providedToken = getHeader(ctx.request.headers, "x-seeko-token");
+  if (!timingSafeEqual(providedToken, expectedToken)) {
+    return jsonResponse(401, {
+      protocol: PROTOCOL,
+      provider: PROVIDER,
+      error: "unauthorized",
+    });
+  }
+
+  const method = String(ctx.request.method || "GET").toUpperCase();
+  const path = parsed.path;
+  const limits = readLimits(env);
+  const meta = loadMeta(ctx.storage);
+
+  if (method === "GET" && path === "/v1/status") {
+    return jsonResponse(200, {
+      protocol: PROTOCOL,
+      provider: PROVIDER,
+      ready: true,
+      queuedCount: meta.items.length,
+      totalBytes: meta.totalBytes,
+      droppedCount: meta.droppedCount,
+      maxItems: limits.maxItems,
+      maxTotalBytes: limits.maxTotalBytes,
+      oldestSeq: meta.items.length > 0 ? meta.items[0].seq : null,
+      newestSeq: meta.items.length > 0 ? meta.items[meta.items.length - 1].seq : null,
+      updatedAt: meta.updatedAt,
+    });
+  }
+
+  if (method === "GET" && path === "/v1/drain") {
+    const afterSeq = parseNonNegativeInt(parsed.query.get("after"), 0);
+    const requestedLimit = parsePositiveInt(parsed.query.get("limit"), DEFAULT_DRAIN_LIMIT);
+    const limit = Math.min(requestedLimit, MAX_DRAIN_LIMIT);
+
+    const eligible = meta.items.filter((item) => item.seq > afterSeq);
+    const slice = eligible.slice(0, limit);
+    const entries = [];
+    let lastSeq = afterSeq;
+
+    for (const ref of slice) {
+      lastSeq = ref.seq;
+      const stored = storageGetJSON(ctx.storage, ITEM_KEY_PREFIX + ref.seq);
+      if (stored && stored.request && stored.response) {
+        entries.push(stored);
+      }
+    }
+
+    return jsonResponse(200, {
+      protocol: PROTOCOL,
+      provider: PROVIDER,
+      entries,
+      nextCursor: lastSeq,
+      hasMore: eligible.length > slice.length,
+      totalQueued: meta.items.length,
+      droppedCount: meta.droppedCount,
+    });
+  }
+
+  if (method === "POST" && path === "/v1/ack") {
+    let payload = null;
+    try {
+      payload = await readRequestJSON(ctx.request);
+    } catch (_err) {
+      return jsonResponse(400, {
+        protocol: PROTOCOL,
+        provider: PROVIDER,
+        error: "invalid_json",
+      });
+    }
+
+    const upToSeq = Number(payload?.upToSeq);
+    if (!Number.isInteger(upToSeq) || upToSeq < 0) {
+      return jsonResponse(400, {
+        protocol: PROTOCOL,
+        provider: PROVIDER,
+        error: "invalid_upToSeq",
+      });
+    }
+
+    let acknowledged = 0;
+    const kept = [];
+    let remainingBytes = 0;
+
+    for (const ref of meta.items) {
+      if (ref.seq <= upToSeq) {
+        storageDelete(ctx.storage, ITEM_KEY_PREFIX + ref.seq);
+        acknowledged += 1;
+      } else {
+        kept.push(ref);
+        remainingBytes += ref.bytes;
+      }
+    }
+
+    meta.items = kept;
+    meta.totalBytes = remainingBytes;
+    meta.updatedAt = new Date().toISOString();
+    saveMeta(ctx.storage, meta);
+
+    return jsonResponse(200, {
+      protocol: PROTOCOL,
+      provider: PROVIDER,
+      acknowledged,
+      remainingCount: meta.items.length,
+      remainingBytes: meta.totalBytes,
+    });
+  }
+
+  if (method === "POST" && path === "/v1/clear") {
+    const cleared = meta.items.length;
+    for (const ref of meta.items) {
+      storageDelete(ctx.storage, ITEM_KEY_PREFIX + ref.seq);
+    }
+    meta.items = [];
+    meta.totalBytes = 0;
+    meta.updatedAt = new Date().toISOString();
+    saveMeta(ctx.storage, meta);
+
+    return jsonResponse(200, {
+      protocol: PROTOCOL,
+      provider: PROVIDER,
+      cleared,
+      remainingCount: 0,
+      remainingBytes: 0,
+    });
+  }
+
+  return jsonResponse(404, {
+    protocol: PROTOCOL,
+    provider: PROVIDER,
+    error: "not_found",
+  });
+}
+
+// MARK: - Passive Response Capture (`http_response`)
+
+async function handleCaptureResponse(ctx, parsed) {
+  const env = ctx?.env || {};
+  const method = String(ctx.request.method || "GET").toUpperCase();
+  const status = Number(ctx.response.status || 0);
+  const endpoints = readEndpoints(env);
+
+  if (!matchesAnyEndpoint(endpoints, method, parsed.host, parsed.path, status)) {
+    return;
+  }
+
+  const contentType = getHeader(ctx.response.headers, "content-type").toLowerCase();
+  if (contentType && !contentType.includes("json") && !contentType.includes("text/plain")) {
+    return;
+  }
+
+  const rawBody = await readResponseText(ctx.response);
+  if (!rawBody) return;
+
+  const limits = readLimits(env);
+  const prepared = prepareJSONBody(rawBody, limits.maxEntryBytes);
+  if (!prepared) return;
+
+  const sanitizedUrl = sanitizeUrl(parsed);
+  const entry = {
+    startedDateTime: new Date().toISOString(),
+    request: {
+      method,
+      url: sanitizedUrl,
+    },
+    response: {
+      status,
+      content: {
+        mimeType: "application/json",
+        text: prepared.text,
+      },
+    },
+  };
+
+  if (prepared.trimmed) {
+    entry._trimmedByBridge = true;
+  }
+
+  // Capture JSON POST body for small interaction/preload requests (e.g. note/like, note/collect).
+  if (method === "POST") {
+    const reqType = getHeader(ctx.request.headers, "content-type").toLowerCase();
+    if (reqType.includes("application/json")) {
+      const reqText = await readRequestText(ctx.request);
+      if (reqText && utf8ByteLength(reqText) <= 16_384 && isValidJSON(reqText)) {
+        entry.request.postData = {
+          mimeType: "application/json",
+          text: reqText,
+        };
+      }
+    }
+  }
+
+  enqueueEntry(ctx.storage, entry, limits);
+}
+
+// MARK: - Sharded Bounded Ring Buffer
+
+function loadMeta(storage) {
+  const raw = storageGetJSON(storage, META_KEY);
+  if (
+    raw &&
+    typeof raw === "object" &&
+    Number.isInteger(raw.nextSeq) &&
+    Array.isArray(raw.items)
+  ) {
+    return {
+      nextSeq: raw.nextSeq,
+      totalBytes: Number.isFinite(raw.totalBytes) ? raw.totalBytes : 0,
+      droppedCount: Number.isFinite(raw.droppedCount) ? raw.droppedCount : 0,
+      updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : null,
+      items: raw.items,
+    };
+  }
+  return {
+    nextSeq: 1,
+    totalBytes: 0,
+    droppedCount: 0,
+    updatedAt: null,
+    items: [],
+  };
+}
+
+function saveMeta(storage, meta) {
+  storageSetJSON(storage, META_KEY, meta);
+}
+
+function enqueueEntry(storage, entry, limits) {
+  const meta = loadMeta(storage);
+  const seq = meta.nextSeq;
+  entry._seq = seq;
+
+  const serialized = JSON.stringify(entry);
+  const entryBytes = utf8ByteLength(serialized);
+  if (entryBytes > limits.maxTotalBytes) {
+    meta.droppedCount += 1;
+    meta.updatedAt = new Date().toISOString();
+    saveMeta(storage, meta);
+    return;
+  }
+
+  // Evict oldest items until both count and total byte budgets are respected.
+  while (
+    meta.items.length > 0 &&
+    (meta.items.length >= limits.maxItems || meta.totalBytes + entryBytes > limits.maxTotalBytes)
+  ) {
+    const oldest = meta.items.shift();
+    if (oldest) {
+      storageDelete(storage, ITEM_KEY_PREFIX + oldest.seq);
+      meta.totalBytes = Math.max(0, meta.totalBytes - (oldest.bytes || 0));
+      meta.droppedCount += 1;
+    }
+  }
+
+  storageSetString(storage, ITEM_KEY_PREFIX + seq, serialized);
+  meta.items.push({
+    seq,
+    bytes: entryBytes,
+    ts: entry.startedDateTime,
+  });
+  meta.nextSeq = seq + 1;
+  meta.totalBytes += entryBytes;
+  meta.updatedAt = entry.startedDateTime;
+  saveMeta(storage, meta);
+}
+
+// MARK: - Endpoint Matching, Sanitization & Trimming
+
+function readEndpoints(env) {
+  const raw = env?.ENDPOINTS_JSON;
+  if (typeof raw === "string" && raw.trim().length > 0) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
+      }
+    } catch (_err) {
+      // Fallback to built-in default allowlist.
+    }
+  }
+  return DEFAULT_ENDPOINTS;
+}
+
+function matchesAnyEndpoint(endpoints, method, host, path, status) {
+  for (const rule of endpoints) {
+    if (!rule || typeof rule !== "object") continue;
+    const ruleHost = String(rule.host || "").toLowerCase();
+    if (ruleHost && ruleHost !== host) continue;
+
+    const ruleMethod = String(rule.method || "").toUpperCase();
+    if (ruleMethod && ruleMethod !== "*" && ruleMethod !== method) continue;
+
+    if (typeof rule.path === "string" && rule.path.length > 0) {
+      if (path !== rule.path) continue;
+    } else if (typeof rule.pathPrefix === "string" && rule.pathPrefix.length > 0) {
+      if (!path.startsWith(rule.pathPrefix)) continue;
+    } else {
+      continue;
+    }
+
+    if (Array.isArray(rule.statuses) && rule.statuses.length > 0) {
+      if (!rule.statuses.includes(status)) continue;
+    } else if (status !== 200) {
+      continue;
+    }
+
+    return true;
+  }
+  return false;
+}
+
+function sanitizeUrl(parsed) {
+  const kept = [];
+  for (const [k, v] of parsed.query.entries()) {
+    if (isSensitiveParam(k)) continue;
+    kept.push(encodeURIComponent(k) + "=" + encodeURIComponent(v));
+  }
+  const qs = kept.length > 0 ? "?" + kept.join("&") : "";
+  return `${parsed.scheme}://${parsed.host}${parsed.port ? ":" + parsed.port : ""}${parsed.path}${qs}`;
+}
+
+function isSensitiveParam(name) {
+  const lower = String(name || "").toLowerCase();
+  if (!lower) return false;
+  for (const token of SENSITIVE_PARAM_TOKENS) {
+    if (lower === token || lower.includes(token)) return true;
+  }
+  return false;
+}
+
+function prepareJSONBody(rawText, maxEntryBytes) {
+  const trimmed = rawText.trim();
+  if (!trimmed || (trimmed[0] !== "{" && trimmed[0] !== "[")) {
+    return null;
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch (_err) {
+    return null;
+  }
+
+  const compact = JSON.stringify(parsed);
+  if (utf8ByteLength(compact) <= maxEntryBytes) {
+    return { text: compact, trimmed: false };
+  }
+
+  // Oversized JSON: prune known non-content tracking/ad/stream fields and retry once.
+  const pruned = pruneTrackingFields(parsed, 0);
+  const prunedText = JSON.stringify(pruned);
+  if (utf8ByteLength(prunedText) <= maxEntryBytes) {
+    return { text: prunedText, trimmed: true };
+  }
+
+  return null;
+}
+
+function pruneTrackingFields(value, depth) {
+  if (depth > 16 || value === null || typeof value !== "object") {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => pruneTrackingFields(item, depth + 1));
+  }
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (PRUNABLE_JSON_KEYS.has(k)) continue;
+    if (typeof v === "string" && v.length > 32_768) continue;
+    out[k] = pruneTrackingFields(v, depth + 1);
+  }
+  return out;
+}
+
+// MARK: - Helpers
+
+function readLimits(env) {
+  return {
+    maxItems: Math.min(500, Math.max(10, parsePositiveInt(env?.MAX_ITEMS, DEFAULT_MAX_ITEMS))),
+    maxTotalBytes: Math.min(8_000_000, Math.max(256_000, parsePositiveInt(env?.MAX_TOTAL_BYTES, DEFAULT_MAX_TOTAL_BYTES))),
+    maxEntryBytes: Math.min(256_000, Math.max(16_384, parsePositiveInt(env?.MAX_ENTRY_BYTES, DEFAULT_MAX_ENTRY_BYTES))),
+  };
+}
+
+function jsonResponse(status, bodyObject) {
+  return {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Seeko-Bridge-Protocol": PROTOCOL,
+    },
+    body: JSON.stringify(bodyObject),
+  };
+}
+
+function parseUrlSafe(urlText) {
+  try {
+    const match = String(urlText).match(/^(https?):\/\/([^/?#:]+)(?::(\d+))?([^?#]*)(?:\?([^#]*))?/i);
+    if (!match) return null;
+    const query = new Map();
+    if (match[5]) {
+      for (const pair of match[5].split("&")) {
+        if (!pair) continue;
+        const idx = pair.indexOf("=");
+        const rawKey = idx >= 0 ? pair.slice(0, idx) : pair;
+        const rawVal = idx >= 0 ? pair.slice(idx + 1) : "";
+        try {
+          const key = decodeURIComponent(rawKey.replace(/\+/g, " "));
+          const val = decodeURIComponent(rawVal.replace(/\+/g, " "));
+          if (!query.has(key)) query.set(key, val);
+        } catch (_e) {
+          if (!query.has(rawKey)) query.set(rawKey, rawVal);
+        }
+      }
+    }
+    return {
+      scheme: match[1].toLowerCase(),
+      host: match[2].toLowerCase(),
+      port: match[3] || "",
+      path: match[4] || "/",
+      query,
+    };
+  } catch (_err) {
+    return null;
+  }
+}
+
+function getHeader(headers, name) {
+  if (!headers) return "";
+  if (typeof headers.get === "function") {
+    return String(headers.get(name) || "");
+  }
+  const target = name.toLowerCase();
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === target) {
+      return Array.isArray(v) ? String(v[0] || "") : String(v || "");
+    }
+  }
+  return "";
+}
+
+async function readResponseText(response) {
+  if (!response) return "";
+  if (typeof response.text === "function") {
+    return String((await response.text()) || "");
+  }
+  if (typeof response.body === "string") {
+    return response.body;
+  }
+  return "";
+}
+
+async function readRequestText(request) {
+  if (!request) return "";
+  if (typeof request.text === "function") {
+    return String((await request.text()) || "");
+  }
+  if (typeof request.body === "string") {
+    return request.body;
+  }
+  return "";
+}
+
+async function readRequestJSON(request) {
+  if (typeof request.json === "function") {
+    return await request.json();
+  }
+  const text = await readRequestText(request);
+  return JSON.parse(text || "{}");
+}
+
+function isValidJSON(text) {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch (_err) {
+    return false;
+  }
+}
+
+function storageGetJSON(storage, key) {
+  if (typeof storage.getJSON === "function") {
+    return storage.getJSON(key);
+  }
+  const raw = storage.get(key);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch (_err) {
+    return null;
+  }
+}
+
+function storageSetJSON(storage, key, value) {
+  if (typeof storage.setJSON === "function") {
+    storage.setJSON(key, value);
+    return;
+  }
+  storage.set(key, JSON.stringify(value));
+}
+
+function storageSetString(storage, key, value) {
+  storage.set(key, value);
+}
+
+function storageDelete(storage, key) {
+  if (typeof storage.delete === "function") {
+    storage.delete(key);
+  } else {
+    storage.set(key, "");
+  }
+}
+
+function timingSafeEqual(a, b) {
+  const left = String(a || "");
+  const right = String(b || "");
+  if (left.length !== right.length || left.length === 0) return false;
+  let diff = 0;
+  for (let i = 0; i < left.length; i += 1) {
+    diff |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function parsePositiveInt(value, fallback) {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : fallback;
+}
+
+function parseNonNegativeInt(value, fallback) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 ? n : fallback;
+}
+
+function utf8ByteLength(text) {
+  if (typeof TextEncoder !== "undefined") {
+    return new TextEncoder().encode(text).length;
+  }
+  return unescape(encodeURIComponent(text)).length;
+}

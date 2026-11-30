@@ -1,0 +1,53 @@
+# Public template: pairing is configured in Egern module settings, never in a URL.
+# Remote script URL is usable only after publishing this repository.
+name: "Seeko Bridge"
+description: "无感滑动缓存窗口，在保持 Egern 正常代理的同时按需向 Seeko 同步已读内容（seeko.bridge/1）。"
+
+icon: "arrow.triangle.branch"
+
+env_schema:
+  BRIDGE_TOKEN:
+    name: "Seeko 配对密钥"
+    description: "从 Seeko 外部代理协同页复制；留空时无法访问桥接数据。"
+    default_value: ""
+  MAX_ITEMS:
+    name: "最多暂存条数"
+    default_value: "120"
+  MAX_TOTAL_BYTES:
+    name: "暂存总字节上限"
+    default_value: "3500000"
+  MAX_ENTRY_BYTES:
+    name: "单条字节上限"
+    default_value: "240000"
+
+mitm:
+  hostnames:
+    - "bridge.seeko.internal"
+    - "rec.xiaohongshu.com"
+    - "edith.xiaohongshu.com"
+    - "so.xiaohongshu.com"
+
+scriptings:
+  - http_request:
+      name: "Seeko Bridge Control API"
+      match: "^https?://bridge\\.seeko\\.internal/v1/(status|drain|ack|clear)(\\?.*)?$"
+      script_url: "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/egern/seeko-bridge.js"
+      body_required: true
+      timeout: 10
+      env:
+        BRIDGE_TOKEN: ""
+        MAX_ITEMS: "120"
+        MAX_TOTAL_BYTES: "3500000"
+        MAX_ENTRY_BYTES: "240000"
+
+  - http_response:
+      name: "Seeko Passive Buffer Capture"
+      match: "^https://(rec\\.xiaohongshu\\.com/api/sns/(v6/homefeed|v4/note/videofeed)|edith\\.xiaohongshu\\.com/api/sns/(v1/note/(imagefeed|detailfeed/preload|like|collect)|v4/note/user/posted|v5/note/comment/list|v3/note/comment/sub_comments|agentspark/dot/messages/anchor)|so\\.xiaohongshu\\.com/api/sns/v10/search/notes)(\\?.*)?$"
+      script_url: "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/egern/seeko-bridge.js"
+      body_required: true
+      timeout: 10
+      env:
+        BRIDGE_TOKEN: ""
+        MAX_ITEMS: "120"
+        MAX_TOTAL_BYTES: "3500000"
+        MAX_ENTRY_BYTES: "240000"
