@@ -2,7 +2,7 @@
 
 Seeko 的代理工具协同脚本与模块。当前只实现 Egern，使用原生 YAML + JavaScript；Surge、Quantumult X（圈 X）、Loon 等后续按各自运行时单独实现。
 
-**当前为本地待发布仓库。下列远程地址是计划发布路径，尚未验证可下载，不应当作已经上线的一键安装。** 本机 Egern 实际连通/入库仍待验收。
+公开仓库：[double-tu/seeko-scripts](https://github.com/double-tu/seeko-scripts)。模块和脚本下载地址见下文；Egern 真机实际连通/入库仍待验收。
 
 ## 文件
 
@@ -15,19 +15,19 @@ Seeko 的代理工具协同脚本与模块。当前只实现 Egern，使用原�
 
 1. 保持 Egern 的现有代理配置，不用本模块替换整个配置。协同时不启动 Seeko 原生 VPN 采集。
 2. Seeko → 设置 → 外部代理协同（Egern），复制本机配对密钥。确认需要解析的来源规则包已经安装。
-3. 发布后，在 Egern → 模块添加下方模块地址并启用；打开该模块的设置，将复制的密钥填入 `Seeko 配对密钥`。该设置通过模块级 env 同时作用于两个脚本。
+3. 在 Egern → 模块添加下方模块地址并启用；打开该模块的设置，将复制的密钥填入 `Seeko 配对密钥`。该设置通过模块级 env 同时作用于两个脚本。
 4. Egern 开启 MITM，并安装/信任 Egern 自己的 CA。若已配好可沿用；不要用 Seeko CA 替代。仅使用模块限定的目标域名，不需要全局抓包。
 5. Seeko 中刷新，预期显示桥接已就绪。去目标 App 刷新帖子、点开评论，再回 Seeko 点「拉取并整理」。
 
 临时断连/证书问题可将 Seeko 的桥接地址切到 HTTP (Local) 排查控制通路；目标 App 的 HTTPS 内容采集仍需要 Egern 的 MITM 和证书，HTTP 控制地址不会绕过此要求。
 
-### 计划发布地址
+### 下载与导入地址
 
 模块：`https://raw.githubusercontent.com/double-tu/seeko-scripts/main/egern/seeko-bridge.yaml`
 
 脚本：`https://raw.githubusercontent.com/double-tu/seeko-scripts/main/egern/seeko-bridge.js`
 
-发布并验证文件可下载后，可在支持自定义 URL 的浏览器/快捷指令打开：
+可在支持自定义 URL 的浏览器/快捷指令打开：
 
 ```text
 egern:/modules/new?name=Seeko%20Bridge&url=https%3A%2F%2Fraw.githubusercontent.com%2Fdouble-tu%2Fseeko-scripts%2Fmain%2Fegern%2Fseeko-bridge.yaml
@@ -61,7 +61,7 @@ python3 scripts/check-seeko.py /path/to/seeko
 
 本仓库是脚本/通用模块的发布源；App 的 `Tools/ProxyBridges/egern` 和内置 JS 是明确版本的副本。修改脚本时人工同步这些副本，跑一致性检查及 App 桥接测试后分别提交；检查工具只读，不自动覆盖任何工作树。
 
-发布前核对：全部测试通过、无个人 YAML/Token/录制数据、远程模块和两处脚本 URL 实际可下载、在 Egern 真机刷新/暂存/拉取/ack 全链路验收。公开 GitHub 发布和具体许可尚未进行，不将本地测试当作真机验收。
+公开内容不含个人 YAML、配对密钥或录制数据。主机测试和公开下载核对不代替 Egern 真机刷新/暂存/拉取/ack 全链路验收；该真机验收仍待完成。具体许可尚未指定。
 
 ## 参考
 
