@@ -20,10 +20,10 @@ env_schema:
     name: "单条字节上限"
     default_value: "240000"
 
-# This virtual host has no public DNS record; keep resolution and fallback local.
+# Use TEST-NET instead of loopback so TUN clients can reach the request script.
 dns:
   hosts:
-    "bridge.seeko.internal": "127.0.0.1"
+    "bridge.seeko.internal": "192.0.2.1"
 
 rules:
   - domain:
