@@ -21,6 +21,10 @@ Seeko 的代理工具协同脚本与模块。当前只实现 Egern，使用原�
 
 临时断连/证书问题可将 Seeko 的桥接地址切到 HTTP (Local) 排查控制通路；目标 App 的 HTTPS 内容采集仍需要 Egern 的 MITM 和证书，HTTP 控制地址不会绕过此要求。
 
+`bridge.seeko.internal` 没有公网 DNS 记录。模块为这个精确域名提供回环地址映射和 DIRECT 规则，让控制请求由本机 Egern 脚本响应，并在脚本未接管时避免发往第三方公网服务；这不代表手机上运行了独立的 HTTP 服务器。旧模块更新后，重连一次 Egern，再刷新 Seeko；更新远程模块不要求更新已经支持 `seeko.bridge/1` 的 App。
+
+若仍未检测到桥接，可在 Safari 打开 `http://bridge.seeko.internal/v1/status`，无需填写密钥。脚本执行时应返回带 `unauthorized` 或 `bridge_token_not_configured` 的 JSON；这说明入口已通，但不代表配对或同步成功。若仍提示找不到服务器，请检查 Egern 已连接、配置已生效，以及主配置是否将该域名排除在隧道外，并查看连接与脚本日志。不要把密钥放进网址。
+
 ### 下载与导入地址
 
 模块：`https://raw.githubusercontent.com/double-tu/seeko-scripts/main/egern/seeko-bridge.yaml`

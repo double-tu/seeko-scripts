@@ -8,6 +8,10 @@ const yaml = JSON.parse(execFileSync("ruby", ["-ryaml", "-rjson", "-e",
   "puts JSON.generate(YAML.safe_load(File.read(ARGV[0])))", modulePath], { encoding: "utf8" }));
 assert.ok(yaml.env_schema?.BRIDGE_TOKEN, "Egern must expose a local pairing control");
 assert.notEqual(yaml.env_schema.BRIDGE_TOKEN.default_value, "REPLACE_WITH_SEEKO_PAIRING_TOKEN");
+assert.deepEqual(yaml.dns?.hosts, { "bridge.seeko.internal": "127.0.0.1" },
+  "The virtual bridge must resolve locally without public DNS");
+assert.deepEqual(yaml.rules, [{ domain: { match: "bridge.seeko.internal", policy: "DIRECT" } }],
+  "Only the bridge host must use local resolution instead of a remote proxy");
 const request = yaml.scriptings.find(x => x.http_request).http_request;
 const response = yaml.scriptings.find(x => x.http_response).http_response;
 assert.equal(request.env.BRIDGE_TOKEN, "");

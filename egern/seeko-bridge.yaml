@@ -20,6 +20,16 @@ env_schema:
     name: "单条字节上限"
     default_value: "240000"
 
+# This virtual host has no public DNS record; keep resolution and fallback local.
+dns:
+  hosts:
+    "bridge.seeko.internal": "127.0.0.1"
+
+rules:
+  - domain:
+      match: "bridge.seeko.internal"
+      policy: DIRECT
+
 mitm:
   hostnames:
     - "bridge.seeko.internal"
