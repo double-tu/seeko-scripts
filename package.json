@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node egern/test-seeko-bridge.mjs && node egern/test-module.mjs && node egern/test-split-modules.mjs && python3 scripts/test-check-seeko.py"
+    "test": "node egern/test-seeko-bridge.mjs && node egern/test-module.mjs && python3 scripts/test-check-seeko.py"
   }
 }

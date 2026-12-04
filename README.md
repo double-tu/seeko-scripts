@@ -4,15 +4,14 @@ Seeko 的代理工具协同脚本与模块。当前只实现 Egern，使用原�
 
 公开仓库：[double-tu/seeko-scripts](https://github.com/double-tu/seeko-scripts)。模块和脚本下载地址见下文；Egern 真机实际连通/入库仍待验收。
 
-## 文件
+## 架构定位（单一事实来源）
 
-- `egern/seeko-bridge.yaml`：整合版通用模块（含控制通路 + 小红书默认接口范围），已有订阅直接刷新即可更新；脚本通过 `script_url` 引用独立文件 `egern/seeko-bridge.js`，不在 YAML 中内联脚本文本。
-- `egern/seeko-bridge-core.yaml`：独立核心模块（仅控制通路 `bridge.seeko.internal` 与 `BRIDGE_TOKEN`，不含业务站点 MITM）。
-- `egern/sources/xiaohongshu.yaml`：独立小红书采集模块（仅小红书 MITM、目标域名禁用 UDP/443 QUIC 与剥离 `Alt-Svc`，并引用独立脚本 `egern/seeko-bridge.js`），与 `seeko-bridge-core.yaml` 搭配使用，方便后续按平台独立增删来源。
-- `egern/seeko-bridge.js`：Egern 独立原生脚本，控制请求用 `ctx.respond`，响应匹配后按预算分片（含评论分页分片）进入有界暂存。
-- `rules/xiaohongshu-ios.json`：小红书 iOS `seeko.mapping/1` 规则包（rev 14，含纯图评论支持），可在 Seeko「设置 → 来源规则包 → 从链接安装」直接订阅更新。
-- `egern/test-*.mjs`：Node 测试，模块测试使用 Ruby 标准 YAML 库，不安装 npm 依赖。
-- `scripts/check-seeko.py`：只读检查 App 仓库内置副本是否与本仓库一致。
+规则只归 **Seeko App** 维护，**Egern 仅作为纯中转方**，本仓库只托管两类公开只读资产：
+
+- `egern/seeko-bridge.js`：唯一一份独立、通用的 Egern 中转脚本（负责控制 API 与有界滑动缓存/评论分片），所有模块均通过 `script_url` 引用该文件，绝不在 YAML 中内联脚本文本。
+- `rules/*.json`：Seeko 的 `seeko.mapping/1` 规则包（如 `rules/xiaohongshu-ios.json` rev 14），在 Seeko 内通过「设置 → 来源规则包 → 从链接安装」订阅与更新。
+- `egern/seeko-bridge.yaml`：不含个人密钥的默认参考模块（兼容已有公开订阅；推荐直接在 Seeko 内点击「一键同步模块到 Egern」，按你在 Seeko 中实际启用的规则包动态生成唯一一份精准模块）。
+- `egern/test-*.mjs` & `scripts/check-seeko.py`：Node/Ruby 合同测试与 App 副本一致性只读检查。
 
 ## 手机配置
 
@@ -28,16 +27,16 @@ Seeko 的代理工具协同脚本与模块。当前只实现 Egern，使用原�
 
 若仍未检测到桥接，可在 Safari 打开 `http://bridge.seeko.internal/v1/status`，无需填写密钥。脚本执行时应返回带 `unauthorized` 或 `bridge_token_not_configured` 的 JSON；这说明入口已通，但不代表配对或同步成功。若仍提示找不到服务器，请检查 Egern 已连接、配置已生效，以及主配置是否将该域名排除在隧道外，并查看连接与脚本日志。不要把密钥放进网址。
 
-### 下载与导入地址
+### 下载与订阅地址
 
-- 整合模块（推荐快速接入 / 兼容旧订阅）：`https://raw.githubusercontent.com/double-tu/seeko-scripts/main/egern/seeko-bridge.yaml`
-- 拆分模块（核心控制 + 独立站点）：
-  - 核心模块：`https://raw.githubusercontent.com/double-tu/seeko-scripts/main/egern/seeko-bridge-core.yaml`
-  - 小红书来源模块：`https://raw.githubusercontent.com/double-tu/seeko-scripts/main/egern/sources/xiaohongshu.yaml`
-- 独立脚本：`https://raw.githubusercontent.com/double-tu/seeko-scripts/main/egern/seeko-bridge.js`
-- 小红书 App 规则包（rev 14，Seeko 内「从链接安装」）：`https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/xiaohongshu-ios.json`
+- **独立中转脚本**（Seeko 动态生成的 Egern 模块默认引用此地址）：
+  `https://raw.githubusercontent.com/double-tu/seeko-scripts/main/egern/seeko-bridge.js`
+- **小红书规则包 rev 14**（Seeko → 设置 → 来源规则包 → 从链接安装）：
+  `https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/xiaohongshu-ios.json`
+- **默认参考模块**（兼容旧订阅；推荐在 Seeko 内按已启用规则「一键同步模块到 Egern」）：
+  `https://raw.githubusercontent.com/double-tu/seeko-scripts/main/egern/seeko-bridge.yaml`
 
-> 模块已对小红书采集域名（`rec/edith/so.xiaohongshu.com`）添加精确的 `UDP 443 -> REJECT` 与响应头剥离 `Alt-Svc`，强制回退至 TCP HTTP/2，避免客户端走 HTTP/3（QUIC）绕过 Egern MITM 导致评论漏抓。更新模块后建议重启一次小红书以清除内存里的 QUIC 缓存。
+> 模块已对已启用采集域名添加精确的 `UDP 443 -> REJECT` 与响应头剥离 `Alt-Svc`，强制回退至 TCP HTTP/2，避免客户端走 HTTP/3（QUIC）绕过 Egern MITM 导致评论漏抓。更新模块后建议重启一次小红书以清除内存里的 QUIC 缓存。
 
 可在支持自定义 URL 的浏览器/快捷指令打开：
 
