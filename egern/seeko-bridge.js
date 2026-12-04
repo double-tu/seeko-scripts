@@ -26,7 +26,7 @@ const DEFAULT_DRAIN_LIMIT = 50;
 const MAX_DRAIN_LIMIT = 100;
 
 /**
- * Default endpoint allowlist aligned with `Tools/RulePackages/xiaohongshu-ios.json` (rev 11).
+ * Default endpoint allowlist aligned with `Tools/RulePackages/xiaohongshu-ios.json` (rev 12).
  * Can be overridden by Seeko-generated module YAML via `ctx.env.ENDPOINTS_JSON`.
  */
 const DEFAULT_ENDPOINTS = [
@@ -111,7 +111,8 @@ export default async function (ctx) {
     try {
       await handleCaptureResponse(ctx, parsed);
     } catch (_err) {
-      // Fail-open: never disturb or block user browsing traffic.
+      // Fail-open, retaining only a bounded reason code rather than response/error content.
+      try { recordRejection(ctx.storage, "capture_error"); } catch (_) {}
     }
     return;
   }
@@ -143,9 +144,9 @@ async function handleBridgeRequest(ctx, parsed) {
   const method = String(ctx.request.method || "GET").toUpperCase();
   const path = parsed.path;
   const limits = readLimits(env);
-  const meta = loadMeta(ctx.storage);
 
   if (method === "GET" && path === "/v1/status") {
+    const meta = loadMeta(ctx.storage);
     return jsonResponse(200, {
       protocol: PROTOCOL,
       provider: PROVIDER,
@@ -153,6 +154,8 @@ async function handleBridgeRequest(ctx, parsed) {
       queuedCount: meta.items.length,
       totalBytes: meta.totalBytes,
       droppedCount: meta.droppedCount,
+      rejectedCount: meta.rejectedCount,
+      lastRejectionReason: meta.lastRejectionReason,
       maxItems: limits.maxItems,
       maxTotalBytes: limits.maxTotalBytes,
       oldestSeq: meta.items.length > 0 ? meta.items[0].seq : null,
@@ -162,6 +165,7 @@ async function handleBridgeRequest(ctx, parsed) {
   }
 
   if (method === "GET" && path === "/v1/drain") {
+    const meta = loadMeta(ctx.storage);
     const afterSeq = parseNonNegativeInt(parsed.query.get("after"), 0);
     const requestedLimit = parsePositiveInt(parsed.query.get("limit"), DEFAULT_DRAIN_LIMIT);
     const limit = Math.min(requestedLimit, MAX_DRAIN_LIMIT);
@@ -214,6 +218,8 @@ async function handleBridgeRequest(ctx, parsed) {
     let acknowledged = 0;
     const kept = [];
     let remainingBytes = 0;
+    // Reload after awaiting the body so captures queued during the read are not rolled back.
+    const meta = loadMeta(ctx.storage);
 
     for (const ref of meta.items) {
       if (ref.seq <= upToSeq) {
@@ -240,6 +246,7 @@ async function handleBridgeRequest(ctx, parsed) {
   }
 
   if (method === "POST" && path === "/v1/clear") {
+    const meta = loadMeta(ctx.storage);
     const cleared = meta.items.length;
     for (const ref of meta.items) {
       storageDelete(ctx.storage, ITEM_KEY_PREFIX + ref.seq);
@@ -282,12 +289,28 @@ async function handleCaptureResponse(ctx, parsed) {
     return;
   }
 
-  const rawBody = await readResponseText(ctx.response);
-  if (!rawBody) return;
-
   const limits = readLimits(env);
-  const prepared = prepareJSONBody(rawBody, limits.maxEntryBytes);
-  if (!prepared) return;
+  const isComments = parsed.path === "/api/sns/v5/note/comment/list" || parsed.path === "/api/sns/v3/note/comment/sub_comments";
+  const maxRawBytes = isComments
+    ? Math.max(limits.maxTotalBytes * 2, limits.maxEntryBytes * 8)
+    : limits.maxEntryBytes * 4;
+  const contentLengthHeader = getHeader(ctx.response.headers, "content-length");
+  if (contentLengthHeader) {
+    const declaredBytes = Number(contentLengthHeader);
+    if (Number.isFinite(declaredBytes) && declaredBytes > maxRawBytes) {
+      recordRejection(ctx.storage, "body_too_large");
+      return;
+    }
+  }
+
+  const rawBody = await readResponseText(ctx.response);
+  if (typeof rawBody === "string" && rawBody.length > maxRawBytes) {
+    recordRejection(ctx.storage, "body_too_large");
+    return;
+  }
+
+  const prepared = prepareJSONBodies(rawBody, limits, parsed.path);
+  if (prepared.reason) { recordRejection(ctx.storage, prepared.reason); return; }
 
   const sanitizedUrl = sanitizeUrl(parsed);
   const entry = {
@@ -300,7 +323,7 @@ async function handleCaptureResponse(ctx, parsed) {
       status,
       content: {
         mimeType: "application/json",
-        text: prepared.text,
+        text: "",
       },
     },
   };
@@ -323,7 +346,13 @@ async function handleCaptureResponse(ctx, parsed) {
     }
   }
 
-  enqueueEntry(ctx.storage, entry, limits);
+  // Admit the whole response batch before evicting anything; partitions cannot evict each other.
+  const entries = prepared.bodies.map(text => ({ ...entry,
+    response: { ...entry.response, content: { ...entry.response.content, text } } }));
+  if (entries.length > limits.maxItems || entries.reduce((n, value) => n + utf8ByteLength(JSON.stringify(value)) + 32, 0) > limits.maxTotalBytes) {
+    recordRejection(ctx.storage, "partition_budget_exceeded"); return;
+  }
+  for (const value of entries) enqueueEntry(ctx.storage, value, limits);
 }
 
 // MARK: - Sharded Bounded Ring Buffer
@@ -340,6 +369,8 @@ function loadMeta(storage) {
       nextSeq: raw.nextSeq,
       totalBytes: Number.isFinite(raw.totalBytes) ? raw.totalBytes : 0,
       droppedCount: Number.isFinite(raw.droppedCount) ? raw.droppedCount : 0,
+      rejectedCount: Number.isFinite(raw.rejectedCount) ? raw.rejectedCount : 0,
+      lastRejectionReason: typeof raw.lastRejectionReason === "string" ? raw.lastRejectionReason : null,
       updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : null,
       items: raw.items,
     };
@@ -348,6 +379,8 @@ function loadMeta(storage) {
     nextSeq: 1,
     totalBytes: 0,
     droppedCount: 0,
+    rejectedCount: 0,
+    lastRejectionReason: null,
     updatedAt: null,
     items: [],
   };
@@ -460,32 +493,113 @@ function isSensitiveParam(name) {
   return false;
 }
 
-function prepareJSONBody(rawText, maxEntryBytes) {
-  const trimmed = rawText.trim();
-  if (!trimmed || (trimmed[0] !== "{" && trimmed[0] !== "[")) {
-    return null;
-  }
+function recordRejection(storage, reason) {
+  const meta = loadMeta(storage);
+  meta.droppedCount = Math.min(Number.MAX_SAFE_INTEGER, meta.droppedCount + 1);
+  meta.rejectedCount = Math.min(Number.MAX_SAFE_INTEGER, meta.rejectedCount + 1);
+  meta.lastRejectionReason = reason;
+  meta.updatedAt = new Date().toISOString();
+  saveMeta(storage, meta);
+}
 
+function prepareJSONBodies(rawText, limits, path) {
+  const isComments = path === "/api/sns/v5/note/comment/list" || path === "/api/sns/v3/note/comment/sub_comments";
+  const maxRawBytes = isComments
+    ? Math.max(limits.maxTotalBytes * 2, limits.maxEntryBytes * 8)
+    : limits.maxEntryBytes * 4;
+  if (typeof rawText !== "string") return { reason: "invalid_json" };
+  if (rawText.length > maxRawBytes || utf8ByteLength(rawText) > maxRawBytes) {
+    return { reason: "body_too_large" };
+  }
   let parsed;
-  try {
-    parsed = JSON.parse(trimmed);
-  } catch (_err) {
-    return null;
+  try { parsed = JSON.parse(rawText); } catch (_err) { return { reason: "invalid_json" }; }
+  if (!parsed || typeof parsed !== "object") return { reason: "invalid_json" };
+  if (isComments && Array.isArray(parsed.data?.comments)) {
+    return prepareCommentBodies(parsed, limits);
   }
-
   const compact = JSON.stringify(parsed);
-  if (utf8ByteLength(compact) <= maxEntryBytes) {
-    return { text: compact, trimmed: false };
-  }
+  if (utf8ByteLength(compact) <= limits.maxEntryBytes) return { bodies: [compact], trimmed: false };
+  const prunedText = JSON.stringify(pruneTrackingFields(parsed, 0));
+  return utf8ByteLength(prunedText) <= limits.maxEntryBytes
+    ? { bodies: [prunedText], trimmed: true } : { reason: "body_too_large" };
+}
 
-  // Oversized JSON: prune known non-content tracking/ad/stream fields and retry once.
-  const pruned = pruneTrackingFields(parsed, 0);
-  const prunedText = JSON.stringify(pruned);
-  if (utf8ByteLength(prunedText) <= maxEntryBytes) {
-    return { text: prunedText, trimmed: true };
+function compactComment(comment) {
+  if (!comment || typeof comment !== "object") return comment;
+  const result = { ...comment };
+  // Keep image identity/URL/dimensions used by mapping, never duplicate transport variants.
+  for (const key of ["pictures", "images_list"]) {
+    if (Array.isArray(result[key])) result[key] = result[key].map(image => {
+      if (!image || typeof image !== "object") return image;
+      const kept = {};
+      for (const field of ["id", "fileid", "file_id", "url", "url_size_large", "width", "height"]) {
+        if (image[field] !== undefined) kept[field] = image[field];
+      }
+      return kept;
+    });
   }
+  if (Array.isArray(result.sub_comments)) result.sub_comments = result.sub_comments.map(compactComment);
+  return result;
+}
 
-  return null;
+function prepareCommentBodies(parsed, limits) {
+  const originalText = JSON.stringify(parsed);
+  parsed = pruneTrackingFields(parsed, 0);
+  const envelope = { ...parsed, data: { ...parsed.data, comments: [] } };
+  const encode = rows => JSON.stringify({ ...envelope, data: { ...envelope.data, comments: rows } });
+  const count = row => 1 + (Array.isArray(row?.sub_comments) ? row.sub_comments.length : 0);
+  const serializedIdentityBytes = image => {
+    const values = [image?.fileid, image?.file_id, image?.id];
+    for (const url of [image?.url_size_large, image?.url]) {
+      if (typeof url !== "string") continue;
+      const path = url.split(/[?#]/, 1)[0];
+      values.push(path.slice(path.lastIndexOf("/") + 1).split("!", 1)[0]);
+    }
+    return Math.max(0, ...values.filter(v => typeof v === "string" || typeof v === "number")
+      .map(v => utf8ByteLength(JSON.stringify(String(v)))));
+  };
+  const mediaBytes = row => [row, ...(Array.isArray(row?.sub_comments) ? row.sub_comments : [])].reduce((n, value) => {
+    const list = Array.isArray(value?.images_list) ? value.images_list : (Array.isArray(value?.pictures) ? value.pictures : []);
+    return n + list.map(serializedIdentityBytes).sort((a, b) => b - a).slice(0, 32).reduce((sum, bytes) => sum + bytes, 0);
+  }, 0);
+  // shortcut: rev12 has 32 media/512-byte identities reserved as JSON bytes, recalculate if the mapper grows.
+  const fits = (text, count, media) => {
+    const rawBytes = utf8ByteLength(text);
+    return rawBytes <= limits.maxEntryBytes && rawBytes + 8192 * count + media + 4096 <= 262144;
+  };
+  const bodies = [];
+  let rows = [], nodes = 0, media = 0, bytes = 0;
+  let reason = "comment_partition_unavailable";
+  const append = row => {
+    const size = count(row), imageBytes = mediaBytes(row);
+    let text = encode([...rows, row]);
+    if (rows.length && (nodes + size > 40 || !fits(text, nodes + size, media + imageBytes))) {
+      const complete = encode(rows);
+      bodies.push(complete); bytes += utf8ByteLength(complete);
+      rows = []; nodes = 0; media = 0; text = encode([row]);
+    }
+    if (size > 40 || !fits(text, size, imageBytes)) return false;
+    rows.push(row); nodes += size; media += imageBytes;
+    if (bodies.length >= limits.maxItems || bytes + utf8ByteLength(text) > limits.maxTotalBytes) {
+      reason = "partition_budget_exceeded"; return false;
+    }
+    return true;
+  };
+  const split = row => {
+    if (count(row) <= 40 && fits(encode([row]), count(row), mediaBytes(row))) return append(row);
+    const replies = row?.sub_comments;
+    if (!Array.isArray(replies) || replies.length < 2) return false;
+    const middle = Math.ceil(replies.length / 2);
+    return split({ ...row, sub_comments: replies.slice(0, middle) })
+      && split({ ...row, sub_comments: replies.slice(middle) });
+  };
+  for (const comment of parsed.data.comments) {
+    if (!split(compactComment(comment))) return { reason };
+  }
+  const final = encode(rows);
+  if (!fits(final, nodes, media)) return { reason: "body_too_large" };
+  bodies.push(final);
+  return { bodies, trimmed: bodies.length > 1 || bodies[0] !== originalText };
 }
 
 function pruneTrackingFields(value, depth) {
@@ -498,7 +612,6 @@ function pruneTrackingFields(value, depth) {
   const out = {};
   for (const [k, v] of Object.entries(value)) {
     if (PRUNABLE_JSON_KEYS.has(k)) continue;
-    if (typeof v === "string" && v.length > 32_768) continue;
     out[k] = pruneTrackingFields(v, depth + 1);
   }
   return out;

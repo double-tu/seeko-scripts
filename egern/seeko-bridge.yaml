@@ -29,6 +29,33 @@ rules:
   - domain:
       match: "bridge.seeko.internal"
       policy: DIRECT
+  - and:
+      match:
+        - domain:
+            match: "rec.xiaohongshu.com"
+        - protocol:
+            match: udp
+        - dest_port:
+            match: "443"
+      policy: REJECT
+  - and:
+      match:
+        - domain:
+            match: "edith.xiaohongshu.com"
+        - protocol:
+            match: udp
+        - dest_port:
+            match: "443"
+      policy: REJECT
+  - and:
+      match:
+        - domain:
+            match: "so.xiaohongshu.com"
+        - protocol:
+            match: udp
+        - dest_port:
+            match: "443"
+      policy: REJECT
 
 mitm:
   hostnames:
@@ -36,6 +63,13 @@ mitm:
     - "rec.xiaohongshu.com"
     - "edith.xiaohongshu.com"
     - "so.xiaohongshu.com"
+
+# Strip Alt-Svc on captured hosts so apps do not cache HTTP/3 (QUIC) upgrade hints.
+header_rewrites:
+  - delete:
+      match: "^https://(rec\\.xiaohongshu\\.com|edith\\.xiaohongshu\\.com|so\\.xiaohongshu\\.com)(?::443)?/.*"
+      name: Alt-Svc
+      type: response
 
 scriptings:
   - http_request:
@@ -52,7 +86,7 @@ scriptings:
 
   - http_response:
       name: "Seeko Passive Buffer Capture"
-      match: "^https://(rec\\.xiaohongshu\\.com/api/sns/(v6/homefeed|v4/note/videofeed)|edith\\.xiaohongshu\\.com/api/sns/(v1/note/(imagefeed|detailfeed/preload|like|collect)|v4/note/user/posted|v5/note/comment/list|v3/note/comment/sub_comments|agentspark/dot/messages/anchor)|so\\.xiaohongshu\\.com/api/sns/v10/search/notes)(\\?.*)?$"
+      match: "^https://(rec\\.xiaohongshu\\.com(?::443)?/api/sns/(v6/homefeed|v4/note/videofeed)|edith\\.xiaohongshu\\.com(?::443)?/api/sns/(v1/note/(imagefeed|detailfeed/preload|like|collect)|v4/note/user/posted|v5/note/comment/list|v3/note/comment/sub_comments|agentspark/dot/messages/anchor)|so\\.xiaohongshu\\.com(?::443)?/api/sns/v10/search/notes)(\\?.*)?$"
       script_url: "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/egern/seeko-bridge.js"
       body_required: true
       timeout: 10

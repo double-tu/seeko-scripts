@@ -10,8 +10,25 @@ assert.ok(yaml.env_schema?.BRIDGE_TOKEN, "Egern must expose a local pairing cont
 assert.notEqual(yaml.env_schema.BRIDGE_TOKEN.default_value, "REPLACE_WITH_SEEKO_PAIRING_TOKEN");
 assert.deepEqual(yaml.dns?.hosts, { "bridge.seeko.internal": "192.0.2.1" },
   "The bridge must enter the tunnel instead of bypassing it through loopback");
-assert.deepEqual(yaml.rules, [{ domain: { match: "bridge.seeko.internal", policy: "DIRECT" } }],
-  "Only the bridge host must use local resolution instead of a remote proxy");
+const expectedHosts = ["rec.xiaohongshu.com", "edith.xiaohongshu.com", "so.xiaohongshu.com"];
+assert.deepEqual(yaml.rules, [
+  { domain: { match: "bridge.seeko.internal", policy: "DIRECT" } },
+  ...expectedHosts.map(host => ({
+    and: {
+      match: [
+        { domain: { match: host } },
+        { protocol: { match: "udp" } },
+        { dest_port: { match: "443" } },
+      ],
+      policy: "REJECT",
+    },
+  })),
+], "Only the bridge host uses DIRECT and captured MITM hosts reject UDP/443 (QUIC)");
+assert.equal(yaml.header_rewrites?.length, 1);
+assert.equal(yaml.header_rewrites[0].delete?.name, "Alt-Svc");
+assert.equal(yaml.header_rewrites[0].delete?.type, "response");
+assert.ok(new RegExp(yaml.header_rewrites[0].delete.match).test("https://edith.xiaohongshu.com/api/sns/v5/note/comment/list"));
+assert.ok(!new RegExp(yaml.header_rewrites[0].delete.match).test("https://example.com/api/sns/v5/note/comment/list"));
 const request = yaml.scriptings.find(x => x.http_request).http_request;
 const response = yaml.scriptings.find(x => x.http_response).http_response;
 assert.equal(request.env.BRIDGE_TOKEN, "");
@@ -20,6 +37,7 @@ assert.ok(new RegExp(request.match).test("https://bridge.seeko.internal/v1/statu
 assert.ok(new RegExp(request.match).test("http://bridge.seeko.internal/v1/drain?limit=2"));
 assert.ok(!new RegExp(request.match).test("https://bridge.seeko.internal.evil.test/v1/status"));
 assert.ok(new RegExp(response.match).test("https://rec.xiaohongshu.com/api/sns/v6/homefeed?refresh=1"));
+assert.ok(new RegExp(response.match).test("https://edith.xiaohongshu.com:443/api/sns/v5/note/comment/list?note_id=1"));
 assert.ok(!new RegExp(response.match).test("https://rec.xiaohongshu.com/api/sns/v6/other"));
 assert.equal(request.script_url, response.script_url);
 assert.equal(request.body_required, true);

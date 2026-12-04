@@ -1,0 +1,60 @@
+# Xiaohongshu iOS passive capture module for Seeko Bridge (aligned with rules/xiaohongshu-ios.json rev 14).
+# Requires `egern/seeko-bridge-core.yaml` enabled in Egern; references standalone `egern/seeko-bridge.js`.
+name: "Seeko Source · 小红书"
+description: "小红书 iOS 桥接采集模块（独立 MITM、禁用目标域名 HTTP/3 QUIC 兜底、引用独立脚本 seeko-bridge.js）。"
+
+icon: "doc.text.magnifyingglass"
+
+rules:
+  - and:
+      match:
+        - domain:
+            match: "rec.xiaohongshu.com"
+        - protocol:
+            match: udp
+        - dest_port:
+            match: "443"
+      policy: REJECT
+  - and:
+      match:
+        - domain:
+            match: "edith.xiaohongshu.com"
+        - protocol:
+            match: udp
+        - dest_port:
+            match: "443"
+      policy: REJECT
+  - and:
+      match:
+        - domain:
+            match: "so.xiaohongshu.com"
+        - protocol:
+            match: udp
+        - dest_port:
+            match: "443"
+      policy: REJECT
+
+mitm:
+  hostnames:
+    - "rec.xiaohongshu.com"
+    - "edith.xiaohongshu.com"
+    - "so.xiaohongshu.com"
+
+# Strip Alt-Svc on captured hosts so Xiaohongshu does not cache HTTP/3 (QUIC) upgrade hints.
+header_rewrites:
+  - delete:
+      match: "^https://(rec\\.xiaohongshu\\.com|edith\\.xiaohongshu\\.com|so\\.xiaohongshu\\.com)(?::443)?/.*"
+      name: Alt-Svc
+      type: response
+
+scriptings:
+  - http_response:
+      name: "Seeko Passive Buffer Capture (Xiaohongshu)"
+      match: "^https://(rec\\.xiaohongshu\\.com(?::443)?/api/sns/(v6/homefeed|v4/note/videofeed)|edith\\.xiaohongshu\\.com(?::443)?/api/sns/(v1/note/(imagefeed|detailfeed/preload|like|collect)|v4/note/user/posted|v5/note/comment/list|v3/note/comment/sub_comments|agentspark/dot/messages/anchor)|so\\.xiaohongshu\\.com(?::443)?/api/sns/v10/search/notes)(\\?.*)?$"
+      script_url: "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/egern/seeko-bridge.js"
+      body_required: true
+      timeout: 10
+      env:
+        MAX_ITEMS: "120"
+        MAX_TOTAL_BYTES: "3500000"
+        MAX_ENTRY_BYTES: "240000"

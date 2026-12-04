@@ -187,6 +187,42 @@ async function runTests() {
   assert.equal(storage.get("seeko_bridge_item_v1_1"), null);
   assert.notEqual(storage.get("seeko_bridge_item_v1_2"), null);
 
+  // 7b. Ack reloads the queue after awaiting the body, so a capture that lands in
+  // that gap keeps seq2 and the counters written by the capture are not rolled back.
+  const raceStorage = createMockStorage();
+  const raceURL = "https://rec.xiaohongshu.com/api/sns/v6/homefeed?refresh_type=2";
+  await callBridge(makeResponseCtx(raceStorage, env, { url: `${raceURL}&idx=1`, body: { data: [{ id: "first" }] } }));
+  let releaseAck, markAckReading;
+  const ackGate = new Promise(resolve => { releaseAck = resolve; });
+  const ackReading = new Promise(resolve => { markAckReading = resolve; });
+  const pendingAckCtx = makeControlCtx(raceStorage, env, {
+    method: "POST", url: "https://bridge.seeko.internal/v1/ack", token, body: { upToSeq: 1 },
+  });
+  pendingAckCtx.request.json = async () => { markAckReading(); await ackGate; return { upToSeq: 1 }; };
+  const pendingAck = callBridge(pendingAckCtx);
+  await ackReading;
+  await callBridge(makeResponseCtx(raceStorage, env, { url: `${raceURL}&idx=2`, body: { data: [{ id: "second" }] } }));
+  await callBridge(makeResponseCtx(raceStorage, env, { url: `${raceURL}&idx=bad`, body: "{invalid" }));
+  releaseAck();
+  const raceAck = JSON.parse((await pendingAck).body);
+  assert.equal(raceAck.acknowledged, 1);
+  assert.equal(raceAck.remainingCount, 1);
+  const raceStatus = JSON.parse((await callBridge(makeControlCtx(raceStorage, env, {
+    url: "https://bridge.seeko.internal/v1/status", token,
+  }))).body);
+  assert.equal(raceStatus.queuedCount, 1);
+  assert.equal(raceStatus.oldestSeq, 2);
+  assert.equal(raceStatus.newestSeq, 2);
+  assert.equal(raceStatus.droppedCount, 1, "counters written while ack was reading must survive");
+  assert.equal(raceStatus.rejectedCount, 1);
+  assert.equal(raceAck.remainingBytes, raceStatus.totalBytes);
+  assert.equal(raceStorage.get("seeko_bridge_item_v1_1"), null);
+  assert.notEqual(raceStorage.get("seeko_bridge_item_v1_2"), null);
+  await callBridge(makeResponseCtx(raceStorage, env, { url: `${raceURL}&idx=3`, body: { data: [{ id: "third" }] } }));
+  assert.equal(JSON.parse((await callBridge(makeControlCtx(raceStorage, env, {
+    url: "https://bridge.seeko.internal/v1/status", token,
+  }))).body).newestSeq, 3, "acknowledged snapshot must not reuse a queued seq");
+
   // 8. Ring buffer enforces MAX_ITEMS=10 by evicting oldest entries
   for (let i = 0; i < 12; i += 1) {
     await callBridge(
@@ -222,10 +258,136 @@ async function runTests() {
     url: "https://bridge.seeko.internal/v1/unknown", token,
   }));
   assert.equal(unknown.status, 404);
+  // Comment preparation preserves long text, image identity and nested parents under fixed budgets.
+  const commentStorage = createMockStorage();
+  const commentEnv = { BRIDGE_TOKEN: token };
+  const commentURL = "https://edith.xiaohongshu.com/api/sns/v5/note/comment/list?note_id=post&token=SECRET";
+  const comments = Array.from({ length: 65 }, (_, i) => ({ id: `c${i}`, note_id: "post",
+    content: i === 0 ? "long".repeat(10000) : `Text ${i} ` + "评".repeat(2000),
+    pictures: [{ file_id: `image${i}`, url: `https://sns-img.xhscdn.com/image${i}`, info_list: [{ url: "x".repeat(15000) }] }],
+    sub_comments: i === 1 ? Array.from({ length: 45 }, (_, j) => ({ id: `r${j}`, content: `Reply ${j}`, target_comment: { id: "c1" } })) : [] }));
+  await callBridge(makeResponseCtx(commentStorage, commentEnv, { url: commentURL, body: { data: { comments } } }));
+  const prepared = JSON.parse((await callBridge(makeControlCtx(commentStorage, commentEnv, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=100", token,
+  }))).body);
+  assert.ok(prepared.entries.length > 1, "oversized comments must be partitioned");
+  const capturedComments = prepared.entries.flatMap(entry => {
+    assert.ok(Buffer.byteLength(entry.response.content.text) <= 240000);
+    assert.ok(!entry.request.url.includes("SECRET"));
+    const rows = JSON.parse(entry.response.content.text).data.comments;
+    assert.ok(rows.reduce((n, row) => n + 1 + row.sub_comments.length, 0) <= 40, "mapping batch stays below 100 emitted records");
+    return rows;
+  });
+  assert.deepEqual([...new Set(capturedComments.map(c => c.id))].sort(), comments.map(c => c.id).sort());
+  assert.equal(capturedComments.find(c => c.id === "c0").content, "long".repeat(10000), "long comment text is never pruned");
+  assert.equal(capturedComments[0].pictures[0].file_id, "image0");
+  assert.equal(capturedComments[0].pictures[0].info_list, undefined);
+  const replies = capturedComments.flatMap(c => c.sub_comments);
+  assert.deepEqual(replies.map(r => r.id).sort(), Array.from({ length: 45 }, (_, j) => `r${j}`).sort());
+  assert.ok(replies.every(r => r.target_comment.id === "c1"));
+  const preparedStatus = JSON.parse((await callBridge(makeControlCtx(commentStorage, commentEnv, {
+    url: "https://bridge.seeko.internal/v1/status", token,
+  }))).body);
+  assert.equal(preparedStatus.droppedCount, 0);
+  assert.ok(preparedStatus.totalBytes <= 3500000);
+
+  const subStorage = createMockStorage();
+  const subComments = Array.from({ length: 85 }, (_, i) => ({ id: `sub${i}`, content: `Reply ${i}`, target_comment: { id: "parent" } }));
+  await callBridge(makeResponseCtx(subStorage, commentEnv, {
+    url: "https://edith.xiaohongshu.com/api/sns/v3/note/comment/sub_comments?comment_id=parent", body: { data: { comments: subComments } },
+  }));
+  const subPage = JSON.parse((await callBridge(makeControlCtx(subStorage, commentEnv, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=100", token,
+  }))).body);
+  assert.equal(subPage.entries.length, 3);
+  assert.deepEqual(subPage.entries.flatMap(e => JSON.parse(e.response.content.text).data.comments), subComments);
+
+  const telemetryStorage = createMockStorage(), preservedText = "text".repeat(10000);
+  await callBridge(makeResponseCtx(telemetryStorage, commentEnv, { url: commentURL, body: {
+    debug_info: "d".repeat(250000), data: { ads_info: "a".repeat(250000), comments: [
+      { id: "telemetry", content: preservedText, extra_info: "e".repeat(250000) },
+    ] },
+  } }));
+  const telemetryPage = JSON.parse((await callBridge(makeControlCtx(telemetryStorage, commentEnv, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=100", token,
+  }))).body);
+  assert.equal(telemetryPage.entries.length, 1, "known tracking keys must not discard useful comments");
+  const telemetryBody = JSON.parse(telemetryPage.entries[0].response.content.text);
+  assert.equal(telemetryBody.data.comments[0].content, preservedText);
+  assert.equal(telemetryBody.debug_info, undefined);
+  assert.equal(telemetryBody.data.ads_info, undefined);
+  assert.equal(telemetryBody.data.comments[0].extra_info, undefined);
+  assert.equal(telemetryPage.droppedCount, 0);
+
+  const budgetStorage = createMockStorage();
+  const budgetEnv = { ...env, MAX_ENTRY_BYTES: "16384" };
+  await callBridge(makeResponseCtx(budgetStorage, budgetEnv, { url: commentURL, body: { data: { comments: [{ id: "saved", content: "Keep me" }] } } }));
+  await callBridge(makeResponseCtx(budgetStorage, budgetEnv, { url: commentURL, body: { data: { comments:
+    Array.from({ length: 70 }, (_, i) => ({ id: `budget${i}`, content: "x".repeat(4000) })) } } }));
+  const budgetStatus = JSON.parse((await callBridge(makeControlCtx(budgetStorage, budgetEnv, {
+    url: "https://bridge.seeko.internal/v1/status", token,
+  }))).body);
+  assert.equal(budgetStatus.queuedCount, 1, "an inadmissible partition batch cannot partially replace saved work");
+  assert.equal(budgetStatus.droppedCount, 1);
+  assert.equal(budgetStatus.lastRejectionReason, "partition_budget_exceeded");
+  assert.ok(budgetStatus.totalBytes <= 260000);
+
+  // An unsplittable text, invalid or empty JSON report bounded reasons without replacing good entries.
+  for (const body of [{ data: { comments: [{ id: "huge", content: "x".repeat(260000) }] } }, "{invalid", ""]) {
+    await callBridge(makeResponseCtx(commentStorage, commentEnv, { url: commentURL, body }));
+  }
+  const rejected = JSON.parse((await callBridge(makeControlCtx(commentStorage, commentEnv, {
+    url: "https://bridge.seeko.internal/v1/status", token,
+  }))).body);
+  assert.equal(rejected.droppedCount, 3);
+  assert.equal(rejected.rejectedCount, 3);
+  assert.equal(rejected.lastRejectionReason, "invalid_json");
+  assert.equal(rejected.queuedCount, prepared.entries.length);
+  const unreadable = makeResponseCtx(commentStorage, commentEnv, { url: commentURL, body: {} });
+  unreadable.response.text = async () => { throw Error("SENSITIVE_ERROR_MUST_NOT_BE_STORED"); };
+  await callBridge(unreadable);
+  const failedRead = JSON.parse((await callBridge(makeControlCtx(commentStorage, commentEnv, {
+    url: "https://bridge.seeko.internal/v1/status", token,
+  }))).body);
+  assert.equal(failedRead.rejectedCount, 4);
+  assert.equal(failedRead.lastRejectionReason, "capture_error");
+  assert.ok(!JSON.stringify([...commentStorage._map.values()]).includes("SENSITIVE_ERROR_MUST_NOT_BE_STORED"));
   console.log("ALL_EGERN_BRIDGE_JS_TESTS_PASSED");
 }
 
-runTests().catch((err) => {
+async function mappingFixture() {
+  const storage = createMockStorage(), token = "mapping-fixture-token", env = { BRIDGE_TOKEN: token };
+  for (const prefix of ["c", "r"]) {
+    const parent = (prefix === "c" ? "n" : "p").repeat(250);
+    const comments = Array.from({ length: 40 }, (_, i) => ({
+      id: prefix + String(i).padStart(3, "0") + "i".repeat(496),
+      content: String(i).padStart(4, "0") + "x".repeat(5196),
+      ...(prefix === "c" ? { note_id: parent } : { target_comment: { id: parent } }),
+    }));
+    const path = prefix === "c" ? `/api/sns/v5/note/comment/list?note_id=${parent}`
+      : `/api/sns/v3/note/comment/sub_comments?comment_id=${parent}`;
+    await callBridge(makeResponseCtx(storage, env, { url: "https://edith.xiaohongshu.com" + path, body: { data: { comments } } }));
+  }
+  const mediaComments = Array.from({ length: 2 }, (_, i) => ({ id: `media${i}`, content: "M".repeat(100000),
+    pictures: Array.from({ length: 32 }, (_, j) => ({ url: "https://sns-img.xhscdn.com/" + String(j).padStart(3, "0") + "i".repeat(497) })),
+  }));
+  await callBridge(makeResponseCtx(storage, env, {
+    url: "https://edith.xiaohongshu.com/api/sns/v5/note/comment/list?note_id=" + "m".repeat(250), body: { data: { comments: mediaComments } },
+  }));
+  const escapedComments = Array.from({ length: 2 }, (_, i) => ({ id: `escaped-media${i}`, content: "Q".repeat(70000),
+    pictures: Array.from({ length: 32 }, (_, j) => ({ url: "https://sns-img.xhscdn.com/" + String(j).padStart(3, "0") + '"'.repeat(497) })),
+  }));
+  await callBridge(makeResponseCtx(storage, env, {
+    url: "https://edith.xiaohongshu.com/api/sns/v5/note/comment/list?note_id=" + "e".repeat(250), body: { data: { comments: escapedComments } },
+  }));
+  const page = JSON.parse((await callBridge(makeControlCtx(storage, env, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=100", token,
+  }))).body);
+  assert.equal(page.droppedCount, 0);
+  process.stdout.write(JSON.stringify({ log: { entries: page.entries } }));
+}
+
+(process.argv.includes("--mapping-fixture") ? mappingFixture() : runTests()).catch((err) => {
   console.error(err);
   process.exit(1);
 });
