@@ -1,0 +1,97 @@
+{
+  "format": "seeko.mapping/1",
+  "id": "xiaohongshu-ios",
+  "name": "小红书",
+  "revision": 14,
+  "sourceNamespace": "xiaohongshu",
+  "media": {
+    "hosts": [
+      "fe-platform.xhscdn.com",
+      "sns-*.xhscdn.com"
+    ],
+    "pathEquivalentHosts": [
+      [
+        "sns-na-i*.xhscdn.com",
+        "sns-note-i*.xhscdn.com"
+      ]
+    ]
+  },
+  "models": {
+    "post": {
+      "kind": "core.post",
+      "idPrefix": "note:",
+      "version": 2,
+      "fields": {
+        "attribute.viewerLiked": {
+          "kind": "flag"
+        },
+        "attribute.viewerCollected": {
+          "kind": "flag"
+        }
+      }
+    },
+    "comment": {
+      "kind": "core.comment",
+      "idPrefix": "comment:",
+      "version": 2,
+      "fields": {
+        "attribute.authorUserID": {
+          "kind": "text"
+        }
+      }
+    },
+    "home": {
+      "kind": "xiaohongshu.home",
+      "idPrefix": "home:"
+    },
+    "search": {
+      "kind": "xiaohongshu.search",
+      "idPrefix": "search:"
+    },
+    "profile": {
+      "kind": "xiaohongshu.profile",
+      "idPrefix": "profile:"
+    },
+    "thread": {
+      "kind": "xiaohongshu.thread",
+      "idPrefix": "thread:"
+    },
+    "replies": {
+      "kind": "xiaohongshu.replies",
+      "idPrefix": "replies:"
+    },
+    "detail": {
+      "kind": "xiaohongshu.detail",
+      "idPrefix": "detail:"
+    },
+    "user": {
+      "kind": "xiaohongshu.user",
+      "idPrefix": "user:"
+    },
+    "summary": {
+      "kind": "xiaohongshu.search-summary",
+      "idPrefix": "ai-summary:",
+      "fields": {
+        "attribute.searchQuery": {
+          "kind": "text"
+        },
+        "attribute.sourceDescription": {
+          "kind": "text"
+        }
+      }
+    }
+  },
+  "registry": {
+    "category": "social",
+    "summary": "笔记正文、搜索词、多级评论、点赞收藏与小红书 AI 总结",
+    "capabilities": [
+      "post",
+      "comment",
+      "searchQuery",
+      "media",
+      "interactions",
+      "aiSummary"
+    ],
+    "status": "active"
+  }
+}

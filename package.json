@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node egern/test-seeko-bridge.mjs && node egern/test-module.mjs && python3 scripts/test-check-seeko.py"
+    "build:rules": "node scripts/build-rules.mjs",
+    "test:rules": "node scripts/test-rules.mjs",
+    "test": "node egern/test-seeko-bridge.mjs && node egern/test-module.mjs && node scripts/test-rules.mjs && python3 scripts/test-check-seeko.py"
   }
 }

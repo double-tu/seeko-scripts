@@ -1,0 +1,83 @@
+{
+  "packageId": "xiaohongshu-ios",
+  "cases": [
+    {
+      "name": "note-detail-basic",
+      "ruleId": "note-detail",
+      "request": {
+        "method": "GET",
+        "host": "edith.xiaohongshu.com",
+        "path": "/api/sns/v1/note/imagefeed",
+        "query": {
+          "note_id": "660000000000000001000001",
+          "source": "search&keyword=%E5%A8%81%E6%B5%B7%E7%8E%AF%E6%B5%B7%E8%B7%AF&search_id=s1"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": [
+            {
+              "user": { "userid": "u1", "nickname": "测试作者" },
+              "note_list": [
+                {
+                  "id": "660000000000000001000001",
+                  "title": "威海环海路自驾记录",
+                  "desc": "海风很舒服 #威海[话题]#",
+                  "time": 1733000000,
+                  "images_list": [
+                    { "fileid": "img1", "url_size_large": "https://sns-na-i1.xhscdn.com/test1" }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expect": {
+        "entryKind": "search",
+        "entryKeyword": "威海环海路",
+        "noteCount": 1
+      }
+    },
+    {
+      "name": "comments-with-subcomments",
+      "ruleId": "comments",
+      "request": {
+        "method": "GET",
+        "host": "edith.xiaohongshu.com",
+        "path": "/api/sns/v5/note/comment/list",
+        "query": { "note_id": "660000000000000001000001" }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": {
+            "comments": [
+              {
+                "id": "c1",
+                "note_id": "660000000000000001000001",
+                "content": "请问租车多少钱一天？",
+                "time": 1733000100,
+                "user": { "userid": "u2", "nickname": "路人甲" },
+                "sub_comments": [
+                  {
+                    "id": "c2",
+                    "content": "旺季一天 80 左右",
+                    "time": 1733000200,
+                    "user": { "userid": "u1", "nickname": "测试作者" },
+                    "target_comment": { "id": "c1" }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "noteID": "660000000000000001000001",
+        "commentCount": 1
+      }
+    }
+  ]
+}

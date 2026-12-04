@@ -1,0 +1,36 @@
+{
+  "format": "seeko.registry/1",
+  "id": "seeko-official",
+  "name": "Seeko 官方规则库",
+  "packages": [
+    {
+      "id": "xiaohongshu-ios",
+      "name": "小红书",
+      "sourceNamespace": "xiaohongshu",
+      "revision": 14,
+      "category": "social",
+      "summary": "笔记正文、搜索词、多级评论、点赞收藏与小红书 AI 总结",
+      "capabilities": [
+        "post",
+        "comment",
+        "searchQuery",
+        "media",
+        "interactions",
+        "aiSummary"
+      ],
+      "status": "active",
+      "captureHosts": [
+        "edith.xiaohongshu.com",
+        "rec.xiaohongshu.com",
+        "so.xiaohongshu.com"
+      ],
+      "mediaHosts": [
+        "fe-platform.xhscdn.com",
+        "sns-*.xhscdn.com"
+      ],
+      "byteSize": 31796,
+      "sha256": "2916dce42ad1deec15fe8d03eed2894fddfd5cb4fc9ca284c21f4dbb7edfd036",
+      "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/xiaohongshu-ios.json"
+    }
+  ]
+}
