@@ -7,7 +7,7 @@
       "id": "xiaohongshu-ios",
       "name": "小红书",
       "sourceNamespace": "xiaohongshu",
-      "revision": 15,
+      "revision": 16,
       "category": "social",
       "summary": "笔记正文、互动数与 IP 属地、搜索词、多级评论、点赞收藏与小红书 AI 总结",
       "capabilities": [
@@ -29,7 +29,7 @@
         "sns-*.xhscdn.com"
       ],
       "byteSize": 39351,
-      "sha256": "0d6c526958ae378159e50a3074732803ae3193123618f8654e7f43dbc265e498",
+      "sha256": "da7f3c07f48c437be90d1af7cc14c9eb125af18e0801ff5bf2c5d7857d4d30bd",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/xiaohongshu-ios.json"
     }
   ]

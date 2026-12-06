@@ -2,7 +2,7 @@
   "format": "seeko.mapping/1",
   "id": "xiaohongshu-ios",
   "name": "小红书",
-  "revision": 15,
+  "revision": 16,
   "sourceNamespace": "xiaohongshu",
   "media": {
     "hosts": [
@@ -20,7 +20,7 @@
     "post": {
       "kind": "core.post",
       "idPrefix": "note:",
-      "version": 2,
+      "version": 3,
       "fields": {
         "attribute.viewerLiked": {
           "kind": "flag"
@@ -48,7 +48,7 @@
     "comment": {
       "kind": "core.comment",
       "idPrefix": "comment:",
-      "version": 2,
+      "version": 3,
       "fields": {
         "attribute.authorUserID": {
           "kind": "text"
