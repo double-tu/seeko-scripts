@@ -1,4 +1,4 @@
-import { detailEntrySourceExpr, noteMediaExpr } from "../helpers.mjs";
+import { detailEntrySourceExpr, noteMediaExpr, parseCountFnExpr, postEngagementFields } from "../helpers.mjs";
 
 export default {
   "id": "video-feed",
@@ -14,6 +14,9 @@ export default {
   "vars": {
     "entry": {
       "expr": detailEntrySourceExpr
+    },
+    "parseCount": {
+      "expr": parseCountFnExpr
     }
   },
   "each": [
@@ -77,7 +80,8 @@ export default {
                 },
                 "media": {
                   "expr": noteMediaExpr("n.user")
-                }
+                },
+                ...postEngagementFields("n")
               }
             },
             {

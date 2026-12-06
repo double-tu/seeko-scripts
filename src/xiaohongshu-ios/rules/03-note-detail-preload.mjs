@@ -1,4 +1,4 @@
-import { noteMediaExpr } from "../helpers.mjs";
+import { noteMediaExpr, parseCountFnExpr, postEngagementFields, postPublishedAtExpr } from "../helpers.mjs";
 
 export default {
   "id": "note-detail-preload",
@@ -10,6 +10,11 @@ export default {
     "status": [
       200
     ]
+  },
+  "vars": {
+    "parseCount": {
+      "expr": parseCountFnExpr
+    }
   },
   "each": [
     {
@@ -32,12 +37,16 @@ export default {
               "expr": "n.desc || undefined",
               "completeness": "partial"
             },
+            "publishedAt": {
+              "expr": postPublishedAtExpr("n")
+            },
             "canonicalURL": {
               "expr": "'https://www.xiaohongshu.com/explore/' + n.id"
             },
             "media": {
               "expr": noteMediaExpr("n.user")
-            }
+            },
+            ...postEngagementFields("n")
           }
         }
       ]

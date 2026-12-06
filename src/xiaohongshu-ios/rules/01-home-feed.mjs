@@ -1,4 +1,4 @@
-import { noteMediaExpr } from "../helpers.mjs";
+import { noteMediaExpr, parseCountFnExpr, postEngagementFields, postPublishedAtExpr } from "../helpers.mjs";
 
 export default {
   "id": "home-feed",
@@ -14,6 +14,9 @@ export default {
   "vars": {
     "homeNotes": {
       "expr": "(Array.isArray(input.response.json.data) ? input.response.json.data : []).filter(n => n && n.model_type === 'note' && n.id)"
+    },
+    "parseCount": {
+      "expr": parseCountFnExpr
     }
   },
   "each": [
@@ -40,12 +43,16 @@ export default {
             "authorName": {
               "expr": "(n.user && n.user.nickname) || undefined"
             },
+            "publishedAt": {
+              "expr": postPublishedAtExpr("n")
+            },
             "canonicalURL": {
               "expr": "'https://www.xiaohongshu.com/explore/' + n.id"
             },
             "media": {
               "expr": noteMediaExpr("n.user")
-            }
+            },
+            ...postEngagementFields("n")
           }
         },
         {

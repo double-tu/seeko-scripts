@@ -1,4 +1,4 @@
-import { noteMediaExpr } from "../helpers.mjs";
+import { noteMediaExpr, parseCountFnExpr, postEngagementFields } from "../helpers.mjs";
 
 export default {
   "id": "user-posted",
@@ -10,6 +10,11 @@ export default {
     "status": [
       200
     ]
+  },
+  "vars": {
+    "parseCount": {
+      "expr": parseCountFnExpr
+    }
   },
   "each": [
     {
@@ -78,7 +83,8 @@ export default {
                 },
                 "media": {
                   "expr": noteMediaExpr("n.user")
-                }
+                },
+                ...postEngagementFields("n")
               }
             },
             {

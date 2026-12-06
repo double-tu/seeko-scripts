@@ -12,3 +12,46 @@ export function commentMediaFnExpr(paramName = "c") {
   if (paramName === "c") return base;
   return base.replace("(function(c){", `(function(${paramName}){`).replaceAll("c.", `${paramName}.`);
 }
+
+export const parseCountFnExpr =
+  "(v,m)=>typeof v==='number'&&isFinite(v)&&v>=0?Math.round(v):typeof v==='string'&&(m=/^(\\d+(?:\\.\\d+)?)([万wW])?\\+?$/.exec(v.trim().replace(/,/g,'')))?Math.round(+m[1]*(m[2]?1e4:1)):undefined";
+
+export function postPublishedAtExpr(nodeVar = "n") {
+  return `typeof ${nodeVar}.time==='number'&&${nodeVar}.time>0?${nodeVar}.time:typeof ${nodeVar}.timestamp==='number'&&${nodeVar}.timestamp>0?${nodeVar}.timestamp:typeof ${nodeVar}.create_time==='number'&&${nodeVar}.create_time>0?${nodeVar}.create_time:undefined`;
+}
+
+export function postEngagementFields(nodeVar = "n") {
+  const n = nodeVar;
+  return {
+    "attribute.likes": {
+      "expr": `vars.parseCount(${n}.liked_count ?? ${n}.likes ?? ${n}.like_count ?? (${n}.interact_info && ${n}.interact_info.liked_count))`
+    },
+    "attribute.collects": {
+      "expr": `vars.parseCount(${n}.collected_count ?? ${n}.collect_count ?? (${n}.interact_info && ${n}.interact_info.collected_count))`
+    },
+    "attribute.comments": {
+      "expr": `vars.parseCount(${n}.comments_count ?? ${n}.comment_count ?? (${n}.interact_info && ${n}.interact_info.comment_count))`
+    },
+    "attribute.shares": {
+      "expr": `vars.parseCount(${n}.shared_count ?? ${n}.share_count ?? (${n}.interact_info && ${n}.interact_info.share_count))`
+    },
+    "attribute.ipLocation": {
+      "expr": `typeof ${n}.ip_location==='string'&&${n}.ip_location.trim()?${n}.ip_location.trim().slice(0,64):undefined`
+    }
+  };
+}
+
+export function commentEngagementFields(nodeVar = "c") {
+  const c = nodeVar;
+  return {
+    "attribute.likes": {
+      "expr": `vars.parseCount(${c}.like_count ?? ${c}.liked_count)`
+    },
+    "attribute.comments": {
+      "expr": `vars.parseCount(${c}.sub_comment_count ?? ${c}.sub_comments_count)`
+    },
+    "attribute.ipLocation": {
+      "expr": `typeof ${c}.ip_location==='string'&&${c}.ip_location.trim()?${c}.ip_location.trim().slice(0,64):undefined`
+    }
+  };
+}

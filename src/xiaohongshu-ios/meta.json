@@ -2,7 +2,7 @@
   "format": "seeko.mapping/1",
   "id": "xiaohongshu-ios",
   "name": "小红书",
-  "revision": 14,
+  "revision": 15,
   "sourceNamespace": "xiaohongshu",
   "media": {
     "hosts": [
@@ -27,6 +27,21 @@
         },
         "attribute.viewerCollected": {
           "kind": "flag"
+        },
+        "attribute.likes": {
+          "kind": "number"
+        },
+        "attribute.collects": {
+          "kind": "number"
+        },
+        "attribute.comments": {
+          "kind": "number"
+        },
+        "attribute.shares": {
+          "kind": "number"
+        },
+        "attribute.ipLocation": {
+          "kind": "text"
         }
       }
     },
@@ -36,6 +51,15 @@
       "version": 2,
       "fields": {
         "attribute.authorUserID": {
+          "kind": "text"
+        },
+        "attribute.likes": {
+          "kind": "number"
+        },
+        "attribute.comments": {
+          "kind": "number"
+        },
+        "attribute.ipLocation": {
           "kind": "text"
         }
       }
@@ -83,7 +107,7 @@
   },
   "registry": {
     "category": "social",
-    "summary": "笔记正文、搜索词、多级评论、点赞收藏与小红书 AI 总结",
+    "summary": "笔记正文、互动数与 IP 属地、搜索词、多级评论、点赞收藏与小红书 AI 总结",
     "capabilities": [
       "post",
       "comment",

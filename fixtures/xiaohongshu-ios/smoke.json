@@ -25,6 +25,11 @@
                   "title": "威海环海路自驾记录",
                   "desc": "海风很舒服 #威海[话题]#",
                   "time": 1733000000,
+                  "liked_count": "1.2万",
+                  "collected_count": 350,
+                  "comments_count": 42,
+                  "shared_count": 18,
+                  "ip_location": "山东",
                   "images_list": [
                     { "fileid": "img1", "url_size_large": "https://sns-na-i1.xhscdn.com/test1" }
                   ]
@@ -59,6 +64,9 @@
                 "note_id": "660000000000000001000001",
                 "content": "请问租车多少钱一天？",
                 "time": 1733000100,
+                "like_count": 88,
+                "sub_comment_count": 1,
+                "ip_location": "浙江",
                 "user": { "userid": "u2", "nickname": "路人甲" },
                 "sub_comments": [
                   {

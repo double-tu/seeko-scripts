@@ -1,4 +1,4 @@
-import { commentMediaFnExpr } from "../helpers.mjs";
+import { commentEngagementFields, commentMediaFnExpr, parseCountFnExpr } from "../helpers.mjs";
 
 export default {
   "id": "sub-comments",
@@ -17,6 +17,9 @@ export default {
     },
     "commentMedia": {
       "expr": commentMediaFnExpr("r")
+    },
+    "parseCount": {
+      "expr": parseCountFnExpr
     }
   },
   "each": [
@@ -80,7 +83,8 @@ export default {
                 },
                 "media": {
                   "expr": "vars.commentMedia(r)"
-                }
+                },
+                ...commentEngagementFields("r")
               },
               "parent": {
                 "model": "comment",
