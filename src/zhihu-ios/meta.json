@@ -1,0 +1,86 @@
+{
+  "format": "seeko.mapping/1",
+  "id": "zhihu-ios",
+  "name": "知乎",
+  "revision": 1,
+  "sourceNamespace": "zhihu",
+  "media": {
+    "hosts": [
+      "pic*.zhimg.com"
+    ]
+  },
+  "models": {
+    "post": {
+      "kind": "core.post",
+      "idPrefix": "zhihu:",
+      "version": 1,
+      "fields": {
+        "attribute.likes": {
+          "kind": "number"
+        },
+        "attribute.collects": {
+          "kind": "number"
+        },
+        "attribute.comments": {
+          "kind": "number"
+        },
+        "attribute.shares": {
+          "kind": "number"
+        },
+        "attribute.ipLocation": {
+          "kind": "text"
+        }
+      }
+    },
+    "comment": {
+      "kind": "core.comment",
+      "idPrefix": "comment:",
+      "version": 1,
+      "fields": {
+        "attribute.authorUserID": {
+          "kind": "text"
+        },
+        "attribute.likes": {
+          "kind": "number"
+        },
+        "attribute.comments": {
+          "kind": "number"
+        },
+        "attribute.ipLocation": {
+          "kind": "text"
+        }
+      }
+    },
+    "home": {
+      "kind": "zhihu.home",
+      "idPrefix": "home:"
+    },
+    "hot": {
+      "kind": "zhihu.hot",
+      "idPrefix": "hot:"
+    },
+    "detail": {
+      "kind": "zhihu.detail",
+      "idPrefix": "detail:"
+    },
+    "thread": {
+      "kind": "zhihu.thread",
+      "idPrefix": "thread:"
+    },
+    "replies": {
+      "kind": "zhihu.replies",
+      "idPrefix": "replies:"
+    }
+  },
+  "registry": {
+    "category": "qa",
+    "summary": "知乎推荐流、关注动态、热榜与大家在看、问题与回答/专栏全文、一二级评论、互动指标与 IP 属地",
+    "capabilities": [
+      "post",
+      "comment",
+      "media",
+      "interactions"
+    ],
+    "status": "active"
+  }
+}

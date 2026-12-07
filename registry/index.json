@@ -31,6 +31,31 @@
       "byteSize": 39351,
       "sha256": "da7f3c07f48c437be90d1af7cc14c9eb125af18e0801ff5bf2c5d7857d4d30bd",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/xiaohongshu-ios.json"
+    },
+    {
+      "id": "zhihu-ios",
+      "name": "知乎",
+      "sourceNamespace": "zhihu",
+      "revision": 1,
+      "category": "qa",
+      "summary": "知乎推荐流、关注动态、热榜与大家在看、问题与回答/专栏全文、一二级评论、互动指标与 IP 属地",
+      "capabilities": [
+        "post",
+        "comment",
+        "media",
+        "interactions"
+      ],
+      "status": "active",
+      "captureHosts": [
+        "api.zhihu.com",
+        "page-info.zhihu.com"
+      ],
+      "mediaHosts": [
+        "pic*.zhimg.com"
+      ],
+      "byteSize": 39128,
+      "sha256": "0b768962e3106ad6d47df6b7245dc5ff56db23b0901f820d0e2d3423bec8e231",
+      "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/zhihu-ios.json"
     }
   ]
 }

@@ -82,11 +82,16 @@ if (fs.existsSync(fixturesRoot)) {
       const rule = pkg.rules.find((r) => r.id === tc.ruleId);
       assert.ok(rule, `Missing rule ${tc.ruleId} for fixture case ${tc.name}`);
       assert.equal(rule.match.host, tc.request.host);
-      assert.equal(rule.match.path, tc.request.path);
+      if (rule.match.path) {
+        assert.equal(rule.match.path, tc.request.path);
+      } else if (rule.match.pathPrefix) {
+        assert.ok(tc.request.path.startsWith(rule.match.pathPrefix), `${tc.name}: pathPrefix mismatch`);
+      }
       assert.equal(rule.match.method, tc.request.method);
       assert.ok(rule.match.status.includes(tc.response.status));
 
       const input = {
+        endpoint: { method: tc.request.method, host: tc.request.host, path: tc.request.path },
         request: tc.request,
         response: tc.response,
         context: { sourceRecordId: "fixture-rec-1" },
@@ -105,6 +110,12 @@ if (fs.existsSync(fixturesRoot)) {
       }
       if (tc.expect.noteID !== undefined) {
         assert.equal(vars.noteID, tc.expect.noteID, `${tc.name}: noteID`);
+      }
+      if (tc.expect.parentPostID !== undefined) {
+        assert.equal(vars.parentPostID, tc.expect.parentPostID, `${tc.name}: parentPostID`);
+      }
+      if (tc.expect.itemCount !== undefined) {
+        assert.equal((vars.item || vars.items || []).length, tc.expect.itemCount, `${tc.name}: itemCount`);
       }
       if (tc.expect.noteCount !== undefined) {
         const groups = tc.response.json.data || [];

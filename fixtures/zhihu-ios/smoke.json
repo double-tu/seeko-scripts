@@ -1,0 +1,88 @@
+{
+  "packageId": "zhihu-ios",
+  "cases": [
+    {
+      "name": "answer-detail-structured",
+      "ruleId": "answer-detail-api",
+      "request": {
+        "method": "GET",
+        "host": "api.zhihu.com",
+        "path": "/answers/v2/200000001",
+        "query": {}
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": "200000001",
+          "question": {
+            "id": "100000001",
+            "title": "测试知乎问题标题"
+          },
+          "author": {
+            "id": "u-zhihu-1",
+            "fullname": "测试答主"
+          },
+          "content_end_info": {
+            "ip_info": "北京"
+          },
+          "reaction": {
+            "statistics": {
+              "up_vote_count": 42,
+              "favorites": 12,
+              "comment_count": 5,
+              "share_count": 2
+            }
+          },
+          "structured_content": {
+            "segments": [
+              { "type": "paragraph", "paragraph": { "text": "第一段测试回答正文。" } },
+              { "type": "heading", "heading": { "level": 2, "text": "小节标题" } }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "itemCount": 1
+      }
+    },
+    {
+      "name": "comments-root-answer",
+      "ruleId": "comments-root",
+      "request": {
+        "method": "GET",
+        "host": "api.zhihu.com",
+        "path": "/comment_v5/answers/200000001/root_comment",
+        "query": { "order_by": "score", "limit": "20" }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": [
+            {
+              "id": "300000001",
+              "content": "<p>测试一级评论</p>",
+              "created_time": 1733000100,
+              "like_count": 9,
+              "child_comment_count": 1,
+              "comment_tag": [{ "type": "ip_info", "text": "上海" }],
+              "author": { "id": "u-zhihu-2", "name": "评论作者" },
+              "child_comments": [
+                {
+                  "id": "300000002",
+                  "content": "测试楼中楼回复",
+                  "created_time": 1733000200,
+                  "like_count": 2,
+                  "reply_comment_id": "300000001",
+                  "author": { "id": "u-zhihu-1", "name": "测试答主" }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expect": {
+        "parentPostID": "answer:200000001"
+      }
+    }
+  ]
+}
