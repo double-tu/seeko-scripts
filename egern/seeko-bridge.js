@@ -19,14 +19,14 @@ const BRIDGE_HOST = "bridge.seeko.internal";
 const META_KEY = "seeko_bridge_meta_v1";
 const ITEM_KEY_PREFIX = "seeko_bridge_item_v1_";
 
-const DEFAULT_MAX_ITEMS = 120;
-const DEFAULT_MAX_TOTAL_BYTES = 3_500_000; // ~3.5 MB, safely within iOS NE memory cap
-const DEFAULT_MAX_ENTRY_BYTES = 240_000; // < Seeko HARArchive.maximumBodyBytes (262,144)
+const DEFAULT_MAX_ITEMS = 500;
+const DEFAULT_MAX_TOTAL_BYTES = 12_000_000; // ~12 MB sharded in ctx.storage; only the compact META_KEY index lives in memory
+const DEFAULT_MAX_ENTRY_BYTES = 600_000; // < Seeko HARArchive.maximumBodyBytes (1,048,576)
 const DEFAULT_DRAIN_LIMIT = 50;
 const MAX_DRAIN_LIMIT = 100;
 
 /**
- * Default endpoint allowlist aligned with `Tools/RulePackages/xiaohongshu-ios.json` (rev 12).
+ * Default endpoint allowlist aligned with bundled `xiaohongshu-ios` & `zhihu-ios` packages.
  * Can be overridden by Seeko-generated module YAML via `ctx.env.ENDPOINTS_JSON`.
  */
 const DEFAULT_ENDPOINTS = [
@@ -41,6 +41,16 @@ const DEFAULT_ENDPOINTS = [
   { host: "edith.xiaohongshu.com", method: "POST", path: "/api/sns/v1/note/collect", statuses: [200] },
   { host: "edith.xiaohongshu.com", method: "GET", path: "/api/sns/agentspark/dot/messages/anchor", statuses: [200] },
   { host: "so.xiaohongshu.com", method: "GET", path: "/api/sns/v10/search/notes", statuses: [200] },
+  { host: "api.zhihu.com", method: "GET", path: "/topstory/recommend", statuses: [200] },
+  { host: "api.zhihu.com", method: "GET", path: "/moments_v3", statuses: [200] },
+  { host: "api.zhihu.com", method: "GET", path: "/topstory/hot-lists/total", statuses: [200] },
+  { host: "api.zhihu.com", method: "GET", path: "/v2/topstory/hot-lists/everyone-seeing", statuses: [200] },
+  { host: "api.zhihu.com", method: "GET", pathPrefix: "/questions/", statuses: [200] },
+  { host: "api.zhihu.com", method: "GET", pathPrefix: "/answers/v2/", statuses: [200] },
+  { host: "api.zhihu.com", method: "GET", path: "/next-render", statuses: [200] },
+  { host: "api.zhihu.com", method: "GET", pathPrefix: "/comment_v5/", statuses: [200] },
+  { host: "page-info.zhihu.com", method: "GET", pathPrefix: "/answers/v2/", statuses: [200] },
+  { host: "page-info.zhihu.com", method: "GET", pathPrefix: "/articles/v2/", statuses: [200] },
 ];
 
 /**
@@ -94,6 +104,9 @@ const PRUNABLE_JSON_KEYS = new Set([
   "media_info",
   "image_scene_list",
   "info_list",
+  "styles",
+  "templates",
+  "za",
 ]);
 
 export default async function (ctx) {
@@ -621,9 +634,9 @@ function pruneTrackingFields(value, depth) {
 
 function readLimits(env) {
   return {
-    maxItems: Math.min(500, Math.max(10, parsePositiveInt(env?.MAX_ITEMS, DEFAULT_MAX_ITEMS))),
-    maxTotalBytes: Math.min(8_000_000, Math.max(256_000, parsePositiveInt(env?.MAX_TOTAL_BYTES, DEFAULT_MAX_TOTAL_BYTES))),
-    maxEntryBytes: Math.min(256_000, Math.max(16_384, parsePositiveInt(env?.MAX_ENTRY_BYTES, DEFAULT_MAX_ENTRY_BYTES))),
+    maxItems: Math.min(2000, Math.max(10, parsePositiveInt(env?.MAX_ITEMS, DEFAULT_MAX_ITEMS))),
+    maxTotalBytes: Math.min(32_000_000, Math.max(256_000, parsePositiveInt(env?.MAX_TOTAL_BYTES, DEFAULT_MAX_TOTAL_BYTES))),
+    maxEntryBytes: Math.min(900_000, Math.max(16_384, parsePositiveInt(env?.MAX_ENTRY_BYTES, DEFAULT_MAX_ENTRY_BYTES))),
   };
 }
 

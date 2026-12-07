@@ -352,6 +352,46 @@ async function runTests() {
   assert.equal(failedRead.rejectedCount, 4);
   assert.equal(failedRead.lastRejectionReason, "capture_error");
   assert.ok(!JSON.stringify([...commentStorage._map.values()]).includes("SENSITIVE_ERROR_MUST_NOT_BE_STORED"));
+
+  // 10. Relaxed defaults & Zhihu SDUI styles/za pruning + large payload acceptance
+  const zhihuStorage = createMockStorage();
+  const zhihuDefaultStatus = JSON.parse((await callBridge(makeControlCtx(zhihuStorage, { BRIDGE_TOKEN: token }, {
+    url: "https://bridge.seeko.internal/v1/status", token,
+  }))).body);
+  assert.equal(zhihuDefaultStatus.maxItems, 500);
+  assert.equal(zhihuDefaultStatus.maxTotalBytes, 12000000);
+
+  const highCapStatus = JSON.parse((await callBridge(makeControlCtx(zhihuStorage, {
+    BRIDGE_TOKEN: token, MAX_ITEMS: "1500", MAX_TOTAL_BYTES: "24000000", MAX_ENTRY_BYTES: "800000",
+  }, { url: "https://bridge.seeko.internal/v1/status", token }))).body);
+  assert.equal(highCapStatus.maxItems, 1500);
+  assert.equal(highCapStatus.maxTotalBytes, 24000000);
+
+  // 450 KB Zhihu recommend payload passes directly under 600 KB default entry cap
+  await callBridge(makeResponseCtx(zhihuStorage, { BRIDGE_TOKEN: token }, {
+    url: "https://api.zhihu.com/topstory/recommend?limit=8",
+    body: { dataV1: [{ id: "z1", content: "知".repeat(140000) }] },
+  }));
+  // 700 KB Zhihu SDUI payload shrinks below 600 KB after pruning styles/templates/za while preserving dataV1
+  await callBridge(makeResponseCtx(zhihuStorage, { BRIDGE_TOKEN: token }, {
+    url: "https://api.zhihu.com/moments_v3?limit=10",
+    body: {
+      styles: "s".repeat(450000),
+      templates: { card: "t".repeat(250000) },
+      data: [{ id: "m1", za: { track: "z".repeat(100000) }, extra: { content: "保留的知乎关注动态" } }],
+    },
+  }));
+  const zhihuDrain = JSON.parse((await callBridge(makeControlCtx(zhihuStorage, { BRIDGE_TOKEN: token }, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=10", token,
+  }))).body);
+  assert.equal(zhihuDrain.entries.length, 2);
+  assert.equal(zhihuDrain.droppedCount, 0);
+  const prunedMoments = JSON.parse(zhihuDrain.entries[1].response.content.text);
+  assert.equal(prunedMoments.styles, undefined);
+  assert.equal(prunedMoments.templates, undefined);
+  assert.equal(prunedMoments.data[0].za, undefined);
+  assert.equal(prunedMoments.data[0].extra.content, "保留的知乎关注动态");
+
   console.log("ALL_EGERN_BRIDGE_JS_TESTS_PASSED");
 }
 

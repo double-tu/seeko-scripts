@@ -12,13 +12,13 @@ env_schema:
     default_value: ""
   MAX_ITEMS:
     name: "最多暂存条数"
-    default_value: "120"
+    default_value: "500"
   MAX_TOTAL_BYTES:
     name: "暂存总字节上限"
-    default_value: "3500000"
+    default_value: "12000000"
   MAX_ENTRY_BYTES:
     name: "单条字节上限"
-    default_value: "240000"
+    default_value: "600000"
 
 # Use TEST-NET instead of loopback so TUN clients can reach the request script.
 dns:
@@ -56,6 +56,24 @@ rules:
         - dest_port:
             match: "443"
       policy: REJECT
+  - and:
+      match:
+        - domain:
+            match: "api.zhihu.com"
+        - protocol:
+            match: udp
+        - dest_port:
+            match: "443"
+      policy: REJECT
+  - and:
+      match:
+        - domain:
+            match: "page-info.zhihu.com"
+        - protocol:
+            match: udp
+        - dest_port:
+            match: "443"
+      policy: REJECT
 
 mitm:
   hostnames:
@@ -63,11 +81,13 @@ mitm:
     - "rec.xiaohongshu.com"
     - "edith.xiaohongshu.com"
     - "so.xiaohongshu.com"
+    - "api.zhihu.com"
+    - "page-info.zhihu.com"
 
 # Strip Alt-Svc on captured hosts so apps do not cache HTTP/3 (QUIC) upgrade hints.
 header_rewrites:
   - delete:
-      match: "^https://(rec\\.xiaohongshu\\.com|edith\\.xiaohongshu\\.com|so\\.xiaohongshu\\.com)(?::443)?/.*"
+      match: "^https://(rec\\.xiaohongshu\\.com|edith\\.xiaohongshu\\.com|so\\.xiaohongshu\\.com|api\\.zhihu\\.com|page-info\\.zhihu\\.com)(?::443)?/.*"
       name: Alt-Svc
       type: response
 
@@ -80,18 +100,18 @@ scriptings:
       timeout: 10
       env:
         BRIDGE_TOKEN: ""
-        MAX_ITEMS: "120"
-        MAX_TOTAL_BYTES: "3500000"
-        MAX_ENTRY_BYTES: "240000"
+        MAX_ITEMS: "500"
+        MAX_TOTAL_BYTES: "12000000"
+        MAX_ENTRY_BYTES: "600000"
 
   - http_response:
       name: "Seeko Passive Buffer Capture"
-      match: "^https://(rec\\.xiaohongshu\\.com(?::443)?/api/sns/(v6/homefeed|v4/note/videofeed)|edith\\.xiaohongshu\\.com(?::443)?/api/sns/(v1/note/(imagefeed|detailfeed/preload|like|collect)|v4/note/user/posted|v5/note/comment/list|v3/note/comment/sub_comments|agentspark/dot/messages/anchor)|so\\.xiaohongshu\\.com(?::443)?/api/sns/v10/search/notes)(\\?.*)?$"
+      match: "^https://(rec\\.xiaohongshu\\.com(?::443)?/api/sns/(v6/homefeed|v4/note/videofeed)|edith\\.xiaohongshu\\.com(?::443)?/api/sns/(v1/note/(imagefeed|detailfeed/preload|like|collect)|v4/note/user/posted|v5/note/comment/list|v3/note/comment/sub_comments|agentspark/dot/messages/anchor)|so\\.xiaohongshu\\.com(?::443)?/api/sns/v10/search/notes|api\\.zhihu\\.com(?::443)?/(topstory/recommend|moments_v3|topstory/hot-lists/total|v2/topstory/hot-lists/everyone-seeing|questions/.*|answers/v2/.*|next-render|comment_v5/.*)|page-info\\.zhihu\\.com(?::443)?/(answers/v2/.*|articles/v2/.*))(\\?.*)?$"
       script_url: "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/egern/seeko-bridge.js"
       body_required: true
       timeout: 10
       env:
         BRIDGE_TOKEN: ""
-        MAX_ITEMS: "120"
-        MAX_TOTAL_BYTES: "3500000"
-        MAX_ENTRY_BYTES: "240000"
+        MAX_ITEMS: "500"
+        MAX_TOTAL_BYTES: "12000000"
+        MAX_ENTRY_BYTES: "600000"

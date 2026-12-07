@@ -10,7 +10,13 @@ assert.ok(yaml.env_schema?.BRIDGE_TOKEN, "Egern must expose a local pairing cont
 assert.notEqual(yaml.env_schema.BRIDGE_TOKEN.default_value, "REPLACE_WITH_SEEKO_PAIRING_TOKEN");
 assert.deepEqual(yaml.dns?.hosts, { "bridge.seeko.internal": "192.0.2.1" },
   "The bridge must enter the tunnel instead of bypassing it through loopback");
-const expectedHosts = ["rec.xiaohongshu.com", "edith.xiaohongshu.com", "so.xiaohongshu.com"];
+const expectedHosts = [
+  "rec.xiaohongshu.com",
+  "edith.xiaohongshu.com",
+  "so.xiaohongshu.com",
+  "api.zhihu.com",
+  "page-info.zhihu.com",
+];
 assert.deepEqual(yaml.rules, [
   { domain: { match: "bridge.seeko.internal", policy: "DIRECT" } },
   ...expectedHosts.map(host => ({
@@ -28,17 +34,25 @@ assert.equal(yaml.header_rewrites?.length, 1);
 assert.equal(yaml.header_rewrites[0].delete?.name, "Alt-Svc");
 assert.equal(yaml.header_rewrites[0].delete?.type, "response");
 assert.ok(new RegExp(yaml.header_rewrites[0].delete.match).test("https://edith.xiaohongshu.com/api/sns/v5/note/comment/list"));
+assert.ok(new RegExp(yaml.header_rewrites[0].delete.match).test("https://api.zhihu.com/topstory/recommend"));
 assert.ok(!new RegExp(yaml.header_rewrites[0].delete.match).test("https://example.com/api/sns/v5/note/comment/list"));
 const request = yaml.scriptings.find(x => x.http_request).http_request;
 const response = yaml.scriptings.find(x => x.http_response).http_response;
 assert.equal(request.env.BRIDGE_TOKEN, "");
 assert.equal(response.env.BRIDGE_TOKEN, "");
+assert.equal(request.env.MAX_ITEMS, "500");
+assert.equal(request.env.MAX_TOTAL_BYTES, "12000000");
+assert.equal(request.env.MAX_ENTRY_BYTES, "600000");
 assert.ok(new RegExp(request.match).test("https://bridge.seeko.internal/v1/status"));
 assert.ok(new RegExp(request.match).test("http://bridge.seeko.internal/v1/drain?limit=2"));
 assert.ok(!new RegExp(request.match).test("https://bridge.seeko.internal.evil.test/v1/status"));
 assert.ok(new RegExp(response.match).test("https://rec.xiaohongshu.com/api/sns/v6/homefeed?refresh=1"));
 assert.ok(new RegExp(response.match).test("https://edith.xiaohongshu.com:443/api/sns/v5/note/comment/list?note_id=1"));
+assert.ok(new RegExp(response.match).test("https://api.zhihu.com/topstory/recommend?limit=8"));
+assert.ok(new RegExp(response.match).test("https://api.zhihu.com/comment_v5/answers/12345/root_comment?order_by=score"));
+assert.ok(new RegExp(response.match).test("https://page-info.zhihu.com/articles/v2/67890"));
 assert.ok(!new RegExp(response.match).test("https://rec.xiaohongshu.com/api/sns/v6/other"));
+assert.ok(!new RegExp(response.match).test("https://api.zhihu.com/ab/config"));
 assert.equal(request.script_url, response.script_url);
 assert.equal(request.body_required, true);
 assert.equal(response.body_required, true);
