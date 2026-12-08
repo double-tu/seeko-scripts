@@ -1,0 +1,278 @@
+{
+  "format": "seeko.schema-lock/1",
+  "revisions": {
+    "ctrip-ios@1": "84011c42a7ec1fbbe1fcd6a3287ca1d5b76a38bc086a63fbe1cc2b8f3ea64085",
+    "dianping-ios@1": "e6646d0cccf6c30396a609e4707fd48ce2dd7bf82097977f99fa9ced9336eb0e",
+    "meituan-ios@2": "8fa884fa731db32f9e418f390f7510adc341362d5373d0325d591f56c14c1a77",
+    "meituan-ios@3": "c5865533170cc3ce40321d047a363a3fd92dbd11a6772f8b837e4ede3d3e7ac1",
+    "meituan-ios@4": "9c03e1a3a97f9c334c9d02c69bafb7f14b59be93bbe6db2bbc78332d775c52e4",
+    "xiaohongshu-ios@14": "2916dce42ad1deec15fe8d03eed2894fddfd5cb4fc9ca284c21f4dbb7edfd036",
+    "xiaohongshu-ios@15": "0d6c526958ae378159e50a3074732803ae3193123618f8654e7f43dbc265e498",
+    "xiaohongshu-ios@16": "da7f3c07f48c437be90d1af7cc14c9eb125af18e0801ff5bf2c5d7857d4d30bd",
+    "xiaohongshu-ios@17": "2334c8ec75f83ecaf9a7efac9dcbe7c1a184c6fbad5102312506cb5142115722",
+    "xiaohongshu-ios@18": "c65c2cea27efa39eda8a53002ec655a706a91d591541abed722303e26353e5c2",
+    "zhihu-ios@1": "0b768962e3106ad6d47df6b7245dc5ff56db23b0901f820d0e2d3423bec8e231",
+    "zhihu-ios@2": "ae95d3096320f22bbd41465c6c57d155ba66733ea659bc1b27e83cc3a07fbfe2",
+    "zhihu-ios@3": "2b36e7dc42446f3444ba7b77a6ff4ab5552baecf35f68fb49cefa922b55e897a",
+    "zhihu-ios@4": "64ed400fd128fec7b8ca0e4d99dabdd24244d04a697f9050eddfa721daf384c7",
+    "zhihu-ios@5": "e9c816983093578bfdc1a0b27df4900be1224f08100b4b14c909d5ae8dd7d9fb"
+  },
+  "models": {
+    "mapping.ctrip.detail@v1": {
+      "sha256": "42f3d739a2b7589a828ec49dc6346c6045ac3751676b5c07e29f2610e03ce496",
+      "fields": []
+    },
+    "mapping.ctrip.home@v1": {
+      "sha256": "b71726ef096340f85b08e3346d7e798fb53581fbbf76e637e883be0596ebb6c2",
+      "fields": []
+    },
+    "mapping.ctrip.post@v1": {
+      "sha256": "243d88769ea1eb328f882a453f9cbe0a4a35040f9a22f3034a4b56166c466e1f",
+      "fields": [
+        "attribute.carrier",
+        "attribute.category",
+        "attribute.destination",
+        "attribute.origin",
+        "attribute.price",
+        "attribute.schedule",
+        "attribute.score"
+      ]
+    },
+    "mapping.ctrip.search@v1": {
+      "sha256": "7ae611bf6b5a06edbac5b28d82a8bb24ccfd488a9c8ac13a72f0004fc2f2aad3",
+      "fields": []
+    },
+    "mapping.dianping.comment@v1": {
+      "sha256": "aafe00480754f8ab692b4ddbea952e7814c23cee62f48518c34f6c76a90942d1",
+      "fields": [
+        "attribute.authorUserID",
+        "attribute.comments",
+        "attribute.likes",
+        "attribute.score"
+      ]
+    },
+    "mapping.dianping.home@v1": {
+      "sha256": "6681817ef1e6f8ea86bf12c53851f55151dc48ced25eae5da8e0470fe95c35eb",
+      "fields": []
+    },
+    "mapping.dianping.post@v1": {
+      "sha256": "63dde7f4c5dc4e8bc1e9939e5b41fa3bcba40821cc67323c7f356a81f7d4a0d1",
+      "fields": [
+        "attribute.address",
+        "attribute.category",
+        "attribute.comments",
+        "attribute.likes",
+        "attribute.price",
+        "attribute.salesTip",
+        "attribute.score",
+        "attribute.shopName"
+      ]
+    },
+    "mapping.dianping.profile@v1": {
+      "sha256": "cae8efa7f7ab844b988929b09f1d2ec7c8037745f6c1a5459906aa8b5f4eafc7",
+      "fields": []
+    },
+    "mapping.dianping.rank@v1": {
+      "sha256": "f8c3309c222a579d892468305a8bc349edae581b723286251b57341db3a55498",
+      "fields": []
+    },
+    "mapping.dianping.search@v1": {
+      "sha256": "67a6e0aa1f3471f9432ad3428a02bec51ac18d8bad679b752bae3c487af6ca07",
+      "fields": []
+    },
+    "mapping.dianping.shop@v1": {
+      "sha256": "f28da091c251a0196f5ddde9923d8e8b87a3774670f3792afbbf82c296211198",
+      "fields": []
+    },
+    "mapping.dianping.thread@v1": {
+      "sha256": "f8044e9917a792c9ce677dd74728c072a5bcfce3634af858f4d1988f64ea8add",
+      "fields": []
+    },
+    "mapping.meituan.comment@v1": {
+      "sha256": "d675cc892fbd3a0cad3d82c9f7f22196f834753d8fa623dd55c96f62b120fcec",
+      "fields": [
+        "attribute.authorUserID",
+        "attribute.foodSpec",
+        "attribute.likes",
+        "attribute.score"
+      ]
+    },
+    "mapping.meituan.comment@v2": {
+      "sha256": "3dc40a92d8ee40847fd28c4e2c73c3840dce7695d4ddf7dc8c0e4e0735b71c92",
+      "fields": [
+        "attribute.authorUserID",
+        "attribute.foodSpec",
+        "attribute.likes",
+        "attribute.score"
+      ]
+    },
+    "mapping.meituan.detail@v1": {
+      "sha256": "9dfe66b8c34ae5996ac25a800326930e5b5a21129888e2b4cccf11a8a2b38397",
+      "fields": []
+    },
+    "mapping.meituan.home@v1": {
+      "sha256": "5b232d667b9a17dccc17de8201a8cb2192f393b1a0b6bb2fb483b58d7d93aa3d",
+      "fields": []
+    },
+    "mapping.meituan.post@v1": {
+      "sha256": "ce17a68782c66e59e0397d4da613811efd9ed8c64ea9baa84ce95742f417fa9e",
+      "fields": [
+        "attribute.address",
+        "attribute.category",
+        "attribute.deliveryTip",
+        "attribute.price",
+        "attribute.salesTip",
+        "attribute.score",
+        "attribute.shopName"
+      ]
+    },
+    "mapping.meituan.search@v1": {
+      "sha256": "c752a16072ef02f497be1f3c20ea2cf231ed30fcc18a36be9a5f06958d1f9283",
+      "fields": []
+    },
+    "mapping.meituan.shop@v1": {
+      "sha256": "e318f5da93e15bb3d9c754a524ba9ea887da4330bce059983ea55811be462342",
+      "fields": []
+    },
+    "mapping.meituan.thread@v1": {
+      "sha256": "4e68dfa18c635f8505f7dd4c0253f950dfa7372e919acd17e36d5f89c7d88433",
+      "fields": []
+    },
+    "mapping.xiaohongshu.comment@v2": {
+      "sha256": "e4d61cfebdd2e62a23c8d01d82913c25a4d77cfab9eafc20ac1fd1068586f54c",
+      "fields": [
+        "attribute.authorUserID"
+      ]
+    },
+    "mapping.xiaohongshu.comment@v3": {
+      "sha256": "a6f5278276c4af0439123ec2926e6e97aa061e44f4bc5262644b515cf43a2098",
+      "fields": [
+        "attribute.authorUserID",
+        "attribute.comments",
+        "attribute.ipLocation",
+        "attribute.likes"
+      ]
+    },
+    "mapping.xiaohongshu.detail@v1": {
+      "sha256": "27f8b81c92f7b5df6bf11a877666ebc03691ee26402bbf148836b713c40aa877",
+      "fields": []
+    },
+    "mapping.xiaohongshu.home@v1": {
+      "sha256": "4148642c968c63455423256aac77f022bf3af9b5fc5d73099a94019d9a31b333",
+      "fields": []
+    },
+    "mapping.xiaohongshu.post@v2": {
+      "sha256": "864b4e76465c86bb0171cdab03794a9b71f5cea03cd4524c62dd8e2b0125a2e1",
+      "fields": [
+        "attribute.viewerCollected",
+        "attribute.viewerLiked"
+      ]
+    },
+    "mapping.xiaohongshu.post@v3": {
+      "sha256": "f6ad56f59c7820a46fd44a2ebb7c5925defbc0cc60777ebd525468a6a2bbae0f",
+      "fields": [
+        "attribute.collects",
+        "attribute.comments",
+        "attribute.ipLocation",
+        "attribute.likes",
+        "attribute.shares",
+        "attribute.viewerCollected",
+        "attribute.viewerLiked"
+      ]
+    },
+    "mapping.xiaohongshu.profile@v1": {
+      "sha256": "be58b13db5f32f41365310ebc51e2e1f9b6720dc0fbcd14bf10990c15a676b22",
+      "fields": []
+    },
+    "mapping.xiaohongshu.replies@v1": {
+      "sha256": "73ad9c097f997103167f70683c4a3fe71e7f106f1ddaebbb4ee3f68a4739cf53",
+      "fields": []
+    },
+    "mapping.xiaohongshu.search@v1": {
+      "sha256": "7ba35c798e1103e0baa1eed289fbf25a4a678e1b648a3d1d25ded225713d76b1",
+      "fields": []
+    },
+    "mapping.xiaohongshu.summary@v1": {
+      "sha256": "cf38c5f090dd6fdb0ff078e65b6ec587447ae5bc60954798ebd7de589ea6b7b9",
+      "fields": [
+        "attribute.searchQuery",
+        "attribute.sourceDescription"
+      ]
+    },
+    "mapping.xiaohongshu.thread@v1": {
+      "sha256": "81a1d858d4b426ea81ab272665cc2fcd30450947646a43418af2531b29280a77",
+      "fields": []
+    },
+    "mapping.xiaohongshu.user@v1": {
+      "sha256": "d86422acbf5533e6e080303f2e0fdf5f4905d01d790980246514494373c5faf9",
+      "fields": []
+    },
+    "mapping.zhihu.collection@v1": {
+      "sha256": "73b10f53b6c3fea1d06fab535f899b965de7fd5cc26752bac855ec7c0cac1ded",
+      "fields": []
+    },
+    "mapping.zhihu.comment@v1": {
+      "sha256": "542adcf313a3a2f1d4f12f8fc191efabbc398becca9651be967f94ac7f806179",
+      "fields": [
+        "attribute.authorUserID",
+        "attribute.comments",
+        "attribute.ipLocation",
+        "attribute.likes"
+      ]
+    },
+    "mapping.zhihu.detail@v1": {
+      "sha256": "131cb77a2d0b1ca8eba82c6493c0e87cd4f5b5144940470817a9ec9153ddfe60",
+      "fields": []
+    },
+    "mapping.zhihu.home@v1": {
+      "sha256": "cbf2a59af9932c8f4aea4c3d98a100dd2ff452497ea15a25631aec7e66cad783",
+      "fields": []
+    },
+    "mapping.zhihu.hot@v1": {
+      "sha256": "88353379ddcc31ca69009ff6d87e230e20d377b1a42f87f4a0b45d729a9f63ea",
+      "fields": []
+    },
+    "mapping.zhihu.post@v1": {
+      "sha256": "5d4856564318f365ae6d57b50d2d9bc11ca4a376167bc180b8d5acf2040d79c6",
+      "fields": [
+        "attribute.collects",
+        "attribute.comments",
+        "attribute.ipLocation",
+        "attribute.likes",
+        "attribute.shares"
+      ]
+    },
+    "mapping.zhihu.post@v2": {
+      "sha256": "ddb4f73e627284c5c1cca776899eb05637312277175a1df5e75a42be0b50573f",
+      "fields": [
+        "attribute.collects",
+        "attribute.comments",
+        "attribute.ipLocation",
+        "attribute.likes",
+        "attribute.shares",
+        "attribute.viewerCollected",
+        "attribute.viewerLiked"
+      ]
+    },
+    "mapping.zhihu.profile@v1": {
+      "sha256": "e03f962d471db92e8d1fc336e142e3daab4c435e169118d8a9662bfbbfb73b6a",
+      "fields": []
+    },
+    "mapping.zhihu.replies@v1": {
+      "sha256": "6f55e5d5e5ca63fdff62e51510c3468e56c2c55a9a2b29d3de6c9fb1d99a9a6b",
+      "fields": []
+    },
+    "mapping.zhihu.search@v1": {
+      "sha256": "f94e01a441def454a4566a1a387ed09fd95384b63e24fa66f5b9f309f8163186",
+      "fields": []
+    },
+    "mapping.zhihu.thread@v1": {
+      "sha256": "e3347464a6459541f54eebbb3feadc0efba18cd3f9616872d04bcd6d2a0c6971",
+      "fields": []
+    },
+    "mapping.zhihu.user@v1": {
+      "sha256": "052506d521d25a36c0daaace828afef67723ce21180cd0bdf255991009e136f8",
+      "fields": []
+    }
+  }
+}

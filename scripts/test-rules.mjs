@@ -31,10 +31,32 @@ function collectExpressions(node, out = []) {
   return out;
 }
 
-// 1. Ensure compiled rules/*.json and registry/index.json match modular src/
+// 1. Ensure compiled rules/*.json, registry/index.json, and registry/schema-lock.json match modular src/
 execFileSync(process.execPath, [path.join(__dirname, "build-rules.mjs"), "--check"], {
   stdio: "inherit",
 });
+
+// 1b. Ensure registry/schema-lock.json is strictly append-only relative to git HEAD
+const lockPath = path.join(repoRoot, "registry", "schema-lock.json");
+assert.ok(fs.existsSync(lockPath), "Missing registry/schema-lock.json");
+const currentLock = JSON.parse(fs.readFileSync(lockPath, "utf8"));
+assert.equal(currentLock.format, "seeko.schema-lock/1", "Unexpected schema-lock format");
+try {
+  const headLockRaw = execFileSync("git", ["-C", repoRoot, "show", "HEAD:registry/schema-lock.json"], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  const headLock = JSON.parse(headLockRaw);
+  for (const [k, v] of Object.entries(headLock.revisions || {})) {
+    assert.equal(currentLock.revisions?.[k], v, `schema-lock.json must never alter or remove historical revision ${k}`);
+  }
+  for (const [k, v] of Object.entries(headLock.models || {})) {
+    assert.deepEqual(currentLock.models?.[k], v, `schema-lock.json must never alter or remove historical model ${k}`);
+  }
+} catch (err) {
+  if (err?.code === "ERR_ASSERTION") throw err;
+  // First commit introducing schema-lock.json has no HEAD:registry/schema-lock.json yet.
+}
 
 // 2. Validate registry/index.json and each compiled rule package
 const registryPath = path.join(repoRoot, "registry", "index.json");
