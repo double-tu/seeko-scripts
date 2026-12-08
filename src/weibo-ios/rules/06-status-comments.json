@@ -1,0 +1,90 @@
+{
+  "id": "status-comments",
+  "match": {
+    "input": "http.canonical",
+    "host": "api.weibo.cn",
+    "method": "POST",
+    "path": "/2/statuses/container_detail_comment",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "statusId": {
+      "expr": "(() => { const f = input.request.form || {}; const q = input.request.query || {}; const sid = f._status_id || f.id || q._status_id || q.id; return sid ? String(sid).trim() : undefined; })()"
+    },
+    "comments": {
+      "expr": "(() => { const out = [], seen = {}; const MON = { Jan:'01', Feb:'02', Mar:'03', Apr:'04', May:'05', Jun:'06', Jul:'07', Aug:'08', Sep:'09', Oct:'10', Nov:'11', Dec:'12' }; const toISO = (s) => { if (typeof s !== 'string') return undefined; const m = /^[A-Za-z]{3}\\s+([A-Za-z]{3})\\s+(\\d{2})\\s+(\\d{2}:\\d{2}:\\d{2})\\s+([+-]\\d{2})(\\d{2})\\s+(\\d{4})$/.exec(s.trim()); return (m && MON[m[1]]) ? (m[6] + '-' + MON[m[1]] + '-' + m[2] + 'T' + m[3] + m[4] + ':' + m[5]) : undefined; }; const toInt = (v) => (typeof v === 'number' && isFinite(v)) ? Math.trunc(v) : undefined; const items = input.response.json && Array.isArray(input.response.json.items) ? input.response.json.items : []; const pushComment = (c) => { if (!c || typeof c !== 'object') return; const id = c.idstr || (c.id ? String(c.id) : ''); if (!id || seen[id]) return; const body = String(c.text || '').replace(/<[^>]+>/g, '').trim(); if (!body) return; seen[id] = 1; const title = Array.from(body.replace(/\\s+/g, ' ')).slice(0, 60).join(''); const author = c.user && (c.user.screen_name || c.user.name) ? String(c.user.screen_name || c.user.name).trim() : undefined; const parentId = (c.status && (c.status.idstr || c.status.id)) ? String(c.status.idstr || c.status.id) : (c.rootidstr ? String(c.rootidstr) : undefined); out.push({ id, title, body, author, parentId, createdAt: toISO(c.created_at), likes: toInt(c.like_counts ?? c.like_count) }); }; for (const it of items) { if (!it || typeof it !== 'object') continue; if (it.type === 'comment' && it.data) { pushComment(it.data); if (Array.isArray(it.data.comments)) { for (const sub of it.data.comments) pushComment(sub); } } } return out.slice(0, 80); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.comments"
+      },
+      "as": "c",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "comment",
+          "id": {
+            "expr": "c.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "c.title"
+            },
+            "body": {
+              "expr": "c.body",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "c.author"
+            },
+            "publishedAt": {
+              "expr": "c.createdAt"
+            },
+            "attribute.likes": {
+              "expr": "c.likes"
+            }
+          },
+          "parent": {
+            "model": "post",
+            "id": {
+              "expr": "(vars.statusId || c.parentId) ? ('status:' + (vars.statusId || c.parentId)) : undefined"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "comment",
+            "id": {
+              "expr": "c.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "detail",
+        "id": {
+          "expr": "vars.statusId ? ('comments:' + vars.statusId) : input.context.sourceRecordId"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      }
+    }
+  ]
+}

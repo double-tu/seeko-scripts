@@ -1,0 +1,84 @@
+{
+  "id": "dynamic-space",
+  "match": {
+    "input": "http.canonical",
+    "host": "api.bilibili.com",
+    "method": "GET",
+    "path": "/x/v2/dynamic/dyn/space",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "items": {
+      "expr": "(() => { const out = [], seen = {}; const toMedia = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('?')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); if (!u.startsWith('https://')) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || 'cover'; return [{ id, kind: 'image', role: 'cover', url: u }]; }; const list = input.response.json && input.response.json.data && Array.isArray(input.response.json.data.list) ? input.response.json.data.list : []; for (const it of list) { if (!it || typeof it !== 'object') continue; const ext = it.extend || {}; const dynId = ext.dyn_id_str ? String(ext.dyn_id_str) : ''; if (!dynId || seen[dynId]) continue; seen[dynId] = 1; let author = ext.orig_name ? String(ext.orig_name).trim() : undefined; const mods = Array.isArray(it.modules) ? it.modules : []; let dynTitle = '', dynText = ''; for (const m of mods) { if (m && m.module_author && m.module_author.author && m.module_author.author.name && !author) author = String(m.module_author.author.name).trim(); if (m && m.module_desc && m.module_desc.text) dynText = String(m.module_desc.text).trim(); if (m && m.module_dynamic && m.module_dynamic.dyn_archive && m.module_dynamic.dyn_archive.title) dynTitle = String(m.module_dynamic.dyn_archive.title).trim(); } const extDesc = Array.isArray(ext.orig_desc) ? ext.orig_desc.map(x => x && x.text ? String(x.text) : '').join('').trim() : ''; const body = [dynTitle, dynText, extDesc].filter(Boolean).join('\\n').trim(); if (!body) continue; const title = Array.from((dynTitle || body).replace(/\\s+/g, ' ')).slice(0, 80).join(''); out.push({ id: dynId, title, body, author, media: toMedia(ext.orig_img_url), url: 'https://t.bilibili.com/' + dynId }); } return out.slice(0, 60); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'dyn:' + it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "it.author"
+            },
+            "canonicalURL": {
+              "expr": "it.url"
+            },
+            "media": {
+              "expr": "it.media"
+            },
+            "attribute.category": {
+              "expr": "'B站动态'"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'dyn:' + it.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "space",
+        "id": {
+          "expr": "(input.request.query && input.request.query.host_uid) ? ('dyn:' + input.request.query.host_uid) : 'dyn'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      }
+    }
+  ]
+}

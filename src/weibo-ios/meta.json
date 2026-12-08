@@ -1,0 +1,80 @@
+{
+  "format": "seeko.mapping/2",
+  "id": "weibo-ios",
+  "name": "微博",
+  "revision": 1,
+  "sourceNamespace": "weibo",
+  "surface": "ios_app",
+  "surfaces": [
+    "ios_app"
+  ],
+  "media": {
+    "hosts": [
+      "wx*.sinaimg.cn",
+      "tvax*.sinaimg.cn",
+      "tva*.sinaimg.cn",
+      "h5.sinaimg.cn"
+    ]
+  },
+  "models": {
+    "post": {
+      "kind": "core.post",
+      "idPrefix": "weibo:",
+      "version": 1,
+      "fields": {
+        "attribute.region": {
+          "kind": "text"
+        },
+        "attribute.category": {
+          "kind": "text"
+        },
+        "attribute.reposts": {
+          "kind": "number"
+        },
+        "attribute.comments": {
+          "kind": "number"
+        },
+        "attribute.likes": {
+          "kind": "number"
+        }
+      }
+    },
+    "comment": {
+      "kind": "core.comment",
+      "idPrefix": "wb-comment:",
+      "version": 1,
+      "fields": {
+        "attribute.likes": {
+          "kind": "number"
+        }
+      }
+    },
+    "search": {
+      "kind": "weibo.search",
+      "idPrefix": "search:"
+    },
+    "feed": {
+      "kind": "weibo.feed",
+      "idPrefix": "feed:"
+    },
+    "profile": {
+      "kind": "weibo.profile",
+      "idPrefix": "profile:"
+    },
+    "detail": {
+      "kind": "weibo.detail",
+      "idPrefix": "detail:"
+    }
+  },
+  "registry": {
+    "category": "social",
+    "summary": "微博原生 App 无损采集：全站搜索、热门与关注信息流、博主主页、微博详情（含长文）与评论区",
+    "capabilities": [
+      "post",
+      "comment",
+      "searchQuery",
+      "media"
+    ],
+    "status": "active"
+  }
+}

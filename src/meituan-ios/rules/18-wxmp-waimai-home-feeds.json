@@ -1,0 +1,97 @@
+{
+  "id": "wxmp-waimai-home-feeds",
+  "match": {
+    "input": "http.canonical",
+    "host": "wx.waimai.meituan.com",
+    "method": "POST",
+    "path": "/weapp/api/v6/home/feeds/tabs",
+    "status": [
+      200
+    ],
+    "surfaces": [
+      "wechat_mp",
+      "ios_app"
+    ]
+  },
+  "vars": {
+    "items": {
+      "expr": "(() => { const out = [], seen = {}; const toDec = (v) => { if (typeof v === 'number' && isFinite(v) && v > 0) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v); if (m) return m[0]; } return undefined; }; const toMedia = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('@')[0].split('?')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); if (!u.startsWith('https://')) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || 'cover'; return [{ id, kind: 'image', role: 'cover', url: u }]; }; const mods = (input.response.json && input.response.json.data && Array.isArray(input.response.json.data.module_list)) ? input.response.json.data.module_list : []; for (const m of mods) { if (!m || typeof m.string_data !== 'string') continue; let p; try { p = JSON.parse(m.string_data); } catch (_) { continue; } if (!p || typeof p !== 'object') continue; const id = String(p.poi_id_str || (p.wm_poi_id && p.wm_poi_id > 0 ? p.wm_poi_id : '') || ''); const name = typeof p.poi_name === 'string' ? p.poi_name.trim() : (typeof p.name === 'string' ? p.name.trim() : ''); if (!id || !name || seen[id]) continue; seen[id] = 1; const score = toDec(p.wm_poi_score); const price = toDec(p.average_price_tip || p.min_price_tip); const salesTip = p.month_sales_tip ? String(p.month_sales_tip).trim() : undefined; const deliveryTip = [p.delivery_time_tip, p.min_price_tip, p.shipping_fee_tip, p.distance].filter(Boolean).join(' · ') || undefined; const body = [score ? ('评分 ' + score) : '', salesTip || '', deliveryTip || ''].filter(Boolean).join(' · ') || name; out.push({ id, title: name, body, score, price, salesTip, deliveryTip, media: toMedia(p.poi_pic || p.pic_url) }); } return out.slice(0, 60); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'waimai-poi:' + it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "preview"
+            },
+            "media": {
+              "expr": "it.media"
+            },
+            "attribute.price": {
+              "expr": "it.price"
+            },
+            "attribute.score": {
+              "expr": "it.score"
+            },
+            "attribute.salesTip": {
+              "expr": "it.salesTip"
+            },
+            "attribute.shopName": {
+              "expr": "it.title"
+            },
+            "attribute.deliveryTip": {
+              "expr": "it.deliveryTip"
+            },
+            "attribute.category": {
+              "expr": "'美团外卖小程序推荐'"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'waimai-poi:' + it.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "home",
+        "id": {
+          "expr": "'wxmp-waimai'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      }
+    }
+  ]
+}

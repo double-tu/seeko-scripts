@@ -1,0 +1,97 @@
+{
+  "id": "wxmp-hotel-recommend",
+  "match": {
+    "input": "http.canonical",
+    "host": "ihotel.meituan.com",
+    "method": "GET",
+    "path": "/coresearch/HotelRecommend",
+    "status": [
+      200
+    ],
+    "surfaces": [
+      "wechat_mp",
+      "ios_app"
+    ]
+  },
+  "vars": {
+    "items": {
+      "expr": "(() => { const out = [], seen = {}; const toDec = (v) => (typeof v === 'number' && isFinite(v) && v > 0) ? String(Number(v.toFixed(2))) : undefined; const toMedia = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().replace('/w.h/', '/').split('@')[0].split('?')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); if (!u.startsWith('https://')) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || 'cover'; return [{ id, kind: 'image', role: 'cover', url: u }]; }; const list = (input.response.json && input.response.json.data && Array.isArray(input.response.json.data.searchresult)) ? input.response.json.data.searchresult : []; for (const h of list) { if (!h || typeof h !== 'object') continue; const id = String(h.poiIdStr || h.poiid || h.realPoiIdStr || ''); const name = typeof h.name === 'string' ? h.name.trim() : ''; if (!id || !name || seen[id]) continue; seen[id] = 1; const price = toDec(h.lowestPrice); const score = toDec(h.avgScore); const address = [h.cityName, h.areaName, h.addr].filter(Boolean).join(' ') || undefined; const salesTip = h.historySaleCount ? String(h.historySaleCount).trim() : undefined; const body = [price ? ('¥' + price + '起') : '', h.scoreIntro || (score ? ('评分 ' + score) : ''), salesTip || '', address || ''].filter(Boolean).join(' · ') || name; out.push({ id, title: name, body, price, score, address, salesTip, media: toMedia(h.frontImg) }); } return out.slice(0, 60); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'hotel:' + it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "preview"
+            },
+            "media": {
+              "expr": "it.media"
+            },
+            "attribute.price": {
+              "expr": "it.price"
+            },
+            "attribute.score": {
+              "expr": "it.score"
+            },
+            "attribute.salesTip": {
+              "expr": "it.salesTip"
+            },
+            "attribute.shopName": {
+              "expr": "it.title"
+            },
+            "attribute.address": {
+              "expr": "it.address"
+            },
+            "attribute.category": {
+              "expr": "'美团酒店推荐'"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'hotel:' + it.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "home",
+        "id": {
+          "expr": "'wxmp-hotel-recommend'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      }
+    }
+  ]
+}

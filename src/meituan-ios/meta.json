@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "meituan-ios",
   "name": "美团",
-  "revision": 4,
+  "revision": 5,
   "sourceNamespace": "meituan",
   "surface": "ios_app",
   "media": {
@@ -139,7 +139,7 @@
   ],
   "registry": {
     "category": "local_life",
-    "summary": "美团主搜索与猜你喜欢、外卖首页/搜索/店铺菜单/评价、到店美食门店详情/团购套餐/推荐菜与评价",
+    "summary": "美团（原生 App + 微信小程序）：主搜索与猜你喜欢、外卖首页/搜索/店铺菜单/评价、到店美食门店与点餐菜单、酒店列表与推荐",
     "capabilities": [
       "post",
       "comment",

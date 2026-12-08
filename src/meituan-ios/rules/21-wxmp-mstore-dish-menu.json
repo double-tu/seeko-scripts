@@ -1,0 +1,85 @@
+{
+  "id": "wxmp-mstore-dish-menu",
+  "match": {
+    "input": "http.canonical",
+    "host": "mstore.meituan.com",
+    "method": "GET",
+    "path": "/api/v1/dish/get-dish-menu",
+    "status": [
+      200
+    ],
+    "surfaces": [
+      "wechat_mp",
+      "ios_app"
+    ]
+  },
+  "vars": {
+    "items": {
+      "expr": "(() => { const out = [], seen = {}; const toMedia = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('@')[0].split('?')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); if (!u.startsWith('https://')) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || 'cover'; return [{ id, kind: 'image', role: 'cover', url: u }]; }; const list = (input.response.json && input.response.json.data && Array.isArray(input.response.json.data.dishList)) ? input.response.json.data.dishList : []; for (const d of list) { if (!d || typeof d !== 'object') continue; const id = String(d.spuId || d.id || ''); const name = typeof d.name === 'string' ? d.name.trim() : ''; if (!id || !name || seen[id]) continue; seen[id] = 1; const sku = Array.isArray(d.skuList) && d.skuList[0] ? d.skuList[0] : null; const fen = sku && typeof sku.price === 'number' && isFinite(sku.price) && sku.price > 0 ? sku.price : undefined; const price = fen !== undefined ? String(Number((fen / 100).toFixed(2))) : undefined; const category = d.categoryName ? String(d.categoryName).trim() : '扫码点餐菜品'; const body = [price ? ('¥' + price) : '', category, d.desc ? String(d.desc).trim() : ''].filter(Boolean).join(' · ') || name; out.push({ id, title: name, body, price, category, media: toMedia(d.img) }); } return out.slice(0, 100); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'mstore-dish:' + it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "preview"
+            },
+            "media": {
+              "expr": "it.media"
+            },
+            "attribute.price": {
+              "expr": "it.price"
+            },
+            "attribute.category": {
+              "expr": "it.category"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'mstore-dish:' + it.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "shop",
+        "id": {
+          "expr": "(input.request.query && (input.request.query.poiId || input.request.query.shopId)) || 'mstore-menu'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      }
+    }
+  ]
+}

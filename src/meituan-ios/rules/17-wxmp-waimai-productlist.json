@@ -1,0 +1,88 @@
+{
+  "id": "wxmp-waimai-productlist",
+  "match": {
+    "input": "http.canonical",
+    "host": "wx.waimai.meituan.com",
+    "method": "POST",
+    "path": "/weapp/shop/v1/poi/productlist",
+    "status": [
+      200
+    ],
+    "surfaces": [
+      "wechat_mp",
+      "ios_app"
+    ]
+  },
+  "vars": {
+    "items": {
+      "expr": "(() => { const out = [], seen = {}; const toDec = (v) => (typeof v === 'number' && isFinite(v) && v > 0) ? String(Number(v.toFixed(2))) : undefined; const toMedia = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('@')[0].split('?')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); if (!u.startsWith('https://')) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || 'cover'; return [{ id, kind: 'image', role: 'cover', url: u }]; }; const tags = (input.response.json && input.response.json.data && Array.isArray(input.response.json.data.food_spu_tags)) ? input.response.json.data.food_spu_tags : []; for (const tag of tags) { if (!tag || typeof tag !== 'object') continue; const cat = typeof tag.name === 'string' ? tag.name.trim() : '外卖菜品'; const arr = (Array.isArray(tag.dynamic_spus) && tag.dynamic_spus.length ? tag.dynamic_spus : tag.spus) || []; for (const spu of arr) { if (!spu || typeof spu !== 'object') continue; const id = spu.id ? String(spu.id) : ''; const name = typeof spu.name === 'string' ? spu.name.trim() : ''; if (!id || !name || seen[id]) continue; seen[id] = 1; const price = toDec(spu.min_price); const salesTip = spu.month_saled_content ? String(spu.month_saled_content).trim() : undefined; const body = [price ? ('¥' + price) : '', spu.unit || '', salesTip || '', spu.praise_content || '', spu.description || '', cat].filter(Boolean).join(' · ') || name; out.push({ id, title: name, body, price, salesTip, category: cat, media: toMedia(spu.picture) }); } } return out.slice(0, 80); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'waimai-spu:' + it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "preview"
+            },
+            "media": {
+              "expr": "it.media"
+            },
+            "attribute.price": {
+              "expr": "it.price"
+            },
+            "attribute.salesTip": {
+              "expr": "it.salesTip"
+            },
+            "attribute.category": {
+              "expr": "it.category"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'waimai-spu:' + it.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "shop",
+        "id": {
+          "expr": "(input.request.form && (input.request.form.wm_poi_id_str || input.request.form.poi_id_str || input.request.form.wm_poi_id)) || 'wxmp-menu'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      }
+    }
+  ]
+}

@@ -4,6 +4,30 @@
   "name": "Seeko 官方规则库",
   "packages": [
     {
+      "id": "bilibili-ios",
+      "name": "哔哩哔哩",
+      "sourceNamespace": "bilibili",
+      "revision": 1,
+      "category": "video",
+      "summary": "哔哩哔哩原生 App 无损采集：首页推荐视频流、UP 主主页与投稿列表、UP 主动态与图文流",
+      "capabilities": [
+        "post",
+        "media"
+      ],
+      "status": "active",
+      "captureHosts": [
+        "api.bilibili.com",
+        "app.bilibili.com"
+      ],
+      "mediaHosts": [
+        "archive.biliimg.com",
+        "i*.hdslb.com"
+      ],
+      "byteSize": 16328,
+      "sha256": "e94c301a3a13d3b710001fe2c3b5933402a4c2db3e3405a0ec8f3efcac8cb4d8",
+      "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/bilibili-ios.json"
+    },
+    {
       "id": "ctrip-ios",
       "name": "携程旅行",
       "sourceNamespace": "ctrip",
@@ -62,9 +86,9 @@
       "id": "meituan-ios",
       "name": "美团",
       "sourceNamespace": "meituan",
-      "revision": 4,
+      "revision": 5,
       "category": "local_life",
-      "summary": "美团主搜索与猜你喜欢、外卖首页/搜索/店铺菜单/评价、到店美食门店详情/团购套餐/推荐菜与评价",
+      "summary": "美团（原生 App + 微信小程序）：主搜索与猜你喜欢、外卖首页/搜索/店铺菜单/评价、到店美食门店与点餐菜单、酒店列表与推荐",
       "capabilities": [
         "post",
         "comment",
@@ -76,16 +100,19 @@
         "apimeishi.meituan.com",
         "apimobile.meituan.com",
         "feedguess.meituan.com",
+        "ihotel.meituan.com",
+        "mstore.meituan.com",
         "reviewapi.meituan.com",
-        "wmapi-mt.meituan.com"
+        "wmapi-mt.meituan.com",
+        "wx.waimai.meituan.com"
       ],
       "mediaHosts": [
         "img.meituan.net",
         "p0.meituan.net",
         "p1.meituan.net"
       ],
-      "byteSize": 41520,
-      "sha256": "9c03e1a3a97f9c334c9d02c69bafb7f14b59be93bbe6db2bbc78332d775c52e4",
+      "byteSize": 58017,
+      "sha256": "96efdd9997600b1988b82171f234716bc6b0483f2e0dbcdc9852a3bc501b20e2",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/meituan-ios.json"
     },
     {
@@ -144,6 +171,33 @@
       "byteSize": 13651,
       "sha256": "a2526f53e2ad51fbf027a982ca2e33fd47d3d4cbf13349f098a90137e6024877",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/taobao-ios.json"
+    },
+    {
+      "id": "weibo-ios",
+      "name": "微博",
+      "sourceNamespace": "weibo",
+      "revision": 1,
+      "category": "social",
+      "summary": "微博原生 App 无损采集：全站搜索、热门与关注信息流、博主主页、微博详情（含长文）与评论区",
+      "capabilities": [
+        "post",
+        "comment",
+        "searchQuery",
+        "media"
+      ],
+      "status": "active",
+      "captureHosts": [
+        "api.weibo.cn"
+      ],
+      "mediaHosts": [
+        "h5.sinaimg.cn",
+        "tva*.sinaimg.cn",
+        "tvax*.sinaimg.cn",
+        "wx*.sinaimg.cn"
+      ],
+      "byteSize": 22071,
+      "sha256": "7198c20481f25d2e4b79c5144283e6d30031c1b96873974d28843bb055458d54",
+      "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/weibo-ios.json"
     },
     {
       "id": "xianyu-ios",

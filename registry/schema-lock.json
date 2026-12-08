@@ -1,6 +1,7 @@
 {
   "format": "seeko.schema-lock/1",
   "revisions": {
+    "bilibili-ios@1": "e94c301a3a13d3b710001fe2c3b5933402a4c2db3e3405a0ec8f3efcac8cb4d8",
     "ctrip-ios@1": "84011c42a7ec1fbbe1fcd6a3287ca1d5b76a38bc086a63fbe1cc2b8f3ea64085",
     "ctrip-ios@2": "d49c53598a4f1770beb16cef59ca115f2902a3dcd53983e4d14de7bde088b604",
     "dianping-ios@1": "e6646d0cccf6c30396a609e4707fd48ce2dd7bf82097977f99fa9ced9336eb0e",
@@ -8,8 +9,10 @@
     "meituan-ios@2": "8fa884fa731db32f9e418f390f7510adc341362d5373d0325d591f56c14c1a77",
     "meituan-ios@3": "c5865533170cc3ce40321d047a363a3fd92dbd11a6772f8b837e4ede3d3e7ac1",
     "meituan-ios@4": "9c03e1a3a97f9c334c9d02c69bafb7f14b59be93bbe6db2bbc78332d775c52e4",
+    "meituan-ios@5": "96efdd9997600b1988b82171f234716bc6b0483f2e0dbcdc9852a3bc501b20e2",
     "pinduoduo-ios@1": "cd55bc1531e2789dd2e36557c9e5191fad5120424d6fda0fe7af68e9ce95e962",
     "taobao-ios@1": "a2526f53e2ad51fbf027a982ca2e33fd47d3d4cbf13349f098a90137e6024877",
+    "weibo-ios@1": "7198c20481f25d2e4b79c5144283e6d30031c1b96873974d28843bb055458d54",
     "xianyu-ios@1": "4ead1c9cd96ca4fdcd4794d3e02b04c8c6bee80f17eba6081e55371342879632",
     "xiaohongshu-ios@14": "2916dce42ad1deec15fe8d03eed2894fddfd5cb4fc9ca284c21f4dbb7edfd036",
     "xiaohongshu-ios@15": "0d6c526958ae378159e50a3074732803ae3193123618f8654e7f43dbc265e498",
@@ -23,6 +26,24 @@
     "zhihu-ios@5": "e9c816983093578bfdc1a0b27df4900be1224f08100b4b14c909d5ae8dd7d9fb"
   },
   "models": {
+    "mapping.bilibili.feed@v1": {
+      "sha256": "f72b3a8791cfef559221a3a0d838c57db6f2cd0eaafacc28656b66dc5b4d0923",
+      "fields": []
+    },
+    "mapping.bilibili.post@v1": {
+      "sha256": "d1d9d5a62bdf4fb6c7cd674bd2ccda19a8ddb4e8e8b38640b7dc5879b6f3bf94",
+      "fields": [
+        "attribute.category",
+        "attribute.danmaku",
+        "attribute.duration",
+        "attribute.views",
+        "attribute.viewsTip"
+      ]
+    },
+    "mapping.bilibili.space@v1": {
+      "sha256": "5db66c3940743fd72c9bbf818d126eadd58143bc12483d658f79dc112a0d0ba2",
+      "fields": []
+    },
     "mapping.ctrip.comment@v1": {
       "sha256": "e0f86365571700ca172859d269df7edb6adbcd39f8d7d532f4cf275617923f9d",
       "fields": [
@@ -217,6 +238,38 @@
         "attribute.score",
         "attribute.shop"
       ]
+    },
+    "mapping.weibo.comment@v1": {
+      "sha256": "d41282096b5c2448e0c6b5b630cff5725e1947453d3bbe6b77effddbcf9cddf3",
+      "fields": [
+        "attribute.likes"
+      ]
+    },
+    "mapping.weibo.detail@v1": {
+      "sha256": "266d0f4407b88b235668e8745789f950e89e80018dd382b92e01a2eaa8fb8d99",
+      "fields": []
+    },
+    "mapping.weibo.feed@v1": {
+      "sha256": "f10b15b869c5c3d401e5940c5c033d753e61e3b3cfad44c409599b34214d1fb6",
+      "fields": []
+    },
+    "mapping.weibo.post@v1": {
+      "sha256": "ce3c805e387625a29297610717db72ecab7d1ca9f13c8b251a729bb148eb9aeb",
+      "fields": [
+        "attribute.category",
+        "attribute.comments",
+        "attribute.likes",
+        "attribute.region",
+        "attribute.reposts"
+      ]
+    },
+    "mapping.weibo.profile@v1": {
+      "sha256": "445210b21a5f76207c39abd919eb020e23ee7cdff16704b594179e7214518ffa",
+      "fields": []
+    },
+    "mapping.weibo.search@v1": {
+      "sha256": "69bb470f811d341e8143cc421a8e816da7490761f002b61f9edb0d0bcab2d0ae",
+      "fields": []
     },
     "mapping.xianyu.chat@v1": {
       "sha256": "43561f509ab59f17ba8d1cc89507f16c82fe246cae829db922187fc87423c24c",

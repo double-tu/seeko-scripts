@@ -1,0 +1,58 @@
+{
+  "format": "seeko.mapping/2",
+  "id": "bilibili-ios",
+  "name": "哔哩哔哩",
+  "revision": 1,
+  "sourceNamespace": "bilibili",
+  "surface": "ios_app",
+  "surfaces": [
+    "ios_app"
+  ],
+  "media": {
+    "hosts": [
+      "i*.hdslb.com",
+      "archive.biliimg.com"
+    ]
+  },
+  "models": {
+    "post": {
+      "kind": "core.post",
+      "idPrefix": "bilibili:",
+      "version": 1,
+      "fields": {
+        "attribute.category": {
+          "kind": "text"
+        },
+        "attribute.duration": {
+          "kind": "text"
+        },
+        "attribute.viewsTip": {
+          "kind": "text"
+        },
+        "attribute.views": {
+          "kind": "number"
+        },
+        "attribute.danmaku": {
+          "kind": "number"
+        }
+      }
+    },
+    "feed": {
+      "kind": "bilibili.feed",
+      "idPrefix": "feed:"
+    },
+    "space": {
+      "kind": "bilibili.space",
+      "idPrefix": "space:"
+    }
+  },
+  "registry": {
+    "category": "video",
+    "summary": "哔哩哔哩原生 App 无损采集：首页推荐视频流、UP 主主页与投稿列表、UP 主动态与图文流",
+    "capabilities": [
+      "post",
+      "media"
+    ],
+    "status": "active"
+  }
+}

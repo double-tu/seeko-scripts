@@ -1,0 +1,96 @@
+{
+  "id": "space-home",
+  "match": {
+    "input": "http.canonical",
+    "host": "app.bilibili.com",
+    "method": "GET",
+    "path": "/x/v2/space",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "items": {
+      "expr": "(() => { const out = [], seen = {}; const toISO = (sec) => { if (typeof sec !== 'number' || !isFinite(sec) || sec < 1000000000) return undefined; const s = Math.floor(sec); const z = Math.floor(s / 86400) + 719468; const era = Math.floor((z >= 0 ? z : z - 146096) / 146097); const doe = z - era * 146097; const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365); const y0 = yoe + era * 400; const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100)); const mp = Math.floor((5 * doy + 2) / 153); const d = doy - Math.floor((153 * mp + 2) / 5) + 1; const m = mp + (mp < 10 ? 3 : -9); const y = y0 + (m <= 2 ? 1 : 0); const rem = ((s % 86400) + 86400) % 86400; const hh = Math.floor(rem / 3600); const mm = Math.floor((rem % 3600) / 60); const ss = rem % 60; const p2 = n => (n < 10 ? '0' : '') + n; return y + '-' + p2(m) + '-' + p2(d) + 'T' + p2(hh) + ':' + p2(mm) + ':' + p2(ss) + 'Z'; }; const toDur = (sec) => { if (typeof sec !== 'number' || !isFinite(sec) || sec <= 0) return undefined; const m = Math.floor(sec / 60), s = Math.floor(sec % 60); return m + ':' + (s < 10 ? '0' : '') + s; }; const toMedia = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('?')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); if (!u.startsWith('https://')) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || 'cover'; return [{ id, kind: 'image', role: 'cover', url: u }]; }; const d = input.response.json && input.response.json.data; if (!d) return out; const upName = d.card && d.card.name ? String(d.card.name).trim() : undefined; const vmid = d.card && d.card.mid ? String(d.card.mid) : undefined; const list = d.archive && Array.isArray(d.archive.item) ? d.archive.item : []; for (const it of list) { if (!it || typeof it !== 'object') continue; const aid = it.param ? String(it.param) : ''; const title = typeof it.title === 'string' ? it.title.trim() : ''; if (!aid || !title || seen[aid]) continue; seen[aid] = 1; const author = it.author ? String(it.author).trim() : upName; const views = typeof it.play === 'number' && isFinite(it.play) ? Math.trunc(it.play) : undefined; const danmaku = typeof it.danmaku === 'number' && isFinite(it.danmaku) ? Math.trunc(it.danmaku) : undefined; const duration = toDur(it.duration); const category = it.tname ? String(it.tname).trim() : 'UP投稿'; const url = it.bvid ? ('https://www.bilibili.com/video/' + it.bvid) : ('https://www.bilibili.com/video/av' + aid); const body = [author ? ('UP主：' + author) : '', views !== undefined ? ('播放 ' + views) : '', danmaku !== undefined ? ('弹幕 ' + danmaku) : '', duration ? ('时长 ' + duration) : '', category].filter(Boolean).join(' · ') || title; out.push({ id: aid, vmid, title, body, author, category, duration, views, danmaku, createdAt: toISO(it.ctime), media: toMedia(it.cover), url }); } return out.slice(0, 60); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'av:' + it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "preview"
+            },
+            "authorName": {
+              "expr": "it.author"
+            },
+            "publishedAt": {
+              "expr": "it.createdAt"
+            },
+            "canonicalURL": {
+              "expr": "it.url"
+            },
+            "media": {
+              "expr": "it.media"
+            },
+            "attribute.category": {
+              "expr": "it.category"
+            },
+            "attribute.duration": {
+              "expr": "it.duration"
+            },
+            "attribute.views": {
+              "expr": "it.views"
+            },
+            "attribute.danmaku": {
+              "expr": "it.danmaku"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'av:' + it.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "space",
+        "id": {
+          "expr": "(input.request.query && input.request.query.vmid) || (vars.items.length && vars.items[0].vmid) || 'up'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      }
+    }
+  ]
+}

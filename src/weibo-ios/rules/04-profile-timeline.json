@@ -1,0 +1,99 @@
+{
+  "id": "profile-timeline",
+  "match": {
+    "input": "http.canonical",
+    "host": "api.weibo.cn",
+    "method": "POST",
+    "path": "/2/profile/container_timeline",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "items": {
+      "expr": "(() => { const out = [], seen = {}; const MON = { Jan:'01', Feb:'02', Mar:'03', Apr:'04', May:'05', Jun:'06', Jul:'07', Aug:'08', Sep:'09', Oct:'10', Nov:'11', Dec:'12' }; const toISO = (s) => { if (typeof s !== 'string') return undefined; const m = /^[A-Za-z]{3}\\s+([A-Za-z]{3})\\s+(\\d{2})\\s+(\\d{2}:\\d{2}:\\d{2})\\s+([+-]\\d{2})(\\d{2})\\s+(\\d{4})$/.exec(s.trim()); return (m && MON[m[1]]) ? (m[6] + '-' + MON[m[1]] + '-' + m[2] + 'T' + m[3] + m[4] + ':' + m[5]) : undefined; }; const toInt = (v) => (typeof v === 'number' && isFinite(v)) ? Math.trunc(v) : undefined; const toMedia = (m) => { const res = [], s = {}; const infos = m.pic_infos && typeof m.pic_infos === 'object' ? Object.values(m.pic_infos) : []; infos.forEach((p, i) => { const raw = p && ((p.large && p.large.url) || (p.original && p.original.url) || (p.bmiddle && p.bmiddle.url) || (p.thumbnail && p.thumbnail.url)); if (typeof raw !== 'string') return; let u = raw.trim().split('?')[0]; if (u.startsWith('//')) u = 'https:' + u; if (!u.startsWith('http://') && !u.startsWith('https://')) return; const id = String(p.pic_id || u.slice(u.lastIndexOf('/') + 1)).slice(0, 128) || ('pic-' + i); if (s[id]) return; s[id] = 1; res.push({ id, kind: 'image', role: i === 0 ? 'cover' : 'inline', url: u }); }); return res.length ? res.slice(0, 6) : undefined; }; const pushMblog = (d) => { if (!d || typeof d !== 'object') return; const m = d.mblog && typeof d.mblog === 'object' ? d.mblog : d; const id = m.idstr || (m.id ? String(m.id) : ''); if (!id || seen[id]) return; const body = String((m.longText && m.longText.longTextContent) || m.text_raw || m.text || '').replace(/<[^>]+>/g, '').trim(); if (!body) return; seen[id] = 1; const title = Array.from(body.replace(/\\s+/g, ' ')).slice(0, 80).join(''); const author = m.user && (m.user.screen_name || m.user.name) ? String(m.user.screen_name || m.user.name).trim() : undefined; const authorId = m.user && (m.user.idstr || m.user.id) ? String(m.user.idstr || m.user.id) : undefined; const region = typeof m.region_name === 'string' && m.region_name.trim() ? m.region_name.replace(/^发布于\\s*/, '').trim() : undefined; out.push({ id, title, body, author, authorId, region, createdAt: toISO(m.created_at), reposts: toInt(m.reposts_count), comments: toInt(m.comments_count), likes: toInt(m.attitudes_count), media: toMedia(m), url: 'https://m.weibo.cn/detail/' + id }); }; const walk = (arr) => { if (!Array.isArray(arr)) return; for (const it of arr) { if (!it || typeof it !== 'object') continue; if (it.data) pushMblog(it.data); if (Array.isArray(it.items)) walk(it.items); } }; walk(input.response.json && input.response.json.items); return out.slice(0, 60); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'status:' + it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "preview"
+            },
+            "authorName": {
+              "expr": "it.author"
+            },
+            "publishedAt": {
+              "expr": "it.createdAt"
+            },
+            "canonicalURL": {
+              "expr": "it.url"
+            },
+            "media": {
+              "expr": "it.media"
+            },
+            "attribute.region": {
+              "expr": "it.region"
+            },
+            "attribute.category": {
+              "expr": "'微博主页'"
+            },
+            "attribute.reposts": {
+              "expr": "it.reposts"
+            },
+            "attribute.comments": {
+              "expr": "it.comments"
+            },
+            "attribute.likes": {
+              "expr": "it.likes"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'status:' + it.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "profile",
+        "id": {
+          "expr": "(input.request.query && input.request.query.flowId) || (vars.items.length && vars.items[0].authorId) || 'user'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      }
+    }
+  ]
+}
