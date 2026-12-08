@@ -60,7 +60,7 @@
       "id": "meituan-ios",
       "name": "美团",
       "sourceNamespace": "meituan",
-      "revision": 3,
+      "revision": 4,
       "category": "local_life",
       "summary": "美团主搜索与猜你喜欢、外卖首页/搜索/店铺菜单/评价、到店美食门店详情/团购套餐/推荐菜与评价",
       "capabilities": [
@@ -83,7 +83,7 @@
         "p1.meituan.net"
       ],
       "byteSize": 41520,
-      "sha256": "c5865533170cc3ce40321d047a363a3fd92dbd11a6772f8b837e4ede3d3e7ac1",
+      "sha256": "9c03e1a3a97f9c334c9d02c69bafb7f14b59be93bbe6db2bbc78332d775c52e4",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/meituan-ios.json"
     },
     {
@@ -119,7 +119,7 @@
       "id": "zhihu-ios",
       "name": "知乎",
       "sourceNamespace": "zhihu",
-      "revision": 4,
+      "revision": 5,
       "category": "qa",
       "summary": "知乎推荐流、关注动态、热榜、搜索、问题与回答/专栏全文、收藏夹、用户动态与历史评论、一二级评论及互动动作",
       "capabilities": [
@@ -138,7 +138,7 @@
         "pic*.zhimg.com"
       ],
       "byteSize": 68631,
-      "sha256": "64ed400fd128fec7b8ca0e4d99dabdd24244d04a697f9050eddfa721daf384c7",
+      "sha256": "e9c816983093578bfdc1a0b27df4900be1224f08100b4b14c909d5ae8dd7d9fb",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/zhihu-ios.json"
     }
   ]

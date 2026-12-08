@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "zhihu-ios",
   "name": "知乎",
-  "revision": 4,
+  "revision": 5,
   "sourceNamespace": "zhihu",
   "surface": "ios_app",
   "surfaces": [
@@ -19,7 +19,7 @@
     "post": {
       "kind": "core.post",
       "idPrefix": "zhihu:",
-      "version": 1,
+      "version": 2,
       "fields": {
         "attribute.likes": {
           "kind": "number"
