@@ -2,7 +2,10 @@
   "id": "status-detail",
   "match": {
     "input": "http.canonical",
-    "host": "api.weibo.cn",
+    "hosts": [
+      "api.weibo.cn",
+      "mapi.weibo.cn"
+    ],
     "method": "POST",
     "path": "/2/statuses/container_detail",
     "status": [

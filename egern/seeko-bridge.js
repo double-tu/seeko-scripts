@@ -107,6 +107,14 @@ const PRUNABLE_JSON_KEYS = new Set([
   "styles",
   "templates",
   "za",
+  "actionlog",
+  "mblog_feed_back_menus",
+  "sub_menus",
+  "wboxParam",
+  "play_completion_actions",
+  "serviceMap",
+  "mblog_buttons",
+  "mblog_menus",
 ]);
 
 export default async function (ctx) {
@@ -379,27 +387,32 @@ async function handleCaptureResponse(ctx, parsed) {
   }
 
   // Capture bounded sanitized POST/PUT/PATCH body (both JSON and form-urlencoded) for action & query rules.
+  // Guarded independently so an unreadable/consumed request stream in `http_response` never drops the response.
   if (method === "POST" || method === "PUT" || method === "PATCH") {
-    const reqType = getHeader(ctx.request.headers, "content-type").toLowerCase();
-    if (reqType.includes("application/json")) {
-      const reqText = await readRequestText(ctx.request);
-      if (reqText && utf8ByteLength(reqText) <= 16_384 && isValidJSON(reqText)) {
-        requestObj.postData = {
-          mimeType: "application/json",
-          text: reqText,
-        };
-      }
-    } else if (reqType.includes("application/x-www-form-urlencoded")) {
-      const reqText = await readRequestText(ctx.request);
-      if (reqText && utf8ByteLength(reqText) <= 16_384) {
-        const sanitizedForm = sanitizeFormBody(reqText);
-        if (sanitizedForm) {
+    try {
+      const reqType = getHeader(ctx.request.headers, "content-type").toLowerCase();
+      if (reqType.includes("application/json")) {
+        const reqText = await readRequestText(ctx.request);
+        if (reqText && utf8ByteLength(reqText) <= 16_384 && isValidJSON(reqText)) {
           requestObj.postData = {
-            mimeType: "application/x-www-form-urlencoded",
-            text: sanitizedForm,
+            mimeType: "application/json",
+            text: reqText,
           };
         }
+      } else if (reqType.includes("application/x-www-form-urlencoded")) {
+        const reqText = await readRequestText(ctx.request);
+        if (reqText && utf8ByteLength(reqText) <= 16_384) {
+          const sanitizedForm = sanitizeFormBody(reqText);
+          if (sanitizedForm) {
+            requestObj.postData = {
+              mimeType: "application/x-www-form-urlencoded",
+              text: sanitizedForm,
+            };
+          }
+        }
       }
+    } catch (_reqErr) {
+      // Request body is optional; keep the already-validated response payload.
     }
   }
 

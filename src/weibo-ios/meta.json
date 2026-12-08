@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "weibo-ios",
   "name": "微博",
-  "revision": 1,
+  "revision": 2,
   "sourceNamespace": "weibo",
   "surface": "ios_app",
   "surfaces": [
@@ -14,6 +14,14 @@
       "tvax*.sinaimg.cn",
       "tva*.sinaimg.cn",
       "h5.sinaimg.cn"
+    ]
+  },
+  "captureDowngrade": {
+    "blockQUIC": true,
+    "stripAltSvc": true,
+    "rejectedHosts": [
+      "dns.weibo.cn",
+      "quicapi.im.weibo.cn"
     ]
   },
   "models": {
@@ -68,7 +76,7 @@
   },
   "registry": {
     "category": "social",
-    "summary": "微博原生 App 无损采集：全站搜索、热门与关注信息流、博主主页、微博详情（含长文）与评论区",
+    "summary": "微博原生 App 无损采集（自动降级 HTTPDNS/QUIC）：全站搜索、热门与关注信息流、博主主页、微博详情（含长文）与评论区",
     "capabilities": [
       "post",
       "comment",

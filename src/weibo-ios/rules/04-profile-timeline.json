@@ -2,7 +2,10 @@
   "id": "profile-timeline",
   "match": {
     "input": "http.canonical",
-    "host": "api.weibo.cn",
+    "hosts": [
+      "api.weibo.cn",
+      "mapi.weibo.cn"
+    ],
     "method": "POST",
     "path": "/2/profile/container_timeline",
     "status": [

@@ -179,9 +179,9 @@
       "id": "weibo-ios",
       "name": "微博",
       "sourceNamespace": "weibo",
-      "revision": 1,
+      "revision": 2,
       "category": "social",
-      "summary": "微博原生 App 无损采集：全站搜索、热门与关注信息流、博主主页、微博详情（含长文）与评论区",
+      "summary": "微博原生 App 无损采集（自动降级 HTTPDNS/QUIC）：全站搜索、热门与关注信息流、博主主页、微博详情（含长文）与评论区",
       "capabilities": [
         "post",
         "comment",
@@ -190,7 +190,8 @@
       ],
       "status": "active",
       "captureHosts": [
-        "api.weibo.cn"
+        "api.weibo.cn",
+        "mapi.weibo.cn"
       ],
       "mediaHosts": [
         "h5.sinaimg.cn",
@@ -198,8 +199,8 @@
         "tvax*.sinaimg.cn",
         "wx*.sinaimg.cn"
       ],
-      "byteSize": 22071,
-      "sha256": "7198c20481f25d2e4b79c5144283e6d30031c1b96873974d28843bb055458d54",
+      "byteSize": 22297,
+      "sha256": "82f752c0d6ca3f0928d3e2eb901110a0e55057b99563669c8c06946d37401180",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/weibo-ios.json"
     },
     {
