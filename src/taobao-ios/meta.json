@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "taobao-ios",
   "name": "淘宝",
-  "revision": 1,
+  "revision": 2,
   "sourceNamespace": "taobao",
   "surface": "ios_app",
   "surfaces": [
@@ -17,6 +17,21 @@
       "g.alicdn.com",
       "picasso.alicdn.com",
       "heic.alicdn.com"
+    ]
+  },
+  "captureDowngrade": {
+    "blockQUIC": true,
+    "stripAltSvc": true,
+    "rejectedHosts": [
+      "amdc.m.taobao.com",
+      "amdcopen.m.taobao.com"
+    ],
+    "rejectedOpaqueSignatures": [
+      "443:d1000096",
+      "443:d5000116"
+    ],
+    "rejectedURLSubstrings": [
+      "/amdc/mobileDispatch"
     ]
   },
   "models": {

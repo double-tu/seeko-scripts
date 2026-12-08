@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "pinduoduo-ios",
   "name": "拼多多",
-  "revision": 1,
+  "revision": 2,
   "sourceNamespace": "pinduoduo",
   "surface": "ios_app",
   "surfaces": [
@@ -26,6 +26,13 @@
       "titan-*.pinduoduo.com",
       "titan.yangkeduo.com",
       "titan-*.yangkeduo.com"
+    ],
+    "rejectedOpaqueCIDRs": [
+      "101.226.152.31/32",
+      "101.226.152.59/32",
+      "101.226.46.40/32",
+      "58.217.134.25/32",
+      "58.217.134.26/32"
     ],
     "rejectedOpaqueSignatures": [
       "000a0065000000??000000000000"

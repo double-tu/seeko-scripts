@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "xianyu-ios",
   "name": "闲鱼",
-  "revision": 1,
+  "revision": 2,
   "sourceNamespace": "xianyu",
   "surface": "ios_app",
   "surfaces": [
@@ -18,6 +18,21 @@
       "gtms02.alicdn.com",
       "gtms03.alicdn.com",
       "gtms04.alicdn.com"
+    ]
+  },
+  "captureDowngrade": {
+    "blockQUIC": true,
+    "stripAltSvc": true,
+    "rejectedHosts": [
+      "amdc.m.taobao.com",
+      "amdcopen.m.taobao.com"
+    ],
+    "rejectedOpaqueSignatures": [
+      "443:d1000096",
+      "443:d5000116"
+    ],
+    "rejectedURLSubstrings": [
+      "/amdc/mobileDispatch"
     ]
   },
   "models": {

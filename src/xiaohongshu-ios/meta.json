@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "xiaohongshu-ios",
   "name": "小红书",
-  "revision": 18,
+  "revision": 19,
   "sourceNamespace": "xiaohongshu",
   "surface": "ios_app",
   "surfaces": [
@@ -21,6 +21,10 @@
         "sns-note-i*.xhscdn.com"
       ]
     ]
+  },
+  "captureDowngrade": {
+    "blockQUIC": true,
+    "stripAltSvc": true
   },
   "models": {
     "post": {

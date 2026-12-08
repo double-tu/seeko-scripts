@@ -21,7 +21,7 @@ const ITEM_KEY_PREFIX = "seeko_bridge_item_v1_";
 
 const DEFAULT_MAX_ITEMS = 500;
 const DEFAULT_MAX_TOTAL_BYTES = 12_000_000; // ~12 MB sharded in ctx.storage; only the compact META_KEY index lives in memory
-const DEFAULT_MAX_ENTRY_BYTES = 600_000; // < Seeko HARArchive.maximumBodyBytes (1,048,576)
+const DEFAULT_MAX_ENTRY_BYTES = 850_000; // < Seeko HARArchive.maximumBodyBytes (1,048,576)
 const DEFAULT_DRAIN_LIMIT = 50;
 const MAX_DRAIN_LIMIT = 100;
 
@@ -317,9 +317,10 @@ async function handleCaptureResponse(ctx, parsed) {
 
   const limits = readLimits(env);
   const isComments = parsed.path === "/api/sns/v5/note/comment/list" || parsed.path === "/api/sns/v3/note/comment/sub_comments";
+  const isSSE = responseMode === "text" && (mimeType.includes("event-stream") || parsed.path.toLowerCase().includes("sse"));
   const maxRawBytes = responseMode === "json"
     ? (isComments ? Math.max(limits.maxTotalBytes * 2, limits.maxEntryBytes * 8) : limits.maxEntryBytes * 4)
-    : limits.maxEntryBytes;
+    : (isSSE ? limits.maxEntryBytes * 4 : limits.maxEntryBytes);
   const contentLengthHeader = getHeader(ctx.response.headers, "content-length");
   if (contentLengthHeader) {
     const declaredBytes = Number(contentLengthHeader);
@@ -357,10 +358,20 @@ async function handleCaptureResponse(ctx, parsed) {
       recordRejection(ctx.storage, "body_too_large");
       return;
     }
-    responseContents = [{
-      mimeType: mimeType || "text/plain",
-      text: rawBody,
-    }];
+    if (isSSE) {
+      const prepared = prepareSSEBodies(rawBody, limits);
+      if (prepared.reason) { recordRejection(ctx.storage, prepared.reason); return; }
+      trimmed = Boolean(prepared.trimmed);
+      responseContents = prepared.bodies.map((text) => ({
+        mimeType: mimeType || "text/event-stream",
+        text,
+      }));
+    } else {
+      responseContents = [{
+        mimeType: mimeType || "text/plain",
+        text: rawBody,
+      }];
+    }
   } else {
     const rawBody = await readResponseText(ctx.response);
     if (typeof rawBody === "string" && rawBody.length > maxRawBytes) {
@@ -720,6 +731,56 @@ function prepareCommentBodies(parsed, limits) {
   return { bodies, trimmed: bodies.length > 1 || bodies[0] !== originalText };
 }
 
+function prepareSSEBodies(rawBody, limits) {
+  if (utf8ByteLength(rawBody) <= limits.maxEntryBytes) {
+    return { bodies: [rawBody], trimmed: false };
+  }
+  const normalized = rawBody.replace(/\r\n/g, "\n");
+  let blocks = normalized.split(/\n\n+/).map((b) => b.trim()).filter(Boolean);
+  if (blocks.length <= 1) {
+    blocks = normalized.split("\n").map((l) => l.trim()).filter(Boolean);
+  }
+  const compactBlock = (block) => {
+    if (utf8ByteLength(block) <= limits.maxEntryBytes) return block;
+    // Prune tracking keys inside oversized JSON `data:` lines.
+    const lines = block.split("\n").map((line) => {
+      if (!line.startsWith("data:")) return line;
+      const payload = line.slice(5).trim();
+      if (!payload.startsWith("{") && !payload.startsWith("[")) return line;
+      try {
+        const parsed = JSON.parse(payload);
+        return "data:" + JSON.stringify(pruneTrackingFields(parsed, 0));
+      } catch (_err) {
+        return line;
+      }
+    });
+    return lines.join("\n");
+  };
+  const bodies = [];
+  let current = "";
+  let currentBytes = 0;
+  for (const rawBlock of blocks) {
+    const block = compactBlock(rawBlock);
+    const blockBytes = utf8ByteLength(block);
+    if (blockBytes > limits.maxEntryBytes) {
+      return { reason: "body_too_large" };
+    }
+    const sep = current ? "\n\n" : "";
+    const sepBytes = sep.length;
+    if (current && currentBytes + sepBytes + blockBytes > limits.maxEntryBytes) {
+      bodies.push(current + "\n\n");
+      current = block;
+      currentBytes = blockBytes;
+    } else {
+      current = current ? current + sep + block : block;
+      currentBytes += sepBytes + blockBytes;
+    }
+  }
+  if (current) bodies.push(current + "\n\n");
+  if (bodies.length === 0) return { reason: "empty_body" };
+  return { bodies, trimmed: bodies.length > 1 || bodies[0] !== rawBody };
+}
+
 function pruneTrackingFields(value, depth) {
   if (depth > 16 || value === null || typeof value !== "object") {
     return value;
@@ -730,6 +791,10 @@ function pruneTrackingFields(value, depth) {
   const out = {};
   for (const [k, v] of Object.entries(value)) {
     if (PRUNABLE_JSON_KEYS.has(k)) continue;
+    if (k === "uri" && typeof v === "string" && v.length > 512 && v.includes("player_preload=")) {
+      out[k] = v.replace(/([?&])player_preload=[^&]*/g, "$1").replace(/[?&]+$/, "");
+      continue;
+    }
     out[k] = pruneTrackingFields(v, depth + 1);
   }
   return out;
