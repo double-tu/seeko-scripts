@@ -1,0 +1,58 @@
+{
+  "id": "chat-peer-profile",
+  "match": {
+    "input": "http.canonical",
+    "hosts": [
+      "acs.m.goofish.com",
+      "g-acs.m.goofish.com"
+    ],
+    "method": "POST",
+    "path": "/gw/mtop.taobao.idlemessage.user.query/1.0",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_avatar": {
+      "expr": "((u, uid) => { if (typeof u !== 'string') return undefined; let c = u.trim().split('?')[0].split('#')[0]; if (c.startsWith('//')) c = 'https:' + c; if (!c.startsWith('http://') && !c.startsWith('https://')) return undefined; return [{ id: 'avatar:' + uid, kind: 'image', role: 'avatar', url: c }]; })"
+    },
+    "peer": {
+      "expr": "(() => { const u = input.response.json && input.response.json.data && input.response.json.data.userInfo; if (!u || !u.userId) return null; const id = String(u.userId); const name = String(u.fishNick || '').trim(); if (!name) return null; const domain = u.ext && typeof u.ext.yuxiaopuDomain === 'string' ? u.ext.yuxiaopuDomain.trim() : undefined; const body = [name, domain ? ('主营：' + domain) : ''].filter(Boolean).join(' · '); return { id, name, domain, body, media: vars._avatar(u.logo, id) }; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.peer ? [vars.peer] : []"
+      },
+      "as": "u",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "user",
+          "id": {
+            "expr": "u.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "u.name"
+            },
+            "body": {
+              "expr": "u.body",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "u.name"
+            },
+            "media": {
+              "expr": "u.media"
+            },
+            "attribute.domain": {
+              "expr": "u.domain"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -7,6 +7,7 @@
     "meituan-ios@3": "c5865533170cc3ce40321d047a363a3fd92dbd11a6772f8b837e4ede3d3e7ac1",
     "meituan-ios@4": "9c03e1a3a97f9c334c9d02c69bafb7f14b59be93bbe6db2bbc78332d775c52e4",
     "taobao-ios@1": "a2526f53e2ad51fbf027a982ca2e33fd47d3d4cbf13349f098a90137e6024877",
+    "xianyu-ios@1": "4ead1c9cd96ca4fdcd4794d3e02b04c8c6bee80f17eba6081e55371342879632",
     "xiaohongshu-ios@14": "2916dce42ad1deec15fe8d03eed2894fddfd5cb4fc9ca284c21f4dbb7edfd036",
     "xiaohongshu-ios@15": "0d6c526958ae378159e50a3074732803ae3193123618f8654e7f43dbc265e498",
     "xiaohongshu-ios@16": "da7f3c07f48c437be90d1af7cc14c9eb125af18e0801ff5bf2c5d7857d4d30bd",
@@ -164,6 +165,38 @@
         "attribute.sales",
         "attribute.score",
         "attribute.shop"
+      ]
+    },
+    "mapping.xianyu.chat@v1": {
+      "sha256": "43561f509ab59f17ba8d1cc89507f16c82fe246cae829db922187fc87423c24c",
+      "fields": []
+    },
+    "mapping.xianyu.comment@v1": {
+      "sha256": "f2108674e4e8545e3cab61e2a6f76ee9d31fedac7641f81846375e03204cedf0",
+      "fields": [
+        "attribute.ipLocation",
+        "attribute.rate"
+      ]
+    },
+    "mapping.xianyu.detail@v1": {
+      "sha256": "cebadbcbdf2d9418f1e13abf0d0944462e795cc81f38280f5c6e66b4acb9b47e",
+      "fields": []
+    },
+    "mapping.xianyu.post@v1": {
+      "sha256": "28719dc5d7e0efc5c9b5ff1c5534c2782b3beb2c66a2f0bc357e5938676aa9d4",
+      "fields": [
+        "attribute.category",
+        "attribute.city",
+        "attribute.price",
+        "attribute.seller",
+        "attribute.views",
+        "attribute.wants"
+      ]
+    },
+    "mapping.xianyu.user@v1": {
+      "sha256": "434b0979bf6a141572147f2965fdac68f381ebcdee3b88ebbfb7e835aa662779",
+      "fields": [
+        "attribute.domain"
       ]
     },
     "mapping.xiaohongshu.comment@v2": {

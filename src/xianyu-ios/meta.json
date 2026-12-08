@@ -1,0 +1,92 @@
+{
+  "format": "seeko.mapping/2",
+  "id": "xianyu-ios",
+  "name": "闲鱼",
+  "revision": 1,
+  "sourceNamespace": "xianyu",
+  "surface": "ios_app",
+  "surfaces": [
+    "ios_app",
+    "wechat_mp",
+    "web_h5"
+  ],
+  "media": {
+    "hosts": [
+      "img.alicdn.com",
+      "gw.alicdn.com",
+      "gtms01.alicdn.com",
+      "gtms02.alicdn.com",
+      "gtms03.alicdn.com",
+      "gtms04.alicdn.com"
+    ]
+  },
+  "models": {
+    "post": {
+      "kind": "core.post",
+      "idPrefix": "xianyu:",
+      "version": 1,
+      "fields": {
+        "attribute.price": {
+          "kind": "decimal",
+          "unit": "CNY"
+        },
+        "attribute.city": {
+          "kind": "text"
+        },
+        "attribute.wants": {
+          "kind": "number"
+        },
+        "attribute.views": {
+          "kind": "number"
+        },
+        "attribute.category": {
+          "kind": "text"
+        },
+        "attribute.seller": {
+          "kind": "text"
+        }
+      }
+    },
+    "comment": {
+      "kind": "core.comment",
+      "idPrefix": "xianyu-rate:",
+      "version": 1,
+      "fields": {
+        "attribute.ipLocation": {
+          "kind": "text"
+        },
+        "attribute.rate": {
+          "kind": "text"
+        }
+      }
+    },
+    "user": {
+      "kind": "xianyu.user",
+      "idPrefix": "user:",
+      "version": 1,
+      "fields": {
+        "attribute.domain": {
+          "kind": "text"
+        }
+      }
+    },
+    "detail": {
+      "kind": "xianyu.detail",
+      "idPrefix": "detail:"
+    },
+    "chat": {
+      "kind": "xianyu.chat",
+      "idPrefix": "chat:"
+    }
+  },
+  "registry": {
+    "category": "shopping",
+    "summary": "闲鱼无损采集：商品详情（正文、价格、想要/浏览数、配图）、卖家在售商品、历史买家评价及聊天页商品卡片与卖家档案",
+    "capabilities": [
+      "post",
+      "comment",
+      "media"
+    ],
+    "status": "active"
+  }
+}

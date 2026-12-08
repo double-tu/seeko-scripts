@@ -1,0 +1,216 @@
+{
+  "id": "item-detail",
+  "match": {
+    "input": "http.canonical",
+    "hosts": [
+      "g-acs.m.goofish.com",
+      "acs.m.goofish.com"
+    ],
+    "method": "POST",
+    "path": "/gw/mtop.taobao.idle.awesome.detail.unit/1.0",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+    },
+    "_cnt": {
+      "expr": "(s => { if (typeof s !== 'string') return undefined; const m = /(\\d+(?:\\.\\d+)?)([万wW])?/.exec(s.replace(/,/g, '')); return m ? Math.round(parseFloat(m[1]) * (m[2] ? 10000 : 1)) : undefined; })"
+    },
+    "_clip": {
+      "expr": "((s, n) => Array.from(String(s || '').trim()).slice(0, n).join(''))"
+    },
+    "_media": {
+      "expr": "(urls => { const out = [], seen = {}; (Array.isArray(urls) ? urls : []).forEach((raw, i) => { if (typeof raw !== 'string') return; let u = raw.trim().split('?')[0].split('#')[0]; if (u.startsWith('//')) u = 'https:' + u; if (!u.startsWith('http://') && !u.startsWith('https://')) return; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || ('img-' + i); if (seen[id]) return; seen[id] = 1; out.push({ id, kind: 'image', role: i === 0 ? 'cover' : 'inline', url: u }); }); return out.length ? out.slice(0, 6) : undefined; })"
+    },
+    "parsed": {
+      "expr": "(() => { const fd = input.response.json && input.response.json.data && input.response.json.data.flowData; if (!fd || !fd.body || !Array.isArray(fd.body.sections)) return null; const comps = []; for (const s of fd.body.sections) { if (s && Array.isArray(s.components)) { for (const c of s.components) { if (c && c.data && typeof c.data === 'object') comps.push(c.data); } } } let itemId, sellerNick, city, price, priceSuffix, wants, views, desc, reqTitle; const imgUrls = [], sellerItems = [], rates = []; for (const d of comps) { if (!itemId && d.itemId) itemId = String(d.itemId); if (!itemId && d.reqParams && d.reqParams.itemId) itemId = String(d.reqParams.itemId); if (!sellerNick && d.userInfo && d.userInfo.nick) sellerNick = String(d.userInfo.nick).trim(); if (!sellerNick && typeof d.nick === 'string' && d.nick.trim()) sellerNick = d.nick.trim(); if (!city && typeof d.city === 'string' && d.city.trim()) city = d.city.trim(); if (price === undefined && d.price !== undefined) { price = vars._dec(d.price); if (typeof d.priceSuffix === 'string' && d.priceSuffix.trim()) priceSuffix = d.priceSuffix.trim(); } if (Array.isArray(d.extraInfoList)) { for (const t of d.extraInfoList) { if (typeof t !== 'string') continue; if (t.includes('想要')) wants = vars._cnt(t); else if (t.includes('浏览')) views = vars._cnt(t); } } if (!desc && typeof d.desc === 'string' && d.desc.trim()) desc = d.desc.trim(); if (!reqTitle && d.reqParams && typeof d.reqParams.title === 'string' && d.reqParams.title.trim()) reqTitle = d.reqParams.title.trim(); if (Array.isArray(d.mediaInfos)) { for (const m of d.mediaInfos) { if (m && typeof m.url === 'string') imgUrls.push(m.url); } } if (Array.isArray(d.sellerItems)) { const seenS = {}; for (const si of d.sellerItems) { if (!si || !si.itemId || !si.title) continue; const sid = String(si.itemId); if (seenS[sid]) continue; seenS[sid] = 1; const sp = vars._dec(si.text); const st = String(si.title).trim(); sellerItems.push({ id: sid, title: st, price: sp, body: [sellerNick, sp ? ('¥' + sp) : '', city].filter(Boolean).join(' · ') || st, media: vars._media(si.iconUrl ? [si.iconUrl] : []), url: 'https://www.goofish.com/item?id=' + sid }); } } if (d.rateData && Array.isArray(d.rateData.cardList)) { const seenR = {}; for (const card of d.rateData.cardList) { const r = card && card.cardData; if (!r || !r.rateId || !r.feedback) continue; const rid = String(r.rateId); if (seenR[rid]) continue; seenR[rid] = 1; const fb = String(r.feedback).trim(); if (!fb) continue; rates.push({ id: rid, title: vars._clip(fb, 60), body: fb, author: r.raterUserNick ? String(r.raterUserNick).trim() : undefined, ipLocation: r.ipAddress ? String(r.ipAddress).trim() : undefined, rate: r.rate !== undefined ? String(r.rate) : undefined, media: vars._media(r.pictCdnUrlList) }); } } } if (!itemId) return null; const firstLine = desc ? desc.split(/\\r?\\n/).map(x => x.trim()).find(Boolean) : ''; const title = reqTitle || vars._clip(firstLine || ('闲鱼商品 ' + itemId), 80); const metaLine = [sellerNick, price ? ('¥' + price + (priceSuffix ? (' ' + priceSuffix) : '')) : '', city, wants !== undefined ? (wants + '人想要') : '', views !== undefined ? (views + '人浏览') : ''].filter(Boolean).join(' · '); const body = desc ? (metaLine ? (metaLine + '\\n\\n' + desc) : desc) : (metaLine || title); return { main: { id: itemId, title, body, price, city, wants, views, sellerNick, media: vars._media(imgUrls), url: 'https://www.goofish.com/item?id=' + itemId }, sellerItems: sellerItems.slice(0, 30), rates: rates.slice(0, 30) }; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.parsed ? [vars.parsed.main] : []"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'item:' + it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "complete"
+            },
+            "canonicalURL": {
+              "expr": "it.url"
+            },
+            "authorName": {
+              "expr": "it.sellerNick"
+            },
+            "media": {
+              "expr": "it.media"
+            },
+            "attribute.price": {
+              "expr": "it.price"
+            },
+            "attribute.city": {
+              "expr": "it.city"
+            },
+            "attribute.wants": {
+              "expr": "it.wants"
+            },
+            "attribute.views": {
+              "expr": "it.views"
+            },
+            "attribute.seller": {
+              "expr": "it.sellerNick"
+            },
+            "attribute.category": {
+              "expr": "'闲鱼商品'"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'item:' + it.id"
+            }
+          },
+          "position": {
+            "expr": "0"
+          }
+        }
+      ]
+    },
+    {
+      "from": {
+        "expr": "vars.parsed ? vars.parsed.sellerItems : []"
+      },
+      "as": "si",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'item:' + si.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "si.title"
+            },
+            "body": {
+              "expr": "si.body",
+              "completeness": "preview"
+            },
+            "canonicalURL": {
+              "expr": "si.url"
+            },
+            "authorName": {
+              "expr": "vars.parsed.main.sellerNick"
+            },
+            "media": {
+              "expr": "si.media"
+            },
+            "attribute.price": {
+              "expr": "si.price"
+            },
+            "attribute.city": {
+              "expr": "vars.parsed.main.city"
+            },
+            "attribute.seller": {
+              "expr": "vars.parsed.main.sellerNick"
+            },
+            "attribute.category": {
+              "expr": "'闲鱼卖家商品'"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'item:' + si.id"
+            }
+          },
+          "position": {
+            "expr": "index + 1"
+          }
+        }
+      ]
+    },
+    {
+      "from": {
+        "expr": "vars.parsed ? vars.parsed.rates : []"
+      },
+      "as": "r",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "comment",
+          "id": {
+            "expr": "r.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "r.title"
+            },
+            "body": {
+              "expr": "r.body",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "r.author"
+            },
+            "media": {
+              "expr": "r.media"
+            },
+            "attribute.ipLocation": {
+              "expr": "r.ipLocation"
+            },
+            "attribute.rate": {
+              "expr": "r.rate"
+            }
+          },
+          "parent": {
+            "model": "post",
+            "id": {
+              "expr": "'item:' + vars.parsed.main.id"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "detail",
+        "id": {
+          "expr": "vars.parsed ? ('item:' + vars.parsed.main.id) : input.context.sourceRecordId"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      }
+    }
+  ]
+}

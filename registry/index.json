@@ -115,6 +115,35 @@
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/taobao-ios.json"
     },
     {
+      "id": "xianyu-ios",
+      "name": "闲鱼",
+      "sourceNamespace": "xianyu",
+      "revision": 1,
+      "category": "shopping",
+      "summary": "闲鱼无损采集：商品详情（正文、价格、想要/浏览数、配图）、卖家在售商品、历史买家评价及聊天页商品卡片与卖家档案",
+      "capabilities": [
+        "post",
+        "comment",
+        "media"
+      ],
+      "status": "active",
+      "captureHosts": [
+        "acs.m.goofish.com",
+        "g-acs.m.goofish.com"
+      ],
+      "mediaHosts": [
+        "gtms01.alicdn.com",
+        "gtms02.alicdn.com",
+        "gtms03.alicdn.com",
+        "gtms04.alicdn.com",
+        "gw.alicdn.com",
+        "img.alicdn.com"
+      ],
+      "byteSize": 11927,
+      "sha256": "4ead1c9cd96ca4fdcd4794d3e02b04c8c6bee80f17eba6081e55371342879632",
+      "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/xianyu-ios.json"
+    },
+    {
       "id": "xiaohongshu-ios",
       "name": "小红书",
       "sourceNamespace": "xiaohongshu",
