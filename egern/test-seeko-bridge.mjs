@@ -392,6 +392,72 @@ async function runTests() {
   assert.equal(prunedMoments.data[0].za, undefined);
   assert.equal(prunedMoments.data[0].extra.content, "保留的知乎关注动态");
 
+  // 13. Universal v2 rule-driven capture: binary (base64), SSE text, form-urlencoded POST, pathTemplate & User-Agent
+  const v2Storage = createMockStorage();
+  const v2Endpoints = [
+    { host: "mapi.dianping.com", method: "GET", path: "/mapi/meishisearchshop.bin", statuses: [200], responseMode: "binary" },
+    { host: "m.ctrip.com", method: "POST", path: "/restapi/soa2/27015/FlightListSearchSSE", statuses: [200], responseMode: "text" },
+    { host: "edith.xiaohongshu.com", method: "POST", path: "/api/sns/v1/note/like", statuses: [200] },
+    { host: "api.zhihu.com", method: "GET", pathTemplate: "/questions/{questionID}/feeds", statuses: [200] },
+  ];
+  const v2Env = { BRIDGE_TOKEN: token, ENDPOINTS_JSON: JSON.stringify(v2Endpoints) };
+
+  // Binary payload (e.g. Dianping AES+Gzip+NVObject .bin)
+  const sampleBytes = new Uint8Array([0x27, 0xcf, 0xd1, 0x03, 0xe5, 0xb1, 0x62, 0xf8]);
+  await callBridge({
+    env: v2Env,
+    storage: v2Storage,
+    request: { method: "GET", url: "https://mapi.dianping.com/mapi/meishisearchshop.bin?cityid=7&token=SECRET", headers: makeHeaders({ "User-Agent": "DPScope/11.0" }) },
+    response: { status: 200, headers: makeHeaders({ "Content-Type": "application/binary;charset=UTF-8" }), async bytes() { return sampleBytes; } },
+  });
+
+  // SSE text payload (e.g. Ctrip FlightListSearchSSE)
+  const sseBody = 'data:{"itineraryList":[{"flight":"NH814"}]}\n\ndata:{"done":true}\n\n';
+  await callBridge({
+    env: v2Env,
+    storage: v2Storage,
+    request: { method: "POST", url: "https://m.ctrip.com/restapi/soa2/27015/FlightListSearchSSE", headers: makeHeaders({ "Content-Type": "application/json" }), async text() { return '{"q":1}'; } },
+    response: { status: 200, headers: makeHeaders({ "Content-Type": "text/event-stream; charset=UTF-8" }), async text() { return sseBody; } },
+  });
+
+  // Form-urlencoded POST body with sensitive param stripped (e.g. Xiaohongshu note/like)
+  await callBridge(makeResponseCtx(v2Storage, v2Env, {
+    method: "POST",
+    url: "https://edith.xiaohongshu.com/api/sns/v1/note/like",
+    reqContentType: "application/x-www-form-urlencoded; charset=utf-8",
+    reqBody: "oid=discovery.6b113b6a&token=LEAKED&sign=LEAKED2&extra=ok",
+    body: { code: 0, success: true },
+  }));
+
+  // pathTemplate exact segment match (must match /questions/123/feeds, ignore /questions/ai-message)
+  await callBridge(makeResponseCtx(v2Storage, v2Env, {
+    url: "https://api.zhihu.com/questions/ai-message",
+    body: { ignored: true },
+  }));
+  await callBridge(makeResponseCtx(v2Storage, v2Env, {
+    url: "https://api.zhihu.com/questions/12345/feeds",
+    body: { data: [{ id: "a1" }] },
+  }));
+
+  const v2Drain = JSON.parse((await callBridge(makeControlCtx(v2Storage, v2Env, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=10", token,
+  }))).body);
+  assert.equal(v2Drain.entries.length, 4, "binary + SSE + form-POST + pathTemplate should all be captured");
+  // Check binary base64 round-trip & UA header
+  assert.equal(v2Drain.entries[0].response.content.encoding, "base64");
+  assert.equal(v2Drain.entries[0].response.content.mimeType, "application/binary");
+  assert.deepEqual(Array.from(Buffer.from(v2Drain.entries[0].response.content.text, "base64")), Array.from(sampleBytes));
+  assert.equal(v2Drain.entries[0].request.headers?.[0]?.value, "DPScope/11.0");
+  assert.ok(!v2Drain.entries[0].request.url.includes("SECRET"));
+  // Check SSE text preserved verbatim
+  assert.equal(v2Drain.entries[1].response.content.mimeType, "text/event-stream");
+  assert.equal(v2Drain.entries[1].response.content.text, sseBody);
+  // Check form-urlencoded postData sanitized
+  assert.equal(v2Drain.entries[2].request.postData?.mimeType, "application/x-www-form-urlencoded");
+  assert.equal(v2Drain.entries[2].request.postData?.text, "oid=discovery.6b113b6a&extra=ok");
+  // Check pathTemplate matched only /questions/12345/feeds
+  assert.ok(v2Drain.entries[3].request.url.endsWith("/questions/12345/feeds"));
+
   console.log("ALL_EGERN_BRIDGE_JS_TESTS_PASSED");
 }
 

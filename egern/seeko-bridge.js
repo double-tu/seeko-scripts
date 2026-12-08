@@ -293,20 +293,25 @@ async function handleCaptureResponse(ctx, parsed) {
   const status = Number(ctx.response.status || 0);
   const endpoints = readEndpoints(env);
 
-  if (!matchesAnyEndpoint(endpoints, method, parsed.host, parsed.path, status)) {
+  const matchedRule = findMatchingEndpoint(endpoints, method, parsed.host, parsed.path, status);
+  if (!matchedRule) {
     return;
   }
 
-  const contentType = getHeader(ctx.response.headers, "content-type").toLowerCase();
-  if (contentType && !contentType.includes("json") && !contentType.includes("text/plain")) {
+  const responseMode = resolveResponseMode(matchedRule);
+  const rawContentType = getHeader(ctx.response.headers, "content-type");
+  const contentType = rawContentType.toLowerCase();
+  const mimeType = contentType ? contentType.split(";")[0].trim() : "";
+
+  if (responseMode === "json" && contentType && !contentType.includes("json") && !contentType.includes("text/plain")) {
     return;
   }
 
   const limits = readLimits(env);
   const isComments = parsed.path === "/api/sns/v5/note/comment/list" || parsed.path === "/api/sns/v3/note/comment/sub_comments";
-  const maxRawBytes = isComments
-    ? Math.max(limits.maxTotalBytes * 2, limits.maxEntryBytes * 8)
-    : limits.maxEntryBytes * 4;
+  const maxRawBytes = responseMode === "json"
+    ? (isComments ? Math.max(limits.maxTotalBytes * 2, limits.maxEntryBytes * 8) : limits.maxEntryBytes * 4)
+    : limits.maxEntryBytes;
   const contentLengthHeader = getHeader(ctx.response.headers, "content-length");
   if (contentLengthHeader) {
     const declaredBytes = Number(contentLengthHeader);
@@ -316,52 +321,105 @@ async function handleCaptureResponse(ctx, parsed) {
     }
   }
 
-  const rawBody = await readResponseText(ctx.response);
-  if (typeof rawBody === "string" && rawBody.length > maxRawBytes) {
-    recordRejection(ctx.storage, "body_too_large");
-    return;
-  }
+  let responseContents;
+  let trimmed = false;
 
-  const prepared = prepareJSONBodies(rawBody, limits, parsed.path);
-  if (prepared.reason) { recordRejection(ctx.storage, prepared.reason); return; }
+  if (responseMode === "binary") {
+    const bytes = await readResponseBytes(ctx.response);
+    if (!bytes || bytes.length === 0) {
+      recordRejection(ctx.storage, "empty_body");
+      return;
+    }
+    if (bytes.length > maxRawBytes) {
+      recordRejection(ctx.storage, "body_too_large");
+      return;
+    }
+    responseContents = [{
+      mimeType: mimeType || "application/octet-stream",
+      encoding: "base64",
+      text: encodeBase64Bytes(bytes),
+    }];
+  } else if (responseMode === "text") {
+    const rawBody = await readResponseText(ctx.response);
+    if (!rawBody || rawBody.trim().length === 0) {
+      recordRejection(ctx.storage, "empty_body");
+      return;
+    }
+    if (utf8ByteLength(rawBody) > maxRawBytes) {
+      recordRejection(ctx.storage, "body_too_large");
+      return;
+    }
+    responseContents = [{
+      mimeType: mimeType || "text/plain",
+      text: rawBody,
+    }];
+  } else {
+    const rawBody = await readResponseText(ctx.response);
+    if (typeof rawBody === "string" && rawBody.length > maxRawBytes) {
+      recordRejection(ctx.storage, "body_too_large");
+      return;
+    }
+    const prepared = prepareJSONBodies(rawBody, limits, parsed.path);
+    if (prepared.reason) { recordRejection(ctx.storage, prepared.reason); return; }
+    trimmed = Boolean(prepared.trimmed);
+    responseContents = prepared.bodies.map((text) => ({
+      mimeType: "application/json",
+      text,
+    }));
+  }
 
   const sanitizedUrl = sanitizeUrl(parsed);
-  const entry = {
-    startedDateTime: new Date().toISOString(),
-    request: {
-      method,
-      url: sanitizedUrl,
-    },
-    response: {
-      status,
-      content: {
-        mimeType: "application/json",
-        text: "",
-      },
-    },
+  const requestObj = {
+    method,
+    url: sanitizedUrl,
   };
-
-  if (prepared.trimmed) {
-    entry._trimmedByBridge = true;
+  const ua = getHeader(ctx.request.headers, "user-agent").trim();
+  if (ua && ua.length <= 512) {
+    requestObj.headers = [{ name: "User-Agent", value: ua }];
   }
 
-  // Capture JSON POST body for small interaction/preload requests (e.g. note/like, note/collect).
-  if (method === "POST") {
+  // Capture bounded sanitized POST/PUT/PATCH body (both JSON and form-urlencoded) for action & query rules.
+  if (method === "POST" || method === "PUT" || method === "PATCH") {
     const reqType = getHeader(ctx.request.headers, "content-type").toLowerCase();
     if (reqType.includes("application/json")) {
       const reqText = await readRequestText(ctx.request);
       if (reqText && utf8ByteLength(reqText) <= 16_384 && isValidJSON(reqText)) {
-        entry.request.postData = {
+        requestObj.postData = {
           mimeType: "application/json",
           text: reqText,
         };
       }
+    } else if (reqType.includes("application/x-www-form-urlencoded")) {
+      const reqText = await readRequestText(ctx.request);
+      if (reqText && utf8ByteLength(reqText) <= 16_384) {
+        const sanitizedForm = sanitizeFormBody(reqText);
+        if (sanitizedForm) {
+          requestObj.postData = {
+            mimeType: "application/x-www-form-urlencoded",
+            text: sanitizedForm,
+          };
+        }
+      }
     }
   }
 
+  const baseEntry = {
+    startedDateTime: new Date().toISOString(),
+    request: requestObj,
+    response: {
+      status,
+      content: null,
+    },
+  };
+  if (trimmed) {
+    baseEntry._trimmedByBridge = true;
+  }
+
   // Admit the whole response batch before evicting anything; partitions cannot evict each other.
-  const entries = prepared.bodies.map(text => ({ ...entry,
-    response: { ...entry.response, content: { ...entry.response.content, text } } }));
+  const entries = responseContents.map((content) => ({
+    ...baseEntry,
+    response: { ...baseEntry.response, content },
+  }));
   if (entries.length > limits.maxItems || entries.reduce((n, value) => n + utf8ByteLength(JSON.stringify(value)) + 32, 0) > limits.maxTotalBytes) {
     recordRejection(ctx.storage, "partition_budget_exceeded"); return;
   }
@@ -459,17 +517,37 @@ function readEndpoints(env) {
   return DEFAULT_ENDPOINTS;
 }
 
-function matchesAnyEndpoint(endpoints, method, host, path, status) {
+function matchesHostPattern(pattern, host) {
+  if (!pattern) return true;
+  if (!pattern.includes("*")) return pattern === host;
+  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[a-z0-9-]*");
+  return new RegExp("^" + escaped + "$").test(host);
+}
+
+function matchesPathTemplate(template, path) {
+  const escaped = template.replace(/[.+?^$()|[\]\\]/g, "\\$&").replace(/\{[^/]+\}/g, "[^/]+");
+  return new RegExp("^" + escaped + "$").test(path);
+}
+
+function resolveResponseMode(rule) {
+  const mode = String(rule?.responseMode || "json").toLowerCase();
+  if (mode === "binary" || mode === "text") return mode;
+  return "json";
+}
+
+function findMatchingEndpoint(endpoints, method, host, path, status) {
   for (const rule of endpoints) {
     if (!rule || typeof rule !== "object") continue;
     const ruleHost = String(rule.host || "").toLowerCase();
-    if (ruleHost && ruleHost !== host) continue;
+    if (ruleHost && !matchesHostPattern(ruleHost, host)) continue;
 
     const ruleMethod = String(rule.method || "").toUpperCase();
     if (ruleMethod && ruleMethod !== "*" && ruleMethod !== method) continue;
 
     if (typeof rule.path === "string" && rule.path.length > 0) {
       if (path !== rule.path) continue;
+    } else if (typeof rule.pathTemplate === "string" && rule.pathTemplate.length > 0) {
+      if (!matchesPathTemplate(rule.pathTemplate, path)) continue;
     } else if (typeof rule.pathPrefix === "string" && rule.pathPrefix.length > 0) {
       if (!path.startsWith(rule.pathPrefix)) continue;
     } else {
@@ -482,9 +560,23 @@ function matchesAnyEndpoint(endpoints, method, host, path, status) {
       continue;
     }
 
-    return true;
+    return rule;
   }
-  return false;
+  return null;
+}
+
+function sanitizeFormBody(rawForm) {
+  const kept = [];
+  for (const pair of String(rawForm || "").split("&")) {
+    if (!pair) continue;
+    const idx = pair.indexOf("=");
+    const rawKey = idx >= 0 ? pair.slice(0, idx) : pair;
+    let decodedKey = rawKey;
+    try { decodedKey = decodeURIComponent(rawKey.replace(/\+/g, " ")); } catch (_) {}
+    if (isSensitiveParam(decodedKey)) continue;
+    kept.push(pair);
+  }
+  return kept.join("&");
 }
 
 function sanitizeUrl(parsed) {
@@ -707,6 +799,52 @@ async function readResponseText(response) {
     return response.body;
   }
   return "";
+}
+
+async function readResponseBytes(response) {
+  if (!response) return null;
+  if (typeof response.bytes === "function") {
+    const raw = await response.bytes();
+    return raw instanceof Uint8Array ? raw : (raw ? new Uint8Array(raw) : null);
+  }
+  if (typeof response.arrayBuffer === "function") {
+    const buf = await response.arrayBuffer();
+    return buf ? new Uint8Array(buf) : null;
+  }
+  if (response.body instanceof Uint8Array) {
+    return response.body;
+  }
+  if (response.body instanceof ArrayBuffer) {
+    return new Uint8Array(response.body);
+  }
+  if (typeof response.body === "string") {
+    const out = new Uint8Array(response.body.length);
+    for (let i = 0; i < response.body.length; i += 1) {
+      out[i] = response.body.charCodeAt(i) & 0xff;
+    }
+    return out;
+  }
+  return null;
+}
+
+const B64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+function encodeBase64Bytes(bytes) {
+  let out = "";
+  const len = bytes.length;
+  for (let i = 0; i < len; i += 3) {
+    const b0 = bytes[i];
+    const has1 = i + 1 < len;
+    const has2 = i + 2 < len;
+    const b1 = has1 ? bytes[i + 1] : 0;
+    const b2 = has2 ? bytes[i + 2] : 0;
+    const triplet = (b0 << 16) | (b1 << 8) | b2;
+    out += B64_ALPHABET[(triplet >> 18) & 0x3f];
+    out += B64_ALPHABET[(triplet >> 12) & 0x3f];
+    out += has1 ? B64_ALPHABET[(triplet >> 6) & 0x3f] : "=";
+    out += has2 ? B64_ALPHABET[triplet & 0x3f] : "=";
+  }
+  return out;
 }
 
 async function readRequestText(request) {
