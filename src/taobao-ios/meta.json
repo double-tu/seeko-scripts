@@ -1,0 +1,84 @@
+{
+  "format": "seeko.mapping/2",
+  "id": "taobao-ios",
+  "name": "淘宝",
+  "revision": 1,
+  "sourceNamespace": "taobao",
+  "surface": "ios_app",
+  "surfaces": [
+    "ios_app",
+    "wechat_mp",
+    "web_h5"
+  ],
+  "media": {
+    "hosts": [
+      "img.alicdn.com",
+      "gw.alicdn.com",
+      "g.alicdn.com",
+      "picasso.alicdn.com",
+      "heic.alicdn.com"
+    ]
+  },
+  "models": {
+    "post": {
+      "kind": "core.post",
+      "idPrefix": "taobao:",
+      "version": 1,
+      "fields": {
+        "attribute.price": {
+          "kind": "decimal",
+          "unit": "CNY"
+        },
+        "attribute.sales": {
+          "kind": "text"
+        },
+        "attribute.shop": {
+          "kind": "text"
+        },
+        "attribute.category": {
+          "kind": "text"
+        },
+        "attribute.score": {
+          "kind": "decimal"
+        },
+        "attribute.favorites": {
+          "kind": "number"
+        },
+        "attribute.comments": {
+          "kind": "number"
+        }
+      }
+    },
+    "comment": {
+      "kind": "core.comment",
+      "idPrefix": "taobao-rate:",
+      "version": 1,
+      "fields": {
+        "attribute.sku": {
+          "kind": "text"
+        },
+        "attribute.itemTitle": {
+          "kind": "text"
+        }
+      }
+    },
+    "detail": {
+      "kind": "taobao.detail",
+      "idPrefix": "detail:"
+    },
+    "feed": {
+      "kind": "taobao.feed",
+      "idPrefix": "feed:"
+    }
+  },
+  "registry": {
+    "category": "shopping",
+    "summary": "淘宝无损采集：商品详情实时流（SSE）、批量商品详情、商品评价（含规格与买家图）及淘宝闪购外卖商家推荐",
+    "capabilities": [
+      "post",
+      "comment",
+      "media"
+    ],
+    "status": "active"
+  }
+}

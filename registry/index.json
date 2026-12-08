@@ -87,6 +87,34 @@
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/meituan-ios.json"
     },
     {
+      "id": "taobao-ios",
+      "name": "淘宝",
+      "sourceNamespace": "taobao",
+      "revision": 1,
+      "category": "shopping",
+      "summary": "淘宝无损采集：商品详情实时流（SSE）、批量商品详情、商品评价（含规格与买家图）及淘宝闪购外卖商家推荐",
+      "capabilities": [
+        "post",
+        "comment",
+        "media"
+      ],
+      "status": "active",
+      "captureHosts": [
+        "trade-acs.m.taobao.com",
+        "waimai-guide.ele.me"
+      ],
+      "mediaHosts": [
+        "g.alicdn.com",
+        "gw.alicdn.com",
+        "heic.alicdn.com",
+        "img.alicdn.com",
+        "picasso.alicdn.com"
+      ],
+      "byteSize": 13651,
+      "sha256": "a2526f53e2ad51fbf027a982ca2e33fd47d3d4cbf13349f098a90137e6024877",
+      "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/taobao-ios.json"
+    },
+    {
       "id": "xiaohongshu-ios",
       "name": "小红书",
       "sourceNamespace": "xiaohongshu",

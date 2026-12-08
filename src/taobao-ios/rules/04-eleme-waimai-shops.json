@@ -1,0 +1,87 @@
+{
+  "id": "eleme-waimai-shops",
+  "match": {
+    "input": "http.canonical",
+    "host": "waimai-guide.ele.me",
+    "method": "POST",
+    "path": "/gw/mtop.alsc.eleme.miniapp.homepagev1.meishi/1.0/",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+    },
+    "shops": {
+      "expr": "(() => { const out = [], seen = {}; const rec = input.response.json && input.response.json.data && input.response.json.data.data && input.response.json.data.data.frontend_page_shop_list_recommend; const list = rec && rec.fields && Array.isArray(rec.fields.items) ? rec.fields.items : []; for (const it of list) { const f = it && it.fields; const r = f && f.restaurant; if (!r || !r.id || !r.name) continue; const id = String(r.id); if (seen[id]) continue; seen[id] = 1; const name = String(r.name).trim(); const score = vars._dec(r.shopRatingRegion && (r.shopRatingRegion.numberInText ?? r.shopRatingRegion.text)); const sales = r.recentOrderNumDisplay ? String(r.recentOrderNumDisplay).trim() : undefined; const reasons = (Array.isArray(r.recommendReasons) ? r.recommendReasons : []).map(x => x && x.reason).filter(Boolean).slice(0, 2); const foods = (Array.isArray(f.foods) ? f.foods : []).map(x => x && x.name).filter(Boolean).slice(0, 4); const body = [r.brandName, score ? ('评分 ' + score) : '', sales, reasons.join(' · '), foods.length ? ('推荐：' + foods.join(' / ')) : ''].filter(Boolean).join(' · ') || name; out.push({ id, name, score, sales, body }); } return out.slice(0, 60); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.shops"
+      },
+      "as": "s",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'eleme-shop:' + s.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "s.name"
+            },
+            "body": {
+              "expr": "s.body",
+              "completeness": "preview"
+            },
+            "attribute.shop": {
+              "expr": "s.name"
+            },
+            "attribute.score": {
+              "expr": "s.score"
+            },
+            "attribute.sales": {
+              "expr": "s.sales"
+            },
+            "attribute.category": {
+              "expr": "'淘宝闪购'"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'eleme-shop:' + s.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "feed",
+        "id": {
+          "expr": "'taobao-eleme-meishi'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      }
+    }
+  ]
+}

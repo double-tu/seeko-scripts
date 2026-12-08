@@ -1,0 +1,96 @@
+{
+  "id": "item-rate-list",
+  "match": {
+    "input": "http.canonical",
+    "host": "trade-acs.m.taobao.com",
+    "method": "POST",
+    "path": "/gw/mtop.taobao.rate.detaillist.preload/1.0/",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_media": {
+      "expr": "(pics => { const out = [], seen = {}; (Array.isArray(pics) ? pics : []).forEach((p, i) => { const raw = p && (p.thumbnail || p.url); if (typeof raw !== 'string') return; let u = raw.trim().split('?')[0].split('#')[0]; if (u.startsWith('//')) u = 'https:' + u; if (!u.startsWith('http://') && !u.startsWith('https://')) return; const id = String((p && (p.fileIdString || p.fileId)) || '').slice(0, 128) || (u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || ('pic-' + i)); if (seen[id]) return; seen[id] = 1; out.push({ id, kind: 'image', role: i === 0 ? 'cover' : 'inline', url: u }); }); return out.length ? out.slice(0, 4) : undefined; })"
+    },
+    "_clip": {
+      "expr": "((s, n) => Array.from(String(s || '').trim()).slice(0, n).join(''))"
+    },
+    "rates": {
+      "expr": "(() => { const out = [], seen = {}; const list = input.response.json && input.response.json.data && Array.isArray(input.response.json.data.rateList) ? input.response.json.data.rateList : []; for (const r of list) { if (!r || !r.id) continue; const id = String(r.id); if (seen[id]) continue; seen[id] = 1; const body = String(r.feedback || '').trim(); if (!body) continue; const itemId = r.auctionNumId ? String(r.auctionNumId) : undefined; const itemTitle = r.auctionTitle ? String(r.auctionTitle).trim() : undefined; const author = r.userNick ? String(r.userNick).trim() : undefined; const sku = r.skuValueStr ? String(r.skuValueStr).trim() : undefined; const media = vars._media(r.feedPicList); out.push({ id, itemId, itemTitle, author, sku, body, title: vars._clip(body, 60), media }); } return out.slice(0, 60); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.rates"
+      },
+      "as": "r",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "comment",
+          "id": {
+            "expr": "r.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "r.title"
+            },
+            "body": {
+              "expr": "r.body",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "r.author"
+            },
+            "media": {
+              "expr": "r.media"
+            },
+            "attribute.sku": {
+              "expr": "r.sku"
+            },
+            "attribute.itemTitle": {
+              "expr": "r.itemTitle"
+            }
+          },
+          "parent": {
+            "model": "post",
+            "id": {
+              "expr": "r.itemId ? ('item:' + r.itemId) : undefined"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "comment",
+            "id": {
+              "expr": "r.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "detail",
+        "id": {
+          "expr": "vars.rates.length && vars.rates[0].itemId ? ('rate:' + vars.rates[0].itemId) : input.context.sourceRecordId"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      }
+    }
+  ]
+}
