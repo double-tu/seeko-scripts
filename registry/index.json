@@ -89,6 +89,35 @@
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/meituan-ios.json"
     },
     {
+      "id": "pinduoduo-ios",
+      "name": "拼多多",
+      "sourceNamespace": "pinduoduo",
+      "revision": 1,
+      "category": "shopping",
+      "summary": "拼多多原生 App 无损采集（自动降级 Titan 长连接）：商品搜索、商品详情/规格价格、买家评价与首页推荐商品流",
+      "capabilities": [
+        "post",
+        "comment",
+        "searchQuery",
+        "media"
+      ],
+      "status": "active",
+      "captureHosts": [
+        "api.pinduoduo.com"
+      ],
+      "mediaHosts": [
+        "avatar*.pddpic.com",
+        "commimg.pddpic.com",
+        "img.pddpic.com",
+        "review.pddpic.com",
+        "t00img.yangkeduo.com",
+        "t16img.yangkeduo.com"
+      ],
+      "byteSize": 14128,
+      "sha256": "cd55bc1531e2789dd2e36557c9e5191fad5120424d6fda0fe7af68e9ce95e962",
+      "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/pinduoduo-ios.json"
+    },
+    {
       "id": "taobao-ios",
       "name": "淘宝",
       "sourceNamespace": "taobao",

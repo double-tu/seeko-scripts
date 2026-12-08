@@ -1,0 +1,76 @@
+{
+  "id": "goods-detail",
+  "match": {
+    "input": "http.canonical",
+    "host": "api.pinduoduo.com",
+    "method": "POST",
+    "path": "/api/oak/integration/render",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "item": {
+      "expr": "(() => { const root = input.response.json; const g = root && root.goods; if (!g || !g.goods_id || !g.goods_name) return undefined; const id = String(g.goods_id); const title = String(g.goods_name).trim(); const pr = root.price || {}; const rawFen = pr.min_on_sale_group_price ?? pr.min_group_price ?? pr.min_on_sale_normal_price ?? pr.min_normal_price ?? g.market_price; const price = (typeof rawFen === 'number' && isFinite(rawFen) && rawFen > 0) ? String(Number((rawFen / 100).toFixed(2))) : undefined; const mallData = root.mall_entrance && root.mall_entrance.mall_data; const shop = mallData && mallData.mall_name ? String(mallData.mall_name).trim() : undefined; const sales = g.side_sales_tip ? String(g.side_sales_tip).trim() : (typeof g.sold_quantity === 'number' && g.sold_quantity > 0 ? ('已售' + g.sold_quantity + '件') : undefined); const revData = root.review && root.review.review_data; const comments = (revData && typeof revData.review_num === 'number' && isFinite(revData.review_num)) ? Math.trunc(revData.review_num) : undefined; const skus = Array.isArray(root.sku) ? root.sku.slice(0, 6).map(s => { if (!s || !Array.isArray(s.specs)) return ''; const label = s.specs.map(sp => sp && sp.spec_value ? String(sp.spec_value).trim() : '').filter(Boolean).join('/'); const gp = (typeof s.group_price === 'number' && s.group_price > 0) ? (' ¥' + Number((s.group_price / 100).toFixed(2))) : ''; return label ? (label + gp) : ''; }).filter(Boolean) : []; const pics = [g.hd_thumb_url, g.thumb_url]; if (Array.isArray(g.gallery)) { for (const img of g.gallery) { if (img && typeof img.url === 'string') pics.push(img.url); } } const media = [], seen = {}; pics.forEach((raw, i) => { if (typeof raw !== 'string') return; let u = raw.trim().split('?')[0].split('#')[0]; if (u.startsWith('//')) u = 'https:' + u; if (!u.startsWith('http://') && !u.startsWith('https://')) return; const mid = u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || ('img-' + i); if (seen[mid]) return; seen[mid] = 1; media.push({ id: mid, kind: 'image', role: i === 0 ? 'cover' : 'inline', url: u }); }); const body = [price ? ('拼单价 ¥' + price) : '', sales || '', shop ? ('店铺：' + shop) : '', comments ? ('评价 ' + comments + ' 条') : '', skus.length ? ('规格：' + skus.join('；')) : ''].filter(Boolean).join('\\n') || title; return { id, title, body, price, sales, shop, comments, media: media.length ? media.slice(0, 6) : undefined, url: 'https://mobile.yangkeduo.com/goods.html?goods_id=' + id }; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.item ? [vars.item] : []"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'goods:' + it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "complete"
+            },
+            "canonicalURL": {
+              "expr": "it.url"
+            },
+            "media": {
+              "expr": "it.media"
+            },
+            "attribute.price": {
+              "expr": "it.price"
+            },
+            "attribute.sales": {
+              "expr": "it.sales"
+            },
+            "attribute.shop": {
+              "expr": "it.shop"
+            },
+            "attribute.comments": {
+              "expr": "it.comments"
+            },
+            "attribute.category": {
+              "expr": "'拼多多商品'"
+            }
+          }
+        },
+        {
+          "type": "collectionRun",
+          "collection": {
+            "model": "detail",
+            "id": {
+              "expr": "'goods:' + it.id"
+            }
+          },
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          }
+        }
+      ]
+    }
+  ]
+}

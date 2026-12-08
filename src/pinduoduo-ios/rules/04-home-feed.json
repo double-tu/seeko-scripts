@@ -1,0 +1,87 @@
+{
+  "id": "home-feed",
+  "match": {
+    "input": "http.canonical",
+    "host": "api.pinduoduo.com",
+    "method": "GET",
+    "path": "/api/alexa/cells/hub/v3",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "items": {
+      "expr": "(() => { const out = [], seen = {}; const toPrice = (info, fen) => { if (typeof info === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(info.replace(/,/g, '')); if (m) return m[0]; } if (typeof fen === 'number' && isFinite(fen) && fen > 0) return String(Number((fen / 100).toFixed(2))); return undefined; }; const toMedia = (urls) => { const m = [], s = {}; (urls || []).forEach((raw, i) => { if (typeof raw !== 'string') return; let u = raw.trim().split('?')[0].split('#')[0]; if (u.startsWith('//')) u = 'https:' + u; if (!u.startsWith('http://') && !u.startsWith('https://')) return; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || ('img-' + i); if (s[id]) return; s[id] = 1; m.push({ id, kind: 'image', role: i === 0 ? 'cover' : 'inline', url: u }); }); return m.length ? m.slice(0, 4) : undefined; }; const list = input.response.json && input.response.json.data && Array.isArray(input.response.json.data.goods_list) ? input.response.json.data.goods_list : []; for (const wrap of list) { const g = (wrap && wrap.data) || wrap; if (!g || !g.goods_id || !g.goods_name) continue; const id = String(g.goods_id); if (seen[id]) continue; seen[id] = 1; const title = String(g.goods_name).trim(); const price = toPrice(g.price_info, g.price); const sales = g.sales_tip ? String(g.sales_tip).trim() : (typeof g.sales === 'number' && g.sales > 0 ? ('已拼' + g.sales + '件') : undefined); const prefix = g.price_prefix_info ? String(g.price_prefix_info).trim() : ''; const body = [price ? ((prefix ? prefix + ' ' : '') + '¥' + price) : '', sales || ''].filter(Boolean).join(' · ') || title; const media = toMedia([g.hd_thumb_url, g.thumb_url, g.hd_url]); out.push({ id, title, body, price, sales, media, url: 'https://mobile.yangkeduo.com/goods.html?goods_id=' + id }); } return out.slice(0, 60); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'goods:' + it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "preview"
+            },
+            "canonicalURL": {
+              "expr": "it.url"
+            },
+            "media": {
+              "expr": "it.media"
+            },
+            "attribute.price": {
+              "expr": "it.price"
+            },
+            "attribute.sales": {
+              "expr": "it.sales"
+            },
+            "attribute.category": {
+              "expr": "'拼多多推荐'"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'goods:' + it.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "feed",
+        "id": {
+          "expr": "'home-cells'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      }
+    }
+  ]
+}

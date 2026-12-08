@@ -8,6 +8,7 @@
     "meituan-ios@2": "8fa884fa731db32f9e418f390f7510adc341362d5373d0325d591f56c14c1a77",
     "meituan-ios@3": "c5865533170cc3ce40321d047a363a3fd92dbd11a6772f8b837e4ede3d3e7ac1",
     "meituan-ios@4": "9c03e1a3a97f9c334c9d02c69bafb7f14b59be93bbe6db2bbc78332d775c52e4",
+    "pinduoduo-ios@1": "cd55bc1531e2789dd2e36557c9e5191fad5120424d6fda0fe7af68e9ce95e962",
     "taobao-ios@1": "a2526f53e2ad51fbf027a982ca2e33fd47d3d4cbf13349f098a90137e6024877",
     "xianyu-ios@1": "4ead1c9cd96ca4fdcd4794d3e02b04c8c6bee80f17eba6081e55371342879632",
     "xiaohongshu-ios@14": "2916dce42ad1deec15fe8d03eed2894fddfd5cb4fc9ca284c21f4dbb7edfd036",
@@ -159,6 +160,35 @@
     },
     "mapping.meituan.thread@v1": {
       "sha256": "4e68dfa18c635f8505f7dd4c0253f950dfa7372e919acd17e36d5f89c7d88433",
+      "fields": []
+    },
+    "mapping.pinduoduo.comment@v1": {
+      "sha256": "0d7297b03e01df981981cb5b5230d386c65375759a00f70695dcad50caa4b6a6",
+      "fields": [
+        "attribute.score",
+        "attribute.sku"
+      ]
+    },
+    "mapping.pinduoduo.detail@v1": {
+      "sha256": "3bbdd84b473753b88b82ba20ffc8b5b1c5351730dbe122df985b67947d4e4db9",
+      "fields": []
+    },
+    "mapping.pinduoduo.feed@v1": {
+      "sha256": "1dadcb8e61e75fc275a71ac85a84fe6934e47307596d9c80b0182f881bdba003",
+      "fields": []
+    },
+    "mapping.pinduoduo.post@v1": {
+      "sha256": "499c327b1f1d176824c39ea382d34f224ccacb9a0754deb404aff691f55014c8",
+      "fields": [
+        "attribute.category",
+        "attribute.comments",
+        "attribute.price",
+        "attribute.sales",
+        "attribute.shop"
+      ]
+    },
+    "mapping.pinduoduo.search@v1": {
+      "sha256": "2564cdef74d656fe6460a8570a12ade14b31a547ef2015d74257096d4f536835",
       "fields": []
     },
     "mapping.taobao.comment@v1": {

@@ -1,0 +1,96 @@
+{
+  "format": "seeko.mapping/2",
+  "id": "pinduoduo-ios",
+  "name": "拼多多",
+  "revision": 1,
+  "sourceNamespace": "pinduoduo",
+  "surface": "ios_app",
+  "surfaces": [
+    "ios_app"
+  ],
+  "media": {
+    "hosts": [
+      "img.pddpic.com",
+      "t00img.yangkeduo.com",
+      "t16img.yangkeduo.com",
+      "review.pddpic.com",
+      "commimg.pddpic.com",
+      "avatar*.pddpic.com"
+    ]
+  },
+  "captureDowngrade": {
+    "blockQUIC": true,
+    "stripAltSvc": true,
+    "rejectedHosts": [
+      "titan.pinduoduo.com",
+      "titan-*.pinduoduo.com",
+      "titan.yangkeduo.com",
+      "titan-*.yangkeduo.com"
+    ],
+    "rejectedOpaqueSignatures": [
+      "000a0065000000??000000000000"
+    ],
+    "provenReceiptSHA256": "a330d6bb4bc6ccae9f429ac6f1aef2c33ade70186b4c2b8fc23dac216b7b8489"
+  },
+  "models": {
+    "post": {
+      "kind": "core.post",
+      "idPrefix": "pinduoduo:",
+      "version": 1,
+      "fields": {
+        "attribute.price": {
+          "kind": "decimal",
+          "unit": "CNY"
+        },
+        "attribute.sales": {
+          "kind": "text"
+        },
+        "attribute.shop": {
+          "kind": "text"
+        },
+        "attribute.category": {
+          "kind": "text"
+        },
+        "attribute.comments": {
+          "kind": "number"
+        }
+      }
+    },
+    "comment": {
+      "kind": "core.comment",
+      "idPrefix": "pdd-review:",
+      "version": 1,
+      "fields": {
+        "attribute.sku": {
+          "kind": "text"
+        },
+        "attribute.score": {
+          "kind": "decimal"
+        }
+      }
+    },
+    "search": {
+      "kind": "pinduoduo.search",
+      "idPrefix": "search:"
+    },
+    "detail": {
+      "kind": "pinduoduo.detail",
+      "idPrefix": "detail:"
+    },
+    "feed": {
+      "kind": "pinduoduo.feed",
+      "idPrefix": "feed:"
+    }
+  },
+  "registry": {
+    "category": "shopping",
+    "summary": "拼多多原生 App 无损采集（自动降级 Titan 长连接）：商品搜索、商品详情/规格价格、买家评价与首页推荐商品流",
+    "capabilities": [
+      "post",
+      "comment",
+      "searchQuery",
+      "media"
+    ],
+    "status": "active"
+  }
+}
