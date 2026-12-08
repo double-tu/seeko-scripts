@@ -1,0 +1,103 @@
+{
+  "id": "grpc-search-all",
+  "match": {
+    "input": "http.canonical",
+    "host": "grpc.biliapi.net",
+    "method": "POST",
+    "path": "/bilibili.polymer.app.search.v1.Search/SearchAll",
+    "status": [
+      200
+    ],
+    "responseCodec": {
+      "byteStages": [
+        {
+          "id": "framing.grpc"
+        }
+      ],
+      "structuredDecoder": {
+        "id": "protobuf.wire"
+      }
+    }
+  },
+  "vars": {
+    "query": {
+      "expr": "(() => { const q = input.response.json && input.response.json['1']; return typeof q === 'string' && q.trim() ? q.trim() : undefined; })()"
+    },
+    "items": {
+      "expr": "(() => { const out = [], seen = {}; const strip = (s) => String(s || '').replace(/<[^>]+>/g, '').replace(/\\s+/g, ' ').trim(); const toMedia = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('?')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); if (!u.startsWith('https://')) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || 'cover'; return [{ id, kind: 'image', role: 'cover', url: u }]; }; const rawList = input.response.json && input.response.json['4']; const list = Array.isArray(rawList) ? rawList : (rawList ? [rawList] : []); for (const it of list) { if (!it || typeof it !== 'object') continue; const id = it['2'] ? String(it['2']) : ''; if (!id || seen[id]) continue; const v = it['37']; if (v && typeof v === 'object' && typeof v['1'] === 'string') { const title = strip(v['1']); if (!title) continue; seen[id] = 1; const views = typeof v['8'] === 'number' && isFinite(v['8']) ? Math.trunc(v['8']) : undefined; const url = (v['6'] && v['6']['2'] && typeof v['6']['2']['7'] === 'string') ? v['6']['2']['7'] : ('https://www.bilibili.com/video/av' + id); const body = [views !== undefined ? ('播放 ' + views) : '', title].filter(Boolean).join(' · '); out.push({ id: 'av:' + id, title, body, author: undefined, category: 'B站搜索视频', views, media: toMedia(v['2']), url }); continue; } const tw = it['42']; if (tw && typeof tw === 'object' && typeof tw['1'] === 'string') { const body = strip(tw['1']); if (!body) continue; seen[id] = 1; const title = Array.from(body).slice(0, 80).join(''); const author = tw['5'] && typeof tw['5']['2'] === 'string' ? tw['5']['2'].trim() : undefined; out.push({ id: 'opus:' + id, title, body, author, category: 'B站搜索动态', views: undefined, media: toMedia(tw['4']), url: 'https://www.bilibili.com/opus/' + id }); } } return out.slice(0, 60); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "preview"
+            },
+            "authorName": {
+              "expr": "it.author"
+            },
+            "canonicalURL": {
+              "expr": "it.url"
+            },
+            "media": {
+              "expr": "it.media"
+            },
+            "attribute.category": {
+              "expr": "it.category"
+            },
+            "attribute.views": {
+              "expr": "it.views"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "it.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "search",
+        "id": {
+          "expr": "vars.query ? ('q:' + vars.query) : 'default'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      },
+      "queryText": {
+        "expr": "vars.query"
+      }
+    }
+  ]
+}

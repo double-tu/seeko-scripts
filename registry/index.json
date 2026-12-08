@@ -7,24 +7,27 @@
       "id": "bilibili-ios",
       "name": "哔哩哔哩",
       "sourceNamespace": "bilibili",
-      "revision": 1,
+      "revision": 2,
       "category": "video",
-      "summary": "哔哩哔哩原生 App 无损采集：首页推荐视频流、UP 主主页与投稿列表、UP 主动态与图文流",
+      "summary": "哔哩哔哩原生 App 无损采集（JSON + gRPC/Protobuf）：首页推荐、全站搜索、UP 主主页与动态流、视频相关推荐与评论区（含楼中楼）",
       "capabilities": [
         "post",
+        "comment",
+        "searchQuery",
         "media"
       ],
       "status": "active",
       "captureHosts": [
         "api.bilibili.com",
-        "app.bilibili.com"
+        "app.bilibili.com",
+        "grpc.biliapi.net"
       ],
       "mediaHosts": [
         "archive.biliimg.com",
         "i*.hdslb.com"
       ],
-      "byteSize": 16328,
-      "sha256": "e94c301a3a13d3b710001fe2c3b5933402a4c2db3e3405a0ec8f3efcac8cb4d8",
+      "byteSize": 31342,
+      "sha256": "0018e4481ac91eca70c62aab25251633c66973f72f8b1c5b1e002d1dcd9d6f1d",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/bilibili-ios.json"
     },
     {

@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "bilibili-ios",
   "name": "哔哩哔哩",
-  "revision": 1,
+  "revision": 2,
   "sourceNamespace": "bilibili",
   "surface": "ios_app",
   "surfaces": [
@@ -37,6 +37,16 @@
         }
       }
     },
+    "comment": {
+      "kind": "core.comment",
+      "idPrefix": "bili-reply:",
+      "version": 1,
+      "fields": {
+        "attribute.likes": {
+          "kind": "number"
+        }
+      }
+    },
     "feed": {
       "kind": "bilibili.feed",
       "idPrefix": "feed:"
@@ -44,13 +54,23 @@
     "space": {
       "kind": "bilibili.space",
       "idPrefix": "space:"
+    },
+    "search": {
+      "kind": "bilibili.search",
+      "idPrefix": "search:"
+    },
+    "detail": {
+      "kind": "bilibili.detail",
+      "idPrefix": "detail:"
     }
   },
   "registry": {
     "category": "video",
-    "summary": "哔哩哔哩原生 App 无损采集：首页推荐视频流、UP 主主页与投稿列表、UP 主动态与图文流",
+    "summary": "哔哩哔哩原生 App 无损采集（JSON + gRPC/Protobuf）：首页推荐、全站搜索、UP 主主页与动态流、视频相关推荐与评论区（含楼中楼）",
     "capabilities": [
       "post",
+      "comment",
+      "searchQuery",
       "media"
     ],
     "status": "active"

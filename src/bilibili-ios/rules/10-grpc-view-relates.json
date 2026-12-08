@@ -1,0 +1,100 @@
+{
+  "id": "grpc-view-relates",
+  "match": {
+    "input": "http.canonical",
+    "host": "grpc.biliapi.net",
+    "method": "POST",
+    "path": "/bilibili.app.viewunite.v1.View/RelatesFeed",
+    "status": [
+      200
+    ],
+    "responseCodec": {
+      "byteStages": [
+        {
+          "id": "framing.grpc"
+        }
+      ],
+      "structuredDecoder": {
+        "id": "protobuf.wire"
+      }
+    }
+  },
+  "vars": {
+    "items": {
+      "expr": "(() => { const out = [], seen = {}; const toDur = (sec) => { if (typeof sec !== 'number' || !isFinite(sec) || sec <= 0) return undefined; const m = Math.floor(sec / 60), s = Math.floor(sec % 60); return m + ':' + (s < 10 ? '0' : '') + s; }; const toMedia = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('?')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); if (!u.startsWith('https://')) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || 'cover'; return [{ id, kind: 'image', role: 'cover', url: u }]; }; const rawList = input.response.json && input.response.json['1']; const list = Array.isArray(rawList) ? rawList : (rawList ? [rawList] : []); for (const r of list) { if (!r || typeof r !== 'object' || r['1'] !== 1) continue; const basic = r['12']; if (!basic || typeof basic !== 'object') continue; const title = typeof basic['1'] === 'string' ? basic['1'].trim() : ''; const aid = (r['18'] && r['18']['1'] && r['18']['1']['2'] !== undefined) ? String(r['18']['1']['2']) : ''; if (!aid || !title || seen[aid]) continue; seen[aid] = 1; const av = r['2'] || {}; const stat = av['4'] || {}; const views = (stat['1'] && typeof stat['1']['1'] === 'number' && isFinite(stat['1']['1'])) ? Math.trunc(stat['1']['1']) : undefined; const viewsTip = (stat['1'] && typeof stat['1']['2'] === 'string') ? stat['1']['2'].trim() : undefined; const duration = toDur(av['1']); const body = [viewsTip ? ('播放 ' + viewsTip) : '', duration ? ('时长 ' + duration) : '', title].filter(Boolean).join(' · '); out.push({ id: aid, title, body, views, viewsTip, duration, media: toMedia(basic['3']), url: 'https://www.bilibili.com/video/av' + aid }); } return out.slice(0, 40); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'av:' + it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "preview"
+            },
+            "canonicalURL": {
+              "expr": "it.url"
+            },
+            "media": {
+              "expr": "it.media"
+            },
+            "attribute.category": {
+              "expr": "'B站相关推荐'"
+            },
+            "attribute.duration": {
+              "expr": "it.duration"
+            },
+            "attribute.viewsTip": {
+              "expr": "it.viewsTip"
+            },
+            "attribute.views": {
+              "expr": "it.views"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'av:' + it.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "feed",
+        "id": {
+          "expr": "'relates'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      }
+    }
+  ]
+}
