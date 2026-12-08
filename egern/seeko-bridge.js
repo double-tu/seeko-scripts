@@ -15,6 +15,7 @@
 
 const PROTOCOL = "seeko.bridge/1";
 const PROVIDER = "egern";
+const SCRIPT_VERSION = "2026-12-08.3";
 const BRIDGE_HOST = "bridge.seeko.internal";
 const META_KEY = "seeko_bridge_meta_v1";
 const ITEM_KEY_PREFIX = "seeko_bridge_item_v1_";
@@ -131,9 +132,12 @@ export default async function (ctx) {
   if (ctx.response) {
     try {
       await handleCaptureResponse(ctx, parsed);
-    } catch (_err) {
-      // Fail-open, retaining only a bounded reason code rather than response/error content.
-      try { recordRejection(ctx.storage, "capture_error"); } catch (_) {}
+    } catch (err) {
+      // Fail-open, retaining only a bounded reason code/name rather than response/error content.
+      const detail = err && typeof err === "object"
+        ? String(err.name || err.code || "Error").slice(0, 48)
+        : "Error";
+      try { recordRejection(ctx.storage, "capture_error", parsed.host, detail); } catch (_) {}
     }
     return;
   }
@@ -171,12 +175,17 @@ async function handleBridgeRequest(ctx, parsed) {
     return jsonResponse(200, {
       protocol: PROTOCOL,
       provider: PROVIDER,
+      scriptVersion: SCRIPT_VERSION,
       ready: true,
       queuedCount: meta.items.length,
       totalBytes: meta.totalBytes,
       droppedCount: meta.droppedCount,
       rejectedCount: meta.rejectedCount,
       lastRejectionReason: meta.lastRejectionReason,
+      lastRejectionHost: meta.lastRejectionHost,
+      lastRejectionDetail: meta.lastRejectionDetail,
+      lastCapturedHost: meta.lastCapturedHost,
+      endpointCount: meta.endpointCount,
       maxItems: limits.maxItems,
       maxTotalBytes: limits.maxTotalBytes,
       oldestSeq: meta.items.length > 0 ? meta.items[0].seq : null,
@@ -325,7 +334,7 @@ async function handleCaptureResponse(ctx, parsed) {
   if (contentLengthHeader) {
     const declaredBytes = Number(contentLengthHeader);
     if (Number.isFinite(declaredBytes) && declaredBytes > maxRawBytes) {
-      recordRejection(ctx.storage, "body_too_large");
+      recordRejection(ctx.storage, "body_too_large", parsed.host, `${declaredBytes}B`);
       return;
     }
   }
@@ -336,11 +345,11 @@ async function handleCaptureResponse(ctx, parsed) {
   if (responseMode === "binary") {
     const bytes = await readResponseBytes(ctx.response);
     if (!bytes || bytes.length === 0) {
-      recordRejection(ctx.storage, "empty_body");
+      recordRejection(ctx.storage, "empty_body", parsed.host);
       return;
     }
     if (bytes.length > maxRawBytes) {
-      recordRejection(ctx.storage, "body_too_large");
+      recordRejection(ctx.storage, "body_too_large", parsed.host, `${bytes.length}B`);
       return;
     }
     responseContents = [{
@@ -351,16 +360,16 @@ async function handleCaptureResponse(ctx, parsed) {
   } else if (responseMode === "text") {
     const rawBody = await readResponseText(ctx.response);
     if (!rawBody || rawBody.trim().length === 0) {
-      recordRejection(ctx.storage, "empty_body");
+      recordRejection(ctx.storage, "empty_body", parsed.host);
       return;
     }
     if (utf8ByteLength(rawBody) > maxRawBytes) {
-      recordRejection(ctx.storage, "body_too_large");
+      recordRejection(ctx.storage, "body_too_large", parsed.host, `${utf8ByteLength(rawBody)}B`);
       return;
     }
     if (isSSE) {
       const prepared = prepareSSEBodies(rawBody, limits);
-      if (prepared.reason) { recordRejection(ctx.storage, prepared.reason); return; }
+      if (prepared.reason) { recordRejection(ctx.storage, prepared.reason, parsed.host); return; }
       trimmed = Boolean(prepared.trimmed);
       responseContents = prepared.bodies.map((text) => ({
         mimeType: mimeType || "text/event-stream",
@@ -375,11 +384,11 @@ async function handleCaptureResponse(ctx, parsed) {
   } else {
     const rawBody = await readResponseText(ctx.response);
     if (typeof rawBody === "string" && rawBody.length > maxRawBytes) {
-      recordRejection(ctx.storage, "body_too_large");
+      recordRejection(ctx.storage, "body_too_large", parsed.host, `${rawBody.length}B`);
       return;
     }
     const prepared = prepareJSONBodies(rawBody, limits, parsed.path);
-    if (prepared.reason) { recordRejection(ctx.storage, prepared.reason); return; }
+    if (prepared.reason) { recordRejection(ctx.storage, prepared.reason, parsed.host); return; }
     trimmed = Boolean(prepared.trimmed);
     responseContents = prepared.bodies.map((text) => ({
       mimeType: "application/json",
@@ -445,9 +454,9 @@ async function handleCaptureResponse(ctx, parsed) {
     response: { ...baseEntry.response, content },
   }));
   if (entries.length > limits.maxItems || entries.reduce((n, value) => n + utf8ByteLength(JSON.stringify(value)) + 32, 0) > limits.maxTotalBytes) {
-    recordRejection(ctx.storage, "partition_budget_exceeded"); return;
+    recordRejection(ctx.storage, "partition_budget_exceeded", parsed.host); return;
   }
-  for (const value of entries) enqueueEntry(ctx.storage, value, limits);
+  for (const value of entries) enqueueEntry(ctx.storage, value, limits, parsed.host, endpoints.length);
 }
 
 // MARK: - Sharded Bounded Ring Buffer
@@ -466,6 +475,10 @@ function loadMeta(storage) {
       droppedCount: Number.isFinite(raw.droppedCount) ? raw.droppedCount : 0,
       rejectedCount: Number.isFinite(raw.rejectedCount) ? raw.rejectedCount : 0,
       lastRejectionReason: typeof raw.lastRejectionReason === "string" ? raw.lastRejectionReason : null,
+      lastRejectionHost: typeof raw.lastRejectionHost === "string" ? raw.lastRejectionHost : null,
+      lastRejectionDetail: typeof raw.lastRejectionDetail === "string" ? raw.lastRejectionDetail : null,
+      lastCapturedHost: typeof raw.lastCapturedHost === "string" ? raw.lastCapturedHost : null,
+      endpointCount: Number.isInteger(raw.endpointCount) ? raw.endpointCount : null,
       updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : null,
       items: raw.items,
     };
@@ -476,6 +489,10 @@ function loadMeta(storage) {
     droppedCount: 0,
     rejectedCount: 0,
     lastRejectionReason: null,
+    lastRejectionHost: null,
+    lastRejectionDetail: null,
+    lastCapturedHost: null,
+    endpointCount: null,
     updatedAt: null,
     items: [],
   };
@@ -485,8 +502,10 @@ function saveMeta(storage, meta) {
   storageSetJSON(storage, META_KEY, meta);
 }
 
-function enqueueEntry(storage, entry, limits) {
+function enqueueEntry(storage, entry, limits, capturedHost = null, endpointCount = null) {
   const meta = loadMeta(storage);
+  if (typeof capturedHost === "string" && capturedHost) meta.lastCapturedHost = capturedHost.slice(0, 128);
+  if (Number.isInteger(endpointCount) && endpointCount > 0) meta.endpointCount = endpointCount;
   const seq = meta.nextSeq;
   entry._seq = seq;
 
@@ -622,11 +641,13 @@ function isSensitiveParam(name) {
   return false;
 }
 
-function recordRejection(storage, reason) {
+function recordRejection(storage, reason, host = null, detail = null) {
   const meta = loadMeta(storage);
   meta.droppedCount = Math.min(Number.MAX_SAFE_INTEGER, meta.droppedCount + 1);
   meta.rejectedCount = Math.min(Number.MAX_SAFE_INTEGER, meta.rejectedCount + 1);
   meta.lastRejectionReason = reason;
+  meta.lastRejectionHost = typeof host === "string" && host ? host.slice(0, 128) : null;
+  meta.lastRejectionDetail = typeof detail === "string" && detail ? detail.slice(0, 64) : null;
   meta.updatedAt = new Date().toISOString();
   saveMeta(storage, meta);
 }
