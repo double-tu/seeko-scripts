@@ -14,7 +14,7 @@
       "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
     },
     "poiID": {
-      "expr": "(input.request.form && (input.request.form.poi_id_str || input.request.form.wm_poi_id)) || (input.request.json && (input.request.json.poi_id_str || input.request.json.wm_poi_id)) || 'unknown'"
+      "expr": "(() => { const f = input.request.form || {}; const j = input.request.json || {}; const reqId = f.poi_id_str || f.wm_poi_id || j.poi_id_str || j.wm_poi_id; if (reqId) return String(reqId); const d = (input.response.json && input.response.json.data) || {}; const re = /(?:[?&]|%3[Ff]|%26)poi_id_str(?:=|%3[Dd])([A-Za-z0-9_-]+)/; if (typeof d.last_page_all_comment_url === 'string') { const m = re.exec(d.last_page_all_comment_url); if (m && m[1]) return m[1]; } const list = Array.isArray(d.comments) ? d.comments : []; for (const c of list) { const foods = Array.isArray(c && c.praise_food_list) ? c.praise_food_list : []; for (const pf of foods) { if (pf && typeof pf.schema_uri === 'string') { const m = re.exec(pf.schema_uri); if (m && m[1]) return m[1]; } } } return undefined; })()"
     },
     "comments": {
       "expr": "(((input.response.json.data && input.response.json.data.comments) || [])).filter(c => c && c.wm_comment_id && typeof c.comment === 'string' && c.comment.trim())"
@@ -60,14 +60,14 @@
           "parent": {
             "model": "post",
             "id": {
-              "expr": "'wmpoi:' + String(vars.poiID)"
+              "expr": "vars.poiID ? ('shop:' + String(vars.poiID)) : undefined"
             }
           }
         },
         {
           "type": "memberOccurrence",
           "runID": {
-            "expr": "'wmpoi:' + String(vars.poiID)"
+            "expr": "vars.poiID ? ('shop:' + String(vars.poiID)) : input.context.sourceRecordId"
           },
           "member": {
             "model": "comment",
@@ -88,18 +88,18 @@
       "collection": {
         "model": "thread",
         "id": {
-          "expr": "'wmpoi:' + String(vars.poiID)"
+          "expr": "vars.poiID ? ('shop:' + String(vars.poiID)) : input.context.sourceRecordId"
         }
       },
       "runID": {
-        "expr": "'wmpoi:' + String(vars.poiID)"
+        "expr": "vars.poiID ? ('shop:' + String(vars.poiID)) : input.context.sourceRecordId"
       },
       "pageContext": {
         "kind": "comments",
         "subject": {
           "model": "post",
           "id": {
-            "expr": "'wmpoi:' + String(vars.poiID)"
+            "expr": "vars.poiID ? ('shop:' + String(vars.poiID)) : undefined"
           }
         }
       }

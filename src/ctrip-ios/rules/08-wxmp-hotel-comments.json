@@ -13,11 +13,14 @@
     "_dec": {
       "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
     },
+    "hotelId": {
+      "expr": "((input.response.json && input.response.json.data && input.response.json.data.hotelId) || (input.request.json && input.request.json.hotelId) || (input.request.query && input.request.query.hotelId)) ? String((input.response.json && input.response.json.data && input.response.json.data.hotelId) || (input.request.json && input.request.json.hotelId) || (input.request.query && input.request.query.hotelId)) : undefined"
+    },
     "hotelName": {
       "expr": "(input.response.json && input.response.json.data && input.response.json.data.hotelName) || undefined"
     },
     "comments": {
-      "expr": "(() => { const out = [], seen = {}; const groups = (input.response.json && input.response.json.data && Array.isArray(input.response.json.data.groupList)) ? input.response.json.data.groupList : []; for (const g of groups) { for (const c of (Array.isArray(g && g.commentList) ? g.commentList : [])) { if (!c || !c.id || !c.content) continue; const id = String(c.id); if (seen[id]) continue; seen[id] = 1; const score = vars._dec(c.rating ?? (c.ratingInfo && c.ratingInfo.ratingAll)); const meta = [vars.hotelName, score ? (score + '分') : '', c.travelTypeText, c.createDate].filter(Boolean).join(' · '); const body = [c.content, meta].filter(Boolean).join('\\n'); out.push({ id, author: (c.userInfo && c.userInfo.nickName) || undefined, score, body }); } } return out.slice(0, 60); })()"
+      "expr": "(() => { const out = [], seen = {}; const groups = (input.response.json && input.response.json.data && Array.isArray(input.response.json.data.groupList)) ? input.response.json.data.groupList : []; for (const g of groups) { for (const c of (Array.isArray(g && g.commentList) ? g.commentList : [])) { if (!c || !c.id || !c.content) continue; const id = String(c.id); if (seen[id]) continue; seen[id] = 1; const raw = String(c.content).trim(); if (!raw) continue; const title = Array.from(raw.replace(/\\s+/g, ' ')).slice(0, 80).join(''); const score = vars._dec(c.rating ?? (c.ratingInfo && c.ratingInfo.ratingAll)); const meta = [vars.hotelName, score ? (score + '分') : '', c.travelTypeText, c.createDate].filter(Boolean).join(' · '); const body = [raw, meta].filter(Boolean).join('\\n'); const hotelId = c.hotelId ? String(c.hotelId) : vars.hotelId; out.push({ id, hotelId, title, author: (c.userInfo && c.userInfo.nickName) || undefined, score, body }); } } return out.slice(0, 60); })()"
     }
   },
   "each": [
@@ -34,6 +37,9 @@
             "expr": "'hotel-comment:' + c.id"
           },
           "fields": {
+            "title": {
+              "expr": "c.title"
+            },
             "authorName": {
               "expr": "c.author"
             },
@@ -43,6 +49,12 @@
             },
             "attribute.score": {
               "expr": "c.score"
+            }
+          },
+          "parent": {
+            "model": "post",
+            "id": {
+              "expr": "c.hotelId ? ('hotel:' + c.hotelId) : undefined"
             }
           }
         }

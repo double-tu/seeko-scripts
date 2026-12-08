@@ -34,7 +34,7 @@
           "type": "entity",
           "model": "post",
           "id": {
-            "expr": "'wmpoi:' + p.id"
+            "expr": "'shop:' + p.id"
           },
           "fields": {
             "title": {
@@ -57,7 +57,7 @@
               "expr": "p.deliveryTip"
             },
             "media": {
-              "expr": "p.img ? [{ id: 'cover:wmpoi:' + p.id, kind: 'image', role: 'cover', url: p.img }] : undefined"
+              "expr": "p.img ? [{ id: 'cover:shop:' + p.id, kind: 'image', role: 'cover', url: p.img }] : undefined"
             }
           }
         },
@@ -69,7 +69,7 @@
           "member": {
             "model": "post",
             "id": {
-              "expr": "'wmpoi:' + p.id"
+              "expr": "'shop:' + p.id"
             }
           },
           "position": {

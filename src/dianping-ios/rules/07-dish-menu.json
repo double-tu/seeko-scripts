@@ -37,7 +37,7 @@
       "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
     },
     "shopID": {
-      "expr": "input.request.query.shopuuid || input.request.query.shopid || 'unknown'"
+      "expr": "input.request.query.shopuuid || input.request.query.shopid || undefined"
     },
     "dishes": {
       "expr": "(() => { const out = [], seen = {}; const cats = ((((input.response.json['0xef84'] || {}).dishMenuNewInfo) || {}).categoryDishMenuList) || []; for (const c of cats) { const cname = (c && c.categoryName) || '菜单'; for (const d of ((c && c.dishInfoNewList) || [])) { const id = d && (d.dpDishId || d.spuid); if (!id || !d.dishName || seen[String(id)]) continue; seen[String(id)] = 1; out.push({ id: String(id), name: d.dishName, cat: cname, price: vars._dec(d.price), img: vars._cleanUrl(d.dishPicStatic || d.dishPic), tags: Array.isArray(d.dishTags) ? d.dishTags.map(t => t && t.dishTagName).filter(Boolean).join(' · ') : '' }); } } return out.slice(0, 120); })()"
@@ -77,7 +77,7 @@
           "parent": {
             "model": "post",
             "id": {
-              "expr": "'shop:' + String(vars.shopID)"
+              "expr": "vars.shopID ? ('shop:' + String(vars.shopID)) : undefined"
             }
           }
         }

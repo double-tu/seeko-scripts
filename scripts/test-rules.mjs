@@ -31,6 +31,21 @@ function collectExpressions(node, out = []) {
   return out;
 }
 
+function collectEntityEmits(node, ruleId, out = []) {
+  if (!node || typeof node !== "object") return out;
+  if (node.type === "entity") {
+    out.push({ ruleId, emit: node });
+  }
+  for (const value of Object.values(node)) {
+    if (Array.isArray(value)) {
+      for (const item of value) collectEntityEmits(item, ruleId, out);
+    } else if (value && typeof value === "object") {
+      collectEntityEmits(value, ruleId, out);
+    }
+  }
+  return out;
+}
+
 // 1. Ensure compiled rules/*.json, registry/index.json, and registry/schema-lock.json match modular src/
 execFileSync(process.execPath, [path.join(__dirname, "build-rules.mjs"), "--check"], {
   stdio: "inherit",
@@ -86,6 +101,42 @@ for (const entry of registry.packages) {
   for (const expr of exprs) {
     assert.doesNotThrow(() => new Function("input", "vars", "index", "n", "g", "c", "r", "a", "ref", "x", "p", "s", "d", "f", "it", "o", "b", "row", "noteID", "pageContextRow", `return (${expr});`),
       `Invalid JS expr in ${entry.id}: ${expr.slice(0, 80)}`);
+  }
+
+  // Verify comment/entity parent integrity hygiene across all rules
+  for (const rule of pkg.rules) {
+    const ruleVarsExprs = Object.entries(rule.vars || {}).map(([k, v]) => [k, v?.expr || ""]);
+    for (const [varName, varExpr] of ruleVarsExprs) {
+      assert.ok(
+        !/\|\|\s*['"]unknown['"]/.test(varExpr),
+        `${entry.id}/${rule.id} vars.${varName} must not fall back to literal 'unknown' (use undefined instead)`
+      );
+    }
+    const entityEmits = collectEntityEmits(rule, rule.id);
+    for (const { emit } of entityEmits) {
+      const modelSpec = pkg.models?.[emit.model];
+      assert.ok(modelSpec, `${entry.id}/${rule.id} emits unknown model "${emit.model}"`);
+      if (modelSpec.kind === "core.comment") {
+        assert.ok(
+          emit.parent && typeof emit.parent.model === "string" && typeof emit.parent.id?.expr === "string" && emit.parent.id.expr.trim().length > 0,
+          `${entry.id}/${rule.id} emits core.comment without a parent link`
+        );
+        assert.ok(
+          !/rootidstr/.test(emit.parent.id.expr),
+          `${entry.id}/${rule.id} must not use rootidstr as comment parent (causes self-referencing parent ID)`
+        );
+      }
+      if (emit.parent) {
+        assert.ok(
+          pkg.models?.[emit.parent.model],
+          `${entry.id}/${rule.id} parent references unknown model "${emit.parent.model}"`
+        );
+        assert.ok(
+          !/['"]unknown['"]/.test(emit.parent.id?.expr || ""),
+          `${entry.id}/${rule.id} parent.id.expr must not contain literal 'unknown'`
+        );
+      }
+    }
   }
   packagesById.set(entry.id, pkg);
 }

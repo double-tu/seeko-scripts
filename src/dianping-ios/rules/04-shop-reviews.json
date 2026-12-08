@@ -34,7 +34,7 @@
       "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
     },
     "shopID": {
-      "expr": "input.request.query.shopuuid || input.request.query.shopUuid || input.request.query.shopid || input.request.query.referid || 'unknown'"
+      "expr": "input.request.query.shopuuid || input.request.query.shopUuid || input.request.query.shopid || input.request.query.referid || undefined"
     },
     "reviews": {
       "expr": "(((input.response.json['0xef84'] || {}).list) || []).filter(r => r && r.mainId && typeof r.content === 'string' && r.content.trim())"
@@ -80,14 +80,14 @@
           "parent": {
             "model": "post",
             "id": {
-              "expr": "'shop:' + String(r.shopUuid || vars.shopID)"
+              "expr": "(r.shopUuid || vars.shopID) ? ('shop:' + String(r.shopUuid || vars.shopID)) : undefined"
             }
           }
         },
         {
           "type": "memberOccurrence",
           "runID": {
-            "expr": "'shop:' + String(vars.shopID)"
+            "expr": "vars.shopID ? ('shop:' + String(vars.shopID)) : input.context.sourceRecordId"
           },
           "member": {
             "model": "comment",
@@ -108,18 +108,18 @@
       "collection": {
         "model": "thread",
         "id": {
-          "expr": "'shop:' + String(vars.shopID)"
+          "expr": "vars.shopID ? ('shop:' + String(vars.shopID)) : input.context.sourceRecordId"
         }
       },
       "runID": {
-        "expr": "'shop:' + String(vars.shopID)"
+        "expr": "vars.shopID ? ('shop:' + String(vars.shopID)) : input.context.sourceRecordId"
       },
       "pageContext": {
         "kind": "comments",
         "subject": {
           "model": "post",
           "id": {
-            "expr": "'shop:' + String(vars.shopID)"
+            "expr": "vars.shopID ? ('shop:' + String(vars.shopID)) : undefined"
           }
         }
       }

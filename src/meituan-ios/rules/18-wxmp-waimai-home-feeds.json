@@ -29,7 +29,7 @@
           "type": "entity",
           "model": "post",
           "id": {
-            "expr": "'waimai-poi:' + it.id"
+            "expr": "'shop:' + it.id"
           },
           "fields": {
             "title": {
@@ -70,7 +70,7 @@
           "member": {
             "model": "post",
             "id": {
-              "expr": "'waimai-poi:' + it.id"
+              "expr": "'shop:' + it.id"
             }
           },
           "position": {
