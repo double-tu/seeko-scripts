@@ -7,11 +7,12 @@
       "id": "ctrip-ios",
       "name": "携程旅行",
       "sourceNamespace": "ctrip",
-      "revision": 1,
+      "revision": 2,
       "category": "travel",
-      "summary": "携程旅行无损原生采集：机票实时搜索报价流（SSE）、游船/船票与汽车票线路推荐、城际巴士详情及首页推荐流",
+      "summary": "携程旅行（原生 App + 微信小程序）：机票实时报价流（SSE）、酒店列表/聚合详情/住客点评、游船与汽车票推荐及首页推荐流",
       "capabilities": [
         "post",
+        "comment",
         "searchQuery",
         "media"
       ],
@@ -24,17 +25,17 @@
         "images*.c-ctrip.com",
         "pages.c-ctrip.com"
       ],
-      "byteSize": 13477,
-      "sha256": "84011c42a7ec1fbbe1fcd6a3287ca1d5b76a38bc086a63fbe1cc2b8f3ea64085",
+      "byteSize": 23280,
+      "sha256": "d49c53598a4f1770beb16cef59ca115f2902a3dcd53983e4d14de7bde088b604",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/ctrip-ios.json"
     },
     {
       "id": "dianping-ios",
       "name": "大众点评",
       "sourceNamespace": "dianping",
-      "revision": 1,
+      "revision": 2,
       "category": "local_life",
-      "summary": "大众点评美食搜索、附近推荐、排行榜、门店/团购评价、推荐菜与菜单、探店笔记、用户动态及团购套餐",
+      "summary": "大众点评（原生 App + 微信小程序）美食搜索、附近推荐、排行榜、门店聚合详情、分类列表、门店/团购评价、推荐菜与菜单、探店笔记及团购套餐",
       "capabilities": [
         "post",
         "comment",
@@ -44,6 +45,7 @@
       "status": "active",
       "captureHosts": [
         "apimobile.meituan.com",
+        "m.dianping.com",
         "mapi.dianping.com"
       ],
       "mediaHosts": [
@@ -52,8 +54,8 @@
         "p1.meituan.net",
         "qcloud.dpfile.com"
       ],
-      "byteSize": 25798,
-      "sha256": "e6646d0cccf6c30396a609e4707fd48ce2dd7bf82097977f99fa9ced9336eb0e",
+      "byteSize": 34222,
+      "sha256": "961db2f088a09b68b35b16b2121178bd6be6d313fb461fdb0ca500fce17c6c3b",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/dianping-ios.json"
     },
     {

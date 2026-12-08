@@ -1,0 +1,100 @@
+{
+  "id": "wxmp-home-waterflow",
+  "match": {
+    "input": "http.canonical",
+    "host": "m.ctrip.com",
+    "method": "POST",
+    "path": "/restapi/soa2/13012/getWaterflowInfo",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_cleanUrl": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0]; if (!/^https?:\\/\\//.test(c)) return undefined; return c; })"
+    },
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+    },
+    "items": {
+      "expr": "(() => { const out = [], seen = {}; const raw = (input.response.json && input.response.json.data && Array.isArray(input.response.json.data.items)) ? input.response.json.data.items : []; for (const s of raw) { try { const o = typeof s === 'string' ? JSON.parse(s) : s; if (!o || !o.id || !(o.title || o.name) || seen[String(o.id)]) continue; seen[String(o.id)] = 1; const title = o.title || o.name; const img = vars._cleanUrl(o.imageUrl || o.coverImageUrl || (o.img && o.img.img1 && o.img.img1.url)); const pr = vars._dec(o.price); const sc = vars._dec(o.score); const city = o.cityName || (o.ext && o.ext.cityname) || undefined; const cat = (o.ext && o.ext.biztype) || o.type || '推荐'; const author = o.user && o.user.nickname; const body = [o.subTitle, author, city, sc ? (sc + '分') : '', pr ? ('¥' + pr) : ''].filter(Boolean).join(' · '); out.push({ id: String(o.id), title, author: author || undefined, body: body || undefined, price: pr, score: sc, cat, dest: city, img }); } catch (_) {} } return out; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'feed:' + it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "authorName": {
+              "expr": "it.author"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "preview"
+            },
+            "attribute.price": {
+              "expr": "it.price"
+            },
+            "attribute.score": {
+              "expr": "it.score"
+            },
+            "attribute.category": {
+              "expr": "it.cat"
+            },
+            "attribute.destination": {
+              "expr": "it.dest"
+            },
+            "media": {
+              "expr": "it.img ? [{ id: 'cover:feed:' + it.id, kind: 'image', role: 'cover', url: it.img }] : undefined"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'feed:' + it.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "home",
+        "id": {
+          "expr": "'wxmp-waterflow'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      },
+      "pageContext": {
+        "kind": "home",
+        "title": "携程小程序首页推荐流"
+      }
+    }
+  ]
+}

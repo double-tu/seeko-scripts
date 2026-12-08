@@ -1,0 +1,100 @@
+{
+  "id": "wxmp-home-feeds",
+  "match": {
+    "input": "http.canonical",
+    "host": "m.dianping.com",
+    "method": "GET",
+    "path": "/wx/program/listfeeds.bin",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_cleanUrl": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/\\/w\\.h\\//, '/'); if (!/^https?:\\/\\//.test(c)) return undefined; return c; })"
+    },
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+    },
+    "items": {
+      "expr": "(() => { const out = [], seen = {}; const raw = (input.response.json && input.response.json.result && Array.isArray(input.response.json.result.feedsItems)) ? input.response.json.result.feedsItems : []; for (const it of raw) { if (!it || !it.bizId || !it.title) continue; const id = String(it.bizId); if (seen[id]) continue; seen[id] = 1; const poi = it.feedsRelationPoi || {}; const deal = it.feedsDeal || {}; const price = vars._dec(deal.dealSalePrice || poi.avgPrice); const score = vars._dec(poi.shopPower); const img = vars._cleanUrl(it.feedsImage && it.feedsImage.picKey); const body = [poi.shopName, price ? ('¥' + price) : '', deal.dealMarketPrice ? ('原价 ¥' + deal.dealMarketPrice) : '', poi.regionName, poi.distance, poi.inRankText].filter(Boolean).join(' · ') || undefined; out.push({ id, title: it.title, shopName: poi.shopName || undefined, price, score, cat: poi.categoryName || (deal.dealId ? '团购套餐' : '探店推荐'), addr: poi.regionName || undefined, body, img }); } return out; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'wxfeed:' + it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "preview"
+            },
+            "attribute.shopName": {
+              "expr": "it.shopName"
+            },
+            "attribute.price": {
+              "expr": "it.price"
+            },
+            "attribute.score": {
+              "expr": "it.score"
+            },
+            "attribute.category": {
+              "expr": "it.cat"
+            },
+            "attribute.address": {
+              "expr": "it.addr"
+            },
+            "media": {
+              "expr": "it.img ? [{ id: 'cover:wxfeed:' + it.id, kind: 'image', role: 'cover', url: it.img }] : undefined"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'wxfeed:' + it.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "home",
+        "id": {
+          "expr": "'wxmp-feeds'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      },
+      "pageContext": {
+        "kind": "home",
+        "title": "大众点评小程序首页推荐"
+      }
+    }
+  ]
+}

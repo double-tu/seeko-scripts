@@ -2,7 +2,9 @@
   "format": "seeko.schema-lock/1",
   "revisions": {
     "ctrip-ios@1": "84011c42a7ec1fbbe1fcd6a3287ca1d5b76a38bc086a63fbe1cc2b8f3ea64085",
+    "ctrip-ios@2": "d49c53598a4f1770beb16cef59ca115f2902a3dcd53983e4d14de7bde088b604",
     "dianping-ios@1": "e6646d0cccf6c30396a609e4707fd48ce2dd7bf82097977f99fa9ced9336eb0e",
+    "dianping-ios@2": "961db2f088a09b68b35b16b2121178bd6be6d313fb461fdb0ca500fce17c6c3b",
     "meituan-ios@2": "8fa884fa731db32f9e418f390f7510adc341362d5373d0325d591f56c14c1a77",
     "meituan-ios@3": "c5865533170cc3ce40321d047a363a3fd92dbd11a6772f8b837e4ede3d3e7ac1",
     "meituan-ios@4": "9c03e1a3a97f9c334c9d02c69bafb7f14b59be93bbe6db2bbc78332d775c52e4",
@@ -20,6 +22,12 @@
     "zhihu-ios@5": "e9c816983093578bfdc1a0b27df4900be1224f08100b4b14c909d5ae8dd7d9fb"
   },
   "models": {
+    "mapping.ctrip.comment@v1": {
+      "sha256": "e0f86365571700ca172859d269df7edb6adbcd39f8d7d532f4cf275617923f9d",
+      "fields": [
+        "attribute.score"
+      ]
+    },
     "mapping.ctrip.detail@v1": {
       "sha256": "42f3d739a2b7589a828ec49dc6346c6045ac3751676b5c07e29f2610e03ce496",
       "fields": []
@@ -31,6 +39,19 @@
     "mapping.ctrip.post@v1": {
       "sha256": "243d88769ea1eb328f882a453f9cbe0a4a35040f9a22f3034a4b56166c466e1f",
       "fields": [
+        "attribute.carrier",
+        "attribute.category",
+        "attribute.destination",
+        "attribute.origin",
+        "attribute.price",
+        "attribute.schedule",
+        "attribute.score"
+      ]
+    },
+    "mapping.ctrip.post@v2": {
+      "sha256": "cb02767f9b40cae5db760729d3485eb1b8ad920c0d48de5e5d2fd4c08d0b15f4",
+      "fields": [
+        "attribute.address",
         "attribute.carrier",
         "attribute.category",
         "attribute.destination",

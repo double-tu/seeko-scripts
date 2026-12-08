@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "dianping-ios",
   "name": "大众点评",
-  "revision": 1,
+  "revision": 2,
   "sourceNamespace": "dianping",
   "surface": "ios_app",
   "surfaces": [
@@ -147,7 +147,7 @@
   },
   "registry": {
     "category": "local_life",
-    "summary": "大众点评美食搜索、附近推荐、排行榜、门店/团购评价、推荐菜与菜单、探店笔记、用户动态及团购套餐",
+    "summary": "大众点评（原生 App + 微信小程序）美食搜索、附近推荐、排行榜、门店聚合详情、分类列表、门店/团购评价、推荐菜与菜单、探店笔记及团购套餐",
     "capabilities": [
       "post",
       "comment",
