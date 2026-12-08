@@ -1,0 +1,122 @@
+{
+  "id": "user-feeds",
+  "match": {
+    "input": "http.canonical",
+    "host": "mapi.dianping.com",
+    "method": "GET",
+    "path": "/mapi/friendship/nobleuserfeeds.bin",
+    "status": [
+      200
+    ],
+    "responseCodec": {
+      "byteStages": [
+        {
+          "id": "crypto.aes.cbc",
+          "config": {
+            "profile": "dp-mapi-v1",
+            "padding": "nopad"
+          }
+        },
+        {
+          "id": "compression.gzip"
+        }
+      ],
+      "structuredDecoder": {
+        "id": "dianping.nvobject",
+        "config": {
+          "parseEmbeddedJSON": "true"
+        }
+      }
+    }
+  },
+  "vars": {
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+    },
+    "_rich": {
+      "expr": "(s => { if (typeof s !== 'string' || !s.trim()) return ''; if (s.trim().startsWith('{')) { try { const o = JSON.parse(s); if (Array.isArray(o.richtextlist)) return o.richtextlist.map(x => (x && x.text) || '').join('').trim(); } catch (_) {} } return s.trim(); })"
+    },
+    "items": {
+      "expr": "(((input.response.json['0xef84'] || {}).list) || []).map(x => ({ x, body: vars._rich(x && (x.storyContent || x.storyTitle || '')) })).filter(it => it.x && it.x.mainId && (it.body || (it.x.storyTitle && it.x.storyTitle.trim())))"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "vars": {
+        "x": {
+          "expr": "it.x"
+        }
+      },
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'feed:' + String(vars.x.mainId)"
+          },
+          "fields": {
+            "title": {
+              "expr": "(vars.x.storyTitle && vars.x.storyTitle.trim()) || Array.from(it.body).slice(0, 80).join('')"
+            },
+            "body": {
+              "expr": "it.body || undefined",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "(vars.x.storyFeedUser && vars.x.storyFeedUser.userNickName) || undefined"
+            },
+            "attribute.score": {
+              "expr": "typeof vars.x.star === 'number' && vars.x.star > 0 ? vars._dec(vars.x.star > 5 ? vars.x.star / 10 : vars.x.star) : undefined"
+            },
+            "attribute.likes": {
+              "expr": "typeof vars.x.likeCount === 'number' && vars.x.likeCount >= 0 ? Math.round(vars.x.likeCount) : undefined"
+            },
+            "attribute.comments": {
+              "expr": "typeof vars.x.commentCount === 'number' && vars.x.commentCount >= 0 ? Math.round(vars.x.commentCount) : undefined"
+            },
+            "attribute.category": {
+              "expr": "'用户评价动态'"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'feed:' + String(vars.x.mainId)"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "profile",
+        "id": {
+          "expr": "input.request.query.userid || 'user'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      },
+      "pageContext": {
+        "kind": "profile",
+        "title": "大众点评用户动态"
+      }
+    }
+  ]
+}

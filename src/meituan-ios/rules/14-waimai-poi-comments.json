@@ -1,0 +1,108 @@
+{
+  "id": "waimai-poi-comments",
+  "match": {
+    "input": "http.canonical",
+    "host": "wmapi-mt.meituan.com",
+    "method": "POST",
+    "path": "/mtapi/v6/comment/poi",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+    },
+    "poiID": {
+      "expr": "(input.request.form && (input.request.form.poi_id_str || input.request.form.wm_poi_id)) || (input.request.json && (input.request.json.poi_id_str || input.request.json.wm_poi_id)) || 'unknown'"
+    },
+    "comments": {
+      "expr": "(((input.response.json.data && input.response.json.data.comments) || [])).filter(c => c && c.wm_comment_id && typeof c.comment === 'string' && c.comment.trim())"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.comments"
+      },
+      "as": "c",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "comment",
+          "id": {
+            "expr": "'wm:' + String(c.wm_comment_id)"
+          },
+          "fields": {
+            "title": {
+              "expr": "Array.from(c.comment.trim()).slice(0, 80).join('')"
+            },
+            "body": {
+              "expr": "c.comment.trim()",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "c.user_name || undefined"
+            },
+            "publishedAt": {
+              "expr": "typeof c.comment_time === 'number' && c.comment_time > 0 ? c.comment_time : undefined"
+            },
+            "attribute.authorUserID": {
+              "expr": "c.user_id ? String(c.user_id) : undefined"
+            },
+            "attribute.foodSpec": {
+              "expr": "c.praise_food_tip || undefined"
+            },
+            "attribute.score": {
+              "expr": "typeof c.order_comment_score === 'number' && c.order_comment_score > 0 ? vars._dec(c.order_comment_score) : undefined"
+            }
+          },
+          "parent": {
+            "model": "post",
+            "id": {
+              "expr": "'wmpoi:' + String(vars.poiID)"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "'wmpoi:' + String(vars.poiID)"
+          },
+          "member": {
+            "model": "comment",
+            "id": {
+              "expr": "'wm:' + String(c.wm_comment_id)"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "thread",
+        "id": {
+          "expr": "'wmpoi:' + String(vars.poiID)"
+        }
+      },
+      "runID": {
+        "expr": "'wmpoi:' + String(vars.poiID)"
+      },
+      "pageContext": {
+        "kind": "comments",
+        "subject": {
+          "model": "post",
+          "id": {
+            "expr": "'wmpoi:' + String(vars.poiID)"
+          }
+        }
+      }
+    }
+  ]
+}

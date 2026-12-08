@@ -1,0 +1,151 @@
+{
+  "format": "seeko.mapping/2",
+  "id": "meituan-ios",
+  "name": "美团",
+  "revision": 2,
+  "sourceNamespace": "meituan",
+  "surface": "ios_app",
+  "media": {
+    "hosts": [
+      "p0.meituan.net",
+      "p1.meituan.net",
+      "img.meituan.net"
+    ]
+  },
+  "captureDowngrade": {
+    "blockQUIC": true,
+    "stripAltSvc": true,
+    "rejectedHosts": [
+      "shark-mt.meituan.com",
+      "mquic-mt.meituan.com",
+      "shark.meituan.com",
+      "shark.dianping.com"
+    ],
+    "rejectedOpaqueCIDRs": [
+      "101.33.192.156/32",
+      "101.50.8.36/32",
+      "101.50.8.61/32",
+      "103.37.142.230/32",
+      "103.37.152.224/32",
+      "103.63.160.27/32",
+      "103.63.160.139/32",
+      "103.202.146.44/32",
+      "106.53.131.20/32",
+      "106.55.74.220/32",
+      "111.230.0.200/32",
+      "113.45.9.109/32",
+      "113.45.18.29/32",
+      "113.46.193.249/32",
+      "119.29.126.137/32",
+      "119.29.126.219/32",
+      "121.37.4.167/32",
+      "121.37.4.252/32",
+      "139.9.47.231/32",
+      "202.90.108.13/32",
+      "202.90.108.54/32",
+      "202.90.108.55/32",
+      "202.90.108.68/32",
+      "202.90.110.8/32",
+      "202.90.110.41/32",
+      "202.90.110.46/32",
+      "202.90.110.48/32",
+      "203.76.217.49/32",
+      "43.135.60.77/32"
+    ],
+    "rejectedURLSubstrings": [
+      "dm=shark",
+      "dm=mquic",
+      "dms=shark",
+      "dms=mquic",
+      ";shark",
+      ";mquic"
+    ],
+    "provenReceiptSHA256": "54be57171a108c772b8467f9158a50a8b59675a6b25022f8f7b708977ad33bff"
+  },
+  "models": {
+    "post": {
+      "kind": "core.post",
+      "idPrefix": "meituan:",
+      "version": 1,
+      "fields": {
+        "attribute.price": {
+          "kind": "decimal",
+          "unit": "CNY"
+        },
+        "attribute.score": {
+          "kind": "decimal"
+        },
+        "attribute.salesTip": {
+          "kind": "text"
+        },
+        "attribute.shopName": {
+          "kind": "text"
+        },
+        "attribute.address": {
+          "kind": "text"
+        },
+        "attribute.deliveryTip": {
+          "kind": "text"
+        },
+        "attribute.category": {
+          "kind": "text"
+        }
+      }
+    },
+    "comment": {
+      "kind": "core.comment",
+      "idPrefix": "comment:",
+      "version": 1,
+      "fields": {
+        "attribute.authorUserID": {
+          "kind": "text"
+        },
+        "attribute.foodSpec": {
+          "kind": "text"
+        },
+        "attribute.likes": {
+          "kind": "number"
+        },
+        "attribute.score": {
+          "kind": "decimal"
+        }
+      }
+    },
+    "home": {
+      "kind": "meituan.home",
+      "idPrefix": "home:"
+    },
+    "shop": {
+      "kind": "meituan.shop",
+      "idPrefix": "shop:"
+    },
+    "detail": {
+      "kind": "meituan.detail",
+      "idPrefix": "detail:"
+    },
+    "thread": {
+      "kind": "meituan.thread",
+      "idPrefix": "thread:"
+    },
+    "search": {
+      "kind": "meituan.search",
+      "idPrefix": "search:"
+    }
+  },
+  "surfaces": [
+    "ios_app",
+    "wechat_mp",
+    "web_h5"
+  ],
+  "registry": {
+    "category": "local_life",
+    "summary": "美团主搜索与猜你喜欢、外卖首页/搜索/店铺菜单/评价、到店美食门店详情/团购套餐/推荐菜与评价",
+    "capabilities": [
+      "post",
+      "comment",
+      "searchQuery",
+      "media"
+    ],
+    "status": "active"
+  }
+}

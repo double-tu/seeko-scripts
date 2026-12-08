@@ -1,0 +1,93 @@
+{
+  "id": "poi-food-render",
+  "match": {
+    "input": "http.json",
+    "host": "wmapi-mt.meituan.com",
+    "method": "POST",
+    "path": "/mtapi/poi/food/render",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "items": {
+      "expr": "(() => { const tags = (input.response.json && input.response.json.data && Array.isArray(input.response.json.data.food_spu_tags)) ? input.response.json.data.food_spu_tags : []; const out = [], seen = {}; for (const t of tags) { if (!t) continue; const list = [] .concat(Array.isArray(t.spus) ? t.spus : []).concat(Array.isArray(t.dynamic_spus) ? t.dynamic_spus : []); for (const s of list) { if (!s || !s.id || typeof s.name !== 'string' || !s.name.trim()) continue; const id = String(s.id); if (seen[id]) continue; seen[id] = 1; out.push({ id, s }); } } return out; })()"
+    },
+    "cleanURL": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; const s = u.split('?')[0].split('#')[0].replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(s) ? s : undefined; })"
+    },
+    "dec": {
+      "expr": "(v => typeof v === 'number' && isFinite(v) && v >= 0 ? String(Math.round(v * 100) / 100) : undefined)"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "n",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'product:' + n.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "n.s.name.trim()"
+            },
+            "body": {
+              "expr": "(() => { const parts = []; const p = vars.dec(n.s.min_price); const head = [p !== undefined ? ('¥' + String(p)) : '', n.s.unit || '', n.s.month_saled_content || ''].filter(Boolean).join(' · '); if (head) parts.push(head); if (typeof n.s.description === 'string' && n.s.description.trim()) parts.push(n.s.description.trim()); return parts.join('\\n\\n') || undefined; })()",
+              "completeness": "preview"
+            },
+            "media": {
+              "expr": "(() => { const u = vars.cleanURL(n.s.picture); if (!u) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128); return id ? [{ id: 'prod:' + id, kind: 'image', role: 'cover', url: u }] : undefined; })()"
+            },
+            "attribute.price": {
+              "expr": "vars.dec(n.s.min_price)"
+            },
+            "attribute.salesTip": {
+              "expr": "(typeof n.s.month_saled_content === 'string' && n.s.month_saled_content.trim()) ? n.s.month_saled_content.trim() : undefined"
+            },
+            "attribute.category": {
+              "expr": "'product'"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'product:' + n.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "shop",
+        "id": {
+          "expr": "'render'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      },
+      "pageContext": {
+        "kind": "home"
+      }
+    }
+  ]
+}

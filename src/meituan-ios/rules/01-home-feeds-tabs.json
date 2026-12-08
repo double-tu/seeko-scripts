@@ -1,0 +1,102 @@
+{
+  "id": "home-feeds-tabs",
+  "match": {
+    "input": "http.json",
+    "host": "wmapi-mt.meituan.com",
+    "method": "POST",
+    "path": "/mtapi/v6/home/feeds/tabs",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "items": {
+      "expr": "(() => { const mods = (input.response.json && input.response.json.data && Array.isArray(input.response.json.data.module_list)) ? input.response.json.data.module_list : []; const out = [], seen = {}; for (const m of mods) { if (!m || typeof m.string_data !== 'string' || !m.string_data.trim().startsWith('{')) continue; let d; try { d = JSON.parse(m.string_data); } catch (_) { continue; } const id = d && (d.poi_id_str || (d.wm_poi_id && d.wm_poi_id > 0 ? String(d.wm_poi_id) : '')); const name = d && typeof d.poi_name === 'string' ? d.poi_name.trim() : ''; if (!id || !name || seen[id]) continue; seen[id] = 1; out.push({ id: String(id), d, name }); } return out; })()"
+    },
+    "cleanURL": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; const s = u.split('?')[0].split('#')[0].replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(s) ? s : undefined; })"
+    },
+    "dec": {
+      "expr": "(v => typeof v === 'number' && isFinite(v) && v >= 0 ? String(Math.round(v * 100) / 100) : undefined)"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "n",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'shop:' + n.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "n.name"
+            },
+            "body": {
+              "expr": "[n.d.wm_poi_score ? ('评分 ' + String(n.d.wm_poi_score)) : '', n.d.month_sales_tip || '', n.d.avg_price_tip || '', n.d.distance || '', n.d.delivery_time_tip || ''].filter(Boolean).join(' · ') || undefined",
+              "completeness": "preview"
+            },
+            "authorName": {
+              "expr": "n.name"
+            },
+            "media": {
+              "expr": "(() => { const u = vars.cleanURL(n.d.poi_pic); if (!u) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128); return id ? [{ id: 'shop:' + id, kind: 'image', role: 'cover', url: u }] : undefined; })()"
+            },
+            "attribute.score": {
+              "expr": "vars.dec(n.d.wm_poi_score)"
+            },
+            "attribute.salesTip": {
+              "expr": "(typeof n.d.month_sales_tip === 'string' && n.d.month_sales_tip.trim()) ? n.d.month_sales_tip.trim() : undefined"
+            },
+            "attribute.shopName": {
+              "expr": "n.name"
+            },
+            "attribute.deliveryTip": {
+              "expr": "[n.d.distance, n.d.delivery_time_tip].filter(s => typeof s === 'string' && s.trim()).join(' · ') || undefined"
+            },
+            "attribute.category": {
+              "expr": "'shop'"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'shop:' + n.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "home",
+        "id": {
+          "expr": "'feeds'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      },
+      "pageContext": {
+        "kind": "home"
+      }
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+{
+  "id": "user-moments-vote",
+  "match": {
+    "input": "http.canonical",
+    "host": "api.zhihu.com",
+    "method": "GET",
+    "pathTemplate": "/moments/{slug}/vote",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "slug": {
+      "expr": "input.endpoint.pathParams.slug"
+    },
+    "strip": {
+      "expr": "(s => typeof s === 'string' ? s.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|div|li|h[1-6]|blockquote)>/gi, '\\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#39;/g, \"'\").replace(/\\n{3,}/g, '\\n\\n').trim() : '')"
+    },
+    "num": {
+      "expr": "(v => typeof v === 'number' && isFinite(v) && v >= 0 ? Math.round(v) : undefined)"
+    },
+    "kindPrefix": {
+      "expr": "(t => { const s = String(t || '').toLowerCase(); return s === 'article' || s === 'articles' ? 'article:' : s === 'question' || s === 'questions' ? 'question:' : s === 'pin' || s === 'pins' ? 'pin:' : s === 'zvideo' || s === 'zvideos' ? 'zvideo:' : 'answer:'; })"
+    },
+    "canonURL": {
+      "expr": "(t, id) => { const s = String(t || '').toLowerCase(); const p = s === 'article' || s === 'articles' ? 'https://zhuanlan.zhihu.com/p/' : s === 'question' || s === 'questions' ? 'https://www.zhihu.com/question/' : s === 'pin' || s === 'pins' ? 'https://www.zhihu.com/pin/' : s === 'zvideo' || s === 'zvideos' ? 'https://www.zhihu.com/zvideo/' : 'https://www.zhihu.com/answer/'; return p + String(id); }"
+    },
+    "avatar": {
+      "expr": "(a => { const u = a && a.avatar_url; const uid = a && (a.id || a.url_token); if (typeof u !== 'string' || !uid) return undefined; const clean = u.split('?')[0].split('#')[0]; if (!/^https?:\\/\\//.test(clean)) return undefined; return [{ id: 'avatar:' + String(uid), kind: 'image', role: 'avatar', url: clean }]; })"
+    },
+    "items": {
+      "expr": "(Array.isArray(input.response.json.data) ? input.response.json.data : []).map(x => x && x.target).filter(o => o && o.id && ['answer','article','question','pin','zvideo'].includes(String(o.type || '').toLowerCase()))"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "o",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "vars.kindPrefix(o.type) + String(o.id)"
+          },
+          "fields": {
+            "title": {
+              "expr": "vars.strip(o.title || (o.question && (o.question.title || o.question.name)) || '') || undefined"
+            },
+            "body": {
+              "expr": "vars.strip(o.excerpt || o.content || '') || undefined",
+              "completeness": "preview"
+            },
+            "authorName": {
+              "expr": "(o.author && o.author.name) || undefined"
+            },
+            "publishedAt": {
+              "expr": "typeof (o.created_time ?? o.created) === 'number' && (o.created_time ?? o.created) > 0 ? (o.created_time ?? o.created) : undefined"
+            },
+            "canonicalURL": {
+              "expr": "vars.canonURL(o.type, o.id)"
+            },
+            "media": {
+              "expr": "vars.avatar(o.author)"
+            },
+            "attribute.likes": {
+              "expr": "vars.num(o.voteup_count ?? o.like_count)"
+            },
+            "attribute.comments": {
+              "expr": "vars.num(o.comment_count)"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "'voted:' + vars.slug"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "vars.kindPrefix(o.type) + String(o.id)"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "profile",
+        "id": {
+          "expr": "'voted:' + vars.slug"
+        }
+      },
+      "runID": {
+        "expr": "'voted:' + vars.slug"
+      },
+      "pageContext": {
+        "kind": "profile",
+        "subject": {
+          "model": "user",
+          "id": {
+            "expr": "vars.slug"
+          }
+        },
+        "title": "赞同列表"
+      }
+    }
+  ]
+}

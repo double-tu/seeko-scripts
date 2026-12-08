@@ -1,0 +1,128 @@
+{
+  "id": "meishi-feed",
+  "match": {
+    "input": "http.canonical",
+    "host": "mapi.dianping.com",
+    "method": "GET",
+    "path": "/mapi/meishifeedshop.bin",
+    "status": [
+      200
+    ],
+    "responseCodec": {
+      "byteStages": [
+        {
+          "id": "crypto.aes.cbc",
+          "config": {
+            "profile": "dp-mapi-v1",
+            "padding": "nopad"
+          }
+        },
+        {
+          "id": "compression.gzip"
+        }
+      ],
+      "structuredDecoder": {
+        "id": "dianping.nvobject",
+        "config": {
+          "parseEmbeddedJSON": "true"
+        }
+      }
+    }
+  },
+  "vars": {
+    "_cleanUrl": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/\\/w\\.h\\//, '/'); if (!/^https?:\\/\\//.test(c)) return undefined; return c; })"
+    },
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+    },
+    "shops": {
+      "expr": "(((input.response.json['0xef84'] || {}).shopFeedItemList) || []).filter(s => s && (s.shopuuid || s.shopid) && s.shopName)"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.shops"
+      },
+      "as": "s",
+      "vars": {
+        "sid": {
+          "expr": "String(s.shopuuid || s.shopid)"
+        },
+        "img": {
+          "expr": "vars._cleanUrl(s.defaultPic)"
+        }
+      },
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'shop:' + vars.sid"
+          },
+          "fields": {
+            "title": {
+              "expr": "s.shopName"
+            },
+            "body": {
+              "expr": "[s.categoryName, s.regionName, s.priceText, s.distance, s.starReason].filter(Boolean).join(' · ') || undefined",
+              "completeness": "preview"
+            },
+            "attribute.shopName": {
+              "expr": "s.shopName"
+            },
+            "attribute.price": {
+              "expr": "vars._dec(s.priceText)"
+            },
+            "attribute.score": {
+              "expr": "vars._dec(s.shopPowerRate || (typeof s.shopPower === 'number' && s.shopPower > 0 ? s.shopPower / 10 : undefined))"
+            },
+            "attribute.category": {
+              "expr": "s.categoryName || undefined"
+            },
+            "attribute.address": {
+              "expr": "s.regionName || undefined"
+            },
+            "media": {
+              "expr": "vars.img ? [{ id: 'cover:shop:' + vars.sid, kind: 'image', role: 'cover', url: vars.img }] : undefined"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'shop:' + vars.sid"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "home",
+        "id": {
+          "expr": "'meishi-feed'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      },
+      "pageContext": {
+        "kind": "home",
+        "title": "大众点评美食推荐"
+      }
+    }
+  ]
+}

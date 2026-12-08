@@ -1,0 +1,115 @@
+{
+  "id": "user-comments",
+  "match": {
+    "input": "http.canonical",
+    "host": "api.zhihu.com",
+    "method": "GET",
+    "pathTemplate": "/comment_v5/comment/{userID}/user_comment",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_kindPrefix": {
+      "expr": "(t => { const s = String(t || '').toLowerCase(); return s === 'article' || s === 'articles' ? 'article:' : s === 'question' || s === 'questions' ? 'question:' : s === 'pin' || s === 'pins' ? 'pin:' : s === 'zvideo' || s === 'zvideos' ? 'zvideo:' : 'answer:'; })"
+    },
+    "_num": {
+      "expr": "(v => typeof v === 'number' && isFinite(v) && v >= 0 ? Math.round(v) : undefined)"
+    },
+    "_strip": {
+      "expr": "(s => typeof s === 'string' ? s.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|div|li|h[1-6]|blockquote)>/gi, '\\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#39;/g, \"'\").replace(/\\n{3,}/g, '\\n\\n').trim() : '')"
+    },
+    "uid": {
+      "expr": "input.endpoint.pathParams.userID"
+    },
+    "items": {
+      "expr": "(Array.isArray(input.response.json.data) ? input.response.json.data : []).filter(c => c && c.id && !c.is_delete && vars._strip(c.content) && vars._targetID(c))"
+    },
+    "_targetID": {
+      "expr": "(c => { const oi = c && c.object_info; if (!oi) return undefined; const m = typeof oi.object_link_url === 'string' && /zhihu:\\/\\/([A-Za-z_]+)\\/([A-Za-z0-9_-]+)/.exec(oi.object_link_url); if (m) return vars._kindPrefix(m[1]) + m[2]; return undefined; })"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "c",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "comment",
+          "id": {
+            "expr": "String(c.id)"
+          },
+          "fields": {
+            "title": {
+              "expr": "Array.from(vars._strip(c.content)).slice(0, 80).join('')"
+            },
+            "body": {
+              "expr": "vars._strip(c.content)",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "(c.author && c.author.name) || undefined"
+            },
+            "publishedAt": {
+              "expr": "typeof c.created_time === 'number' && c.created_time > 0 ? c.created_time : undefined"
+            },
+            "attribute.authorUserID": {
+              "expr": "(c.author && c.author.id) ? String(c.author.id) : undefined"
+            },
+            "attribute.likes": {
+              "expr": "vars._num(c.like_count)"
+            }
+          },
+          "parent": {
+            "model": "post",
+            "id": {
+              "expr": "vars._targetID(c)"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "'user-comments:' + vars.uid"
+          },
+          "member": {
+            "model": "comment",
+            "id": {
+              "expr": "String(c.id)"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "profile",
+        "id": {
+          "expr": "'comments:' + vars.uid"
+        }
+      },
+      "runID": {
+        "expr": "'user-comments:' + vars.uid"
+      },
+      "pageContext": {
+        "kind": "profile",
+        "subject": {
+          "model": "user",
+          "id": {
+            "expr": "vars.uid"
+          }
+        },
+        "title": "用户评论"
+      }
+    }
+  ]
+}

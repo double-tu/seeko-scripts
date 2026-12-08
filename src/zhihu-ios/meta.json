@@ -1,8 +1,8 @@
 {
-  "format": "seeko.mapping/1",
+  "format": "seeko.mapping/2",
   "id": "zhihu-ios",
   "name": "知乎",
-  "revision": 1,
+  "revision": 2,
   "sourceNamespace": "zhihu",
   "media": {
     "hosts": [
@@ -29,6 +29,12 @@
         },
         "attribute.ipLocation": {
           "kind": "text"
+        },
+        "attribute.viewerLiked": {
+          "kind": "flag"
+        },
+        "attribute.viewerCollected": {
+          "kind": "flag"
         }
       }
     },
@@ -70,14 +76,32 @@
     "replies": {
       "kind": "zhihu.replies",
       "idPrefix": "replies:"
+    },
+    "search": {
+      "kind": "zhihu.search",
+      "idPrefix": "search:"
+    },
+    "profile": {
+      "kind": "zhihu.profile",
+      "idPrefix": "profile:"
+    },
+    "collection": {
+      "kind": "zhihu.collection",
+      "idPrefix": "collection:"
+    },
+    "user": {
+      "kind": "zhihu.user",
+      "idPrefix": "user:"
     }
   },
+  "surface": "ios_app",
   "registry": {
     "category": "qa",
-    "summary": "知乎推荐流、关注动态、热榜与大家在看、问题与回答/专栏全文、一二级评论、互动指标与 IP 属地",
+    "summary": "知乎推荐流、关注动态、热榜、搜索、问题与回答/专栏全文、收藏夹、用户动态与历史评论、一二级评论及互动动作",
     "capabilities": [
       "post",
       "comment",
+      "searchQuery",
       "media",
       "interactions"
     ],

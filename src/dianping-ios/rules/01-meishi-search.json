@@ -1,0 +1,137 @@
+{
+  "id": "meishi-search",
+  "match": {
+    "input": "http.canonical",
+    "host": "mapi.dianping.com",
+    "method": "GET",
+    "path": "/mapi/meishisearchshop.bin",
+    "status": [
+      200
+    ],
+    "responseCodec": {
+      "byteStages": [
+        {
+          "id": "crypto.aes.cbc",
+          "config": {
+            "profile": "dp-mapi-v1",
+            "padding": "nopad"
+          }
+        },
+        {
+          "id": "compression.gzip"
+        }
+      ],
+      "structuredDecoder": {
+        "id": "dianping.nvobject",
+        "config": {
+          "parseEmbeddedJSON": "true"
+        }
+      }
+    }
+  },
+  "vars": {
+    "_cleanUrl": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/\\/w\\.h\\//, '/'); if (!/^https?:\\/\\//.test(c)) return undefined; return c; })"
+    },
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+    },
+    "shops": {
+      "expr": "(((input.response.json['0xef84'] || {}).viewItems) || []).map(v => v && v.shop).filter(s => s && (s.shopUuid || s.id) && s.name)"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.shops"
+      },
+      "as": "s",
+      "vars": {
+        "sid": {
+          "expr": "String(s.shopUuid || s.id)"
+        },
+        "fullName": {
+          "expr": "s.branchName ? (s.name + '（' + s.branchName + '）') : s.name"
+        },
+        "score": {
+          "expr": "typeof s.shopPower === 'number' && s.shopPower > 0 ? vars._dec(s.shopPower / 10) : (typeof s.starScore === 'number' && s.starScore > 0 ? vars._dec(s.starScore) : undefined)"
+        },
+        "img": {
+          "expr": "vars._cleanUrl(s.defaultPic)"
+        }
+      },
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'shop:' + vars.sid"
+          },
+          "fields": {
+            "title": {
+              "expr": "vars.fullName"
+            },
+            "body": {
+              "expr": "[s.categoryName, s.regionName, s.priceText, s.distanceText, s.address].filter(Boolean).join(' · ') || undefined",
+              "completeness": "preview"
+            },
+            "attribute.shopName": {
+              "expr": "vars.fullName"
+            },
+            "attribute.price": {
+              "expr": "vars._dec(s.priceText || s.price)"
+            },
+            "attribute.score": {
+              "expr": "vars.score"
+            },
+            "attribute.category": {
+              "expr": "s.categoryName || undefined"
+            },
+            "attribute.address": {
+              "expr": "s.address || s.regionName || undefined"
+            },
+            "media": {
+              "expr": "vars.img ? [{ id: 'cover:shop:' + vars.sid, kind: 'image', role: 'cover', url: vars.img }] : undefined"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'shop:' + vars.sid"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "search",
+        "id": {
+          "expr": "input.request.query.keyword || input.context.sourceRecordId"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      },
+      "queryText": {
+        "expr": "input.request.query.keyword || undefined"
+      },
+      "pageContext": {
+        "kind": "search",
+        "title": "大众点评美食搜索"
+      }
+    }
+  ]
+}

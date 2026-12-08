@@ -1,0 +1,94 @@
+{
+  "id": "main-search",
+  "match": {
+    "input": "http.canonical",
+    "host": "apimobile.meituan.com",
+    "method": "POST",
+    "pathTemplate": "/group/v4/poi/search/{cityID}",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_strip": {
+      "expr": "(s => typeof s === 'string' ? s.replace(/<[^>]+>/g, '').replace(/\\s+/g, ' ').trim() : '')"
+    },
+    "_cleanUrl": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/\\/w\\.h\\//, '/'); if (!/^https?:\\/\\//.test(c)) return undefined; return c; })"
+    },
+    "pois": {
+      "expr": "(() => { const out = [], seen = {}; const gs = Array.isArray(input.response.json.gathers) ? input.response.json.gathers : []; for (const g of gs) { for (const b of (g && Array.isArray(g.bffItems) ? g.bffItems : [])) { const d = b && b.data; if (!d || typeof d !== 'object') continue; const id = d.id || d.poiId || d.poiid; const title = vars._strip((d.title && d.title.richText) || (typeof d.title === 'string' ? d.title : '')); if (!id || !title || seen[String(id)]) continue; seen[String(id)] = 1; const img = vars._cleanUrl((d.headerImage && (d.headerImage.url || d.headerImage.imageUrl)) || d.imageUrl || d.frontImg); const tags = Array.isArray(d.merchantTags) ? d.merchantTags.map(t => vars._strip(typeof t === 'string' ? t : (t && (t.text || t.richText)))).filter(Boolean).slice(0, 6) : []; out.push({ id: String(id), title, distance: typeof d.distance === 'string' ? d.distance : undefined, img, body: [d.distance ? ('距离 ' + d.distance) : '', tags.join(' · ')].filter(Boolean).join(' | ') || undefined }); } } return out; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.pois"
+      },
+      "as": "p",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'poi:' + p.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "p.title"
+            },
+            "body": {
+              "expr": "p.body",
+              "completeness": "preview"
+            },
+            "attribute.shopName": {
+              "expr": "p.title"
+            },
+            "attribute.deliveryTip": {
+              "expr": "p.distance"
+            },
+            "media": {
+              "expr": "p.img ? [{ id: 'cover:poi:' + p.id, kind: 'image', role: 'cover', url: p.img }] : undefined"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'poi:' + p.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "search",
+        "id": {
+          "expr": "input.request.query.q || input.context.sourceRecordId"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      },
+      "queryText": {
+        "expr": "input.request.query.q || undefined"
+      },
+      "pageContext": {
+        "kind": "search",
+        "title": "美团主搜索"
+      }
+    }
+  ]
+}

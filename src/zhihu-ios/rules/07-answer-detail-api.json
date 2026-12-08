@@ -1,0 +1,97 @@
+{
+  "id": "answer-detail-api",
+  "match": {
+    "input": "http.json",
+    "host": "api.zhihu.com",
+    "method": "GET",
+    "status": [
+      200
+    ],
+    "pathTemplate": "/answers/v2/{answerID}"
+  },
+  "vars": {
+    "item": {
+      "expr": "(input.response.json && input.response.json.id && (input.response.json.structured_content || input.response.json.excerpt)) ? [input.response.json] : []"
+    },
+    "renderBody": {
+      "expr": "(n => { const segs = (n.structured_content && Array.isArray(n.structured_content.segments)) ? n.structured_content.segments : []; const out = []; for (const s of segs) { if (!s || typeof s !== 'object') continue; if (s.type === 'paragraph' && s.paragraph && s.paragraph.text) out.push(s.paragraph.text); else if (s.type === 'heading' && s.heading && s.heading.text) out.push('#'.repeat(Math.min(6, Math.max(1, s.heading.level || 2))) + ' ' + s.heading.text); else if (s.type === 'blockquote' && s.blockquote && s.blockquote.text) out.push('> ' + s.blockquote.text); else if (s.type === 'list_node' && s.list_node && Array.isArray(s.list_node.items)) { for (const li of s.list_node.items) { if (li && li.text) out.push('- ' + li.text); } } else if (s.type === 'code_block' && s.code_block && s.code_block.content) out.push('```' + (s.code_block.language || '') + '\\n' + s.code_block.content + '\\n```'); else if (s.type === 'hr') out.push('---'); else if (s.type === 'image' && s.image && s.image.description) out.push(s.image.description); } const joined = out.join('\\n\\n').trim(); return joined || (typeof n.excerpt === 'string' ? n.excerpt.trim() : ''); })"
+    },
+    "extractMedia": {
+      "expr": "(n => { const out = [], seen = {}; const clean = u => { if (typeof u !== 'string') return undefined; const s = u.split('?')[0].split('#')[0]; return /^https?:\\/\\//.test(s) ? s : undefined; }; const av = n.author && n.author.avatar && n.author.avatar.avatar_image && n.author.avatar.avatar_image.day; const uid = n.author && (n.author.id || n.author.url_token); const avu = clean(av); if (avu && uid) { const aid = 'avatar:' + String(uid); seen[aid] = 1; out.push({ id: aid, kind: 'image', role: 'avatar', url: avu }); } const segs = (n.structured_content && Array.isArray(n.structured_content.segments)) ? n.structured_content.segments : []; let firstImg = true; for (const s of segs) { if (!s || s.type !== 'image' || !s.image) continue; const raw = (Array.isArray(s.image.original_urls) && s.image.original_urls[0]) || (Array.isArray(s.image.urls) && s.image.urls[0]); const u = clean(raw); const id = String(s.image.original_token || s.image.token || (u ? u.slice(u.lastIndexOf('/') + 1) : '')).slice(0, 128); if (!u || !id || seen[id]) continue; seen[id] = 1; out.push({ id, kind: 'image', role: firstImg ? 'cover' : 'inline', url: u }); firstImg = false; if (out.length >= 32) break; } return out.length ? out : undefined; })"
+    },
+    "num": {
+      "expr": "(v => typeof v === 'number' && isFinite(v) && v >= 0 ? Math.round(v) : undefined)"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.item"
+      },
+      "as": "n",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'answer:' + String(n.id)"
+          },
+          "fields": {
+            "title": {
+              "expr": "(n.question && n.question.title) || undefined"
+            },
+            "body": {
+              "expr": "vars.renderBody(n) || undefined",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "(n.author && (n.author.fullname || n.author.name)) || undefined"
+            },
+            "canonicalURL": {
+              "expr": "(n.question && n.question.id ? 'https://www.zhihu.com/question/' + String(n.question.id) + '/answer/' : 'https://www.zhihu.com/answer/') + String(n.id)"
+            },
+            "media": {
+              "expr": "vars.extractMedia(n)"
+            },
+            "attribute.likes": {
+              "expr": "vars.num(n.reaction && n.reaction.statistics && n.reaction.statistics.up_vote_count)"
+            },
+            "attribute.collects": {
+              "expr": "vars.num(n.reaction && n.reaction.statistics && n.reaction.statistics.favorites)"
+            },
+            "attribute.comments": {
+              "expr": "vars.num(n.reaction && n.reaction.statistics && n.reaction.statistics.comment_count)"
+            },
+            "attribute.shares": {
+              "expr": "vars.num(n.reaction && n.reaction.statistics && n.reaction.statistics.share_count)"
+            },
+            "attribute.ipLocation": {
+              "expr": "(n.content_end_info && typeof n.content_end_info.ip_info === 'string' && n.content_end_info.ip_info.trim()) ? n.content_end_info.ip_info.trim().slice(0, 64) : undefined"
+            }
+          }
+        },
+        {
+          "type": "collectionRun",
+          "collection": {
+            "model": "detail",
+            "id": {
+              "expr": "'answer:' + String(n.id)"
+            }
+          },
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "pageContext": {
+            "kind": "detail",
+            "subject": {
+              "model": "post",
+              "id": {
+                "expr": "'answer:' + String(n.id)"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

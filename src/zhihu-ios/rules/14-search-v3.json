@@ -1,0 +1,122 @@
+{
+  "id": "search-v3",
+  "match": {
+    "input": "http.json",
+    "host": "api.zhihu.com",
+    "method": "GET",
+    "path": "/search_v3",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "strip": {
+      "expr": "(s => typeof s === 'string' ? s.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|div|li|h[1-6]|blockquote)>/gi, '\\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#39;/g, \"'\").replace(/\\n{3,}/g, '\\n\\n').trim() : '')"
+    },
+    "num": {
+      "expr": "(v => typeof v === 'number' && isFinite(v) && v >= 0 ? Math.round(v) : undefined)"
+    },
+    "kindPrefix": {
+      "expr": "(t => { const s = String(t || '').toLowerCase(); return s === 'article' || s === 'articles' ? 'article:' : s === 'question' || s === 'questions' ? 'question:' : s === 'pin' || s === 'pins' ? 'pin:' : s === 'zvideo' || s === 'zvideos' ? 'zvideo:' : 'answer:'; })"
+    },
+    "canonURL": {
+      "expr": "(t, id) => { const s = String(t || '').toLowerCase(); const p = s === 'article' || s === 'articles' ? 'https://zhuanlan.zhihu.com/p/' : s === 'question' || s === 'questions' ? 'https://www.zhihu.com/question/' : s === 'pin' || s === 'pins' ? 'https://www.zhihu.com/pin/' : s === 'zvideo' || s === 'zvideos' ? 'https://www.zhihu.com/zvideo/' : 'https://www.zhihu.com/answer/'; return p + String(id); }"
+    },
+    "avatar": {
+      "expr": "(a => { const u = a && a.avatar_url; const uid = a && (a.id || a.url_token); if (typeof u !== 'string' || !uid) return undefined; const clean = u.split('?')[0].split('#')[0]; if (!/^https?:\\/\\//.test(clean)) return undefined; return [{ id: 'avatar:' + String(uid), kind: 'image', role: 'avatar', url: clean }]; })"
+    },
+    "items": {
+      "expr": "(Array.isArray(input.response.json.data) ? input.response.json.data : []).filter(x => x && x.type === 'search_result' && x.object && x.object.id && ['answer','article','question','pin','zvideo'].includes(String(x.object.type || '').toLowerCase())).map(x => ({ o: x.object, h: x.highlight || {} }))"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "vars": {
+        "o": {
+          "expr": "it.o"
+        }
+      },
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "vars.kindPrefix(vars.o.type) + String(vars.o.id)"
+          },
+          "fields": {
+            "title": {
+              "expr": "vars.strip(vars.o.title || (vars.o.question && (vars.o.question.name || vars.o.question.title)) || it.h.title || '') || undefined"
+            },
+            "body": {
+              "expr": "vars.strip(vars.o.content || vars.o.excerpt || it.h.description || '') || undefined",
+              "completeness": "preview"
+            },
+            "authorName": {
+              "expr": "(vars.o.author && vars.o.author.name) || undefined"
+            },
+            "publishedAt": {
+              "expr": "typeof (vars.o.created_time ?? vars.o.created) === 'number' && (vars.o.created_time ?? vars.o.created) > 0 ? (vars.o.created_time ?? vars.o.created) : undefined"
+            },
+            "canonicalURL": {
+              "expr": "vars.canonURL(vars.o.type, vars.o.id)"
+            },
+            "media": {
+              "expr": "vars.avatar(vars.o.author)"
+            },
+            "attribute.likes": {
+              "expr": "vars.num(vars.o.voteup_count ?? vars.o.like_count)"
+            },
+            "attribute.collects": {
+              "expr": "vars.num(vars.o.favorites_count ?? vars.o.collection_count)"
+            },
+            "attribute.comments": {
+              "expr": "vars.num(vars.o.comment_count)"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "vars.kindPrefix(vars.o.type) + String(vars.o.id)"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "search",
+        "id": {
+          "expr": "input.request.query.q || input.context.sourceRecordId"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      },
+      "queryText": {
+        "expr": "input.request.query.q || undefined"
+      },
+      "pageContext": {
+        "kind": "search",
+        "searchID": {
+          "expr": "input.request.query.search_hash_id || undefined"
+        }
+      }
+    }
+  ]
+}

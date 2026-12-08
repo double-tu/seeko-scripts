@@ -1,0 +1,87 @@
+{
+  "id": "dish-menu",
+  "match": {
+    "input": "http.canonical",
+    "host": "mapi.dianping.com",
+    "method": "GET",
+    "path": "/mapi/dish/recommenddishmenunew.bin",
+    "status": [
+      200
+    ],
+    "responseCodec": {
+      "byteStages": [
+        {
+          "id": "crypto.aes.cbc",
+          "config": {
+            "profile": "dp-mapi-v1",
+            "padding": "nopad"
+          }
+        },
+        {
+          "id": "compression.gzip"
+        }
+      ],
+      "structuredDecoder": {
+        "id": "dianping.nvobject",
+        "config": {
+          "parseEmbeddedJSON": "true"
+        }
+      }
+    }
+  },
+  "vars": {
+    "_cleanUrl": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/\\/w\\.h\\//, '/'); if (!/^https?:\\/\\//.test(c)) return undefined; return c; })"
+    },
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+    },
+    "shopID": {
+      "expr": "input.request.query.shopuuid || input.request.query.shopid || 'unknown'"
+    },
+    "dishes": {
+      "expr": "(() => { const out = [], seen = {}; const cats = ((((input.response.json['0xef84'] || {}).dishMenuNewInfo) || {}).categoryDishMenuList) || []; for (const c of cats) { const cname = (c && c.categoryName) || '菜单'; for (const d of ((c && c.dishInfoNewList) || [])) { const id = d && (d.dpDishId || d.spuid); if (!id || !d.dishName || seen[String(id)]) continue; seen[String(id)] = 1; out.push({ id: String(id), name: d.dishName, cat: cname, price: vars._dec(d.price), img: vars._cleanUrl(d.dishPicStatic || d.dishPic), tags: Array.isArray(d.dishTags) ? d.dishTags.map(t => t && t.dishTagName).filter(Boolean).join(' · ') : '' }); } } return out.slice(0, 120); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.dishes"
+      },
+      "as": "d",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'menu:' + d.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "d.name"
+            },
+            "body": {
+              "expr": "[d.cat, d.price ? ('¥' + d.price) : '', d.tags].filter(Boolean).join(' · ') || undefined",
+              "completeness": "preview"
+            },
+            "attribute.price": {
+              "expr": "d.price"
+            },
+            "attribute.category": {
+              "expr": "d.cat"
+            },
+            "media": {
+              "expr": "d.img ? [{ id: 'cover:menu:' + d.id, kind: 'image', role: 'cover', url: d.img }] : undefined"
+            }
+          },
+          "parent": {
+            "model": "post",
+            "id": {
+              "expr": "'shop:' + String(vars.shopID)"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

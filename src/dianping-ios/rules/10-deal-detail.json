@@ -1,0 +1,73 @@
+{
+  "id": "deal-detail",
+  "match": {
+    "input": "http.canonical",
+    "host": "apimobile.meituan.com",
+    "method": "GET",
+    "pathTemplate": "/meishi/deal/v5/info/{dealID}",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_cleanUrl": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/\\/w\\.h\\//, '/'); if (!/^https?:\\/\\//.test(c)) return undefined; return c; })"
+    },
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+    },
+    "dealID": {
+      "expr": "input.endpoint.pathParams.dealID"
+    },
+    "d": {
+      "expr": "(input.response.json && input.response.json.data && input.response.json.data.title) ? input.response.json.data : null"
+    },
+    "price": {
+      "expr": "vars._dec(vars.d && ((vars.d.priceArea && vars.d.priceArea.minusPriceAreaBar && vars.d.priceArea.minusPriceAreaBar.finalPrice && vars.d.priceArea.minusPriceAreaBar.finalPrice.text) ?? vars.d.price))"
+    },
+    "menuText": {
+      "expr": "(() => { const ms = vars.d && vars.d.menuArea && vars.d.menuArea.menuInfo && Array.isArray(vars.d.menuArea.menuInfo.menus) ? vars.d.menuArea.menuInfo.menus : []; return ms.map(m => m.subtype === 1 ? ('【' + m.content + '】') : ([m.content, m.specification].filter(Boolean).join(' '))).filter(Boolean).join('\\n'); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.d ? [vars.d] : []"
+      },
+      "as": "d",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'deal:' + String(d.id || vars.dealID)"
+          },
+          "fields": {
+            "title": {
+              "expr": "d.title"
+            },
+            "body": {
+              "expr": "[[d.brandname, vars.price ? ('¥' + vars.price) : '', d.value ? ('门市价 ¥' + d.value) : '', d.soldsDesc].filter(Boolean).join(' · '), vars.menuText].filter(Boolean).join('\\n\\n') || undefined",
+              "completeness": "complete"
+            },
+            "attribute.shopName": {
+              "expr": "d.brandname || undefined"
+            },
+            "attribute.price": {
+              "expr": "vars.price"
+            },
+            "attribute.salesTip": {
+              "expr": "d.soldsDesc || undefined"
+            },
+            "attribute.category": {
+              "expr": "'团购套餐'"
+            },
+            "media": {
+              "expr": "vars._cleanUrl(d.imgurl) ? [{ id: 'cover:deal:' + String(d.id || vars.dealID), kind: 'image', role: 'cover', url: vars._cleanUrl(d.imgurl) }] : undefined"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

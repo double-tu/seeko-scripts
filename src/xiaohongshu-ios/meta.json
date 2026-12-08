@@ -2,7 +2,7 @@
   "format": "seeko.mapping/1",
   "id": "xiaohongshu-ios",
   "name": "小红书",
-  "revision": 16,
+  "revision": 17,
   "sourceNamespace": "xiaohongshu",
   "media": {
     "hosts": [
@@ -107,7 +107,7 @@
   },
   "registry": {
     "category": "social",
-    "summary": "笔记正文、互动数与 IP 属地、搜索词、多级评论、点赞收藏与小红书 AI 总结",
+    "summary": "小红书首页/关注/视频流、搜索与 AI 总结、笔记正文、赞过/收藏/浏览历史、多级评论与点赞收藏动作",
     "capabilities": [
       "post",
       "comment",

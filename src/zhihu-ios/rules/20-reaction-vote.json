@@ -1,0 +1,65 @@
+{
+  "id": "reaction-vote",
+  "match": {
+    "input": "http.canonical",
+    "host": "api.zhihu.com",
+    "method": "POST",
+    "pathTemplate": "/reaction/{kind}/{targetID}/vote/{direction}",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "kindPrefix": {
+      "expr": "(t => { const s = String(t || '').toLowerCase(); return s === 'article' || s === 'articles' ? 'article:' : s === 'question' || s === 'questions' ? 'question:' : s === 'pin' || s === 'pins' ? 'pin:' : s === 'zvideo' || s === 'zvideos' ? 'zvideo:' : 'answer:'; })"
+    },
+    "postID": {
+      "expr": "vars.kindPrefix(input.endpoint.pathParams.kind) + String(input.endpoint.pathParams.targetID)"
+    },
+    "dir": {
+      "expr": "String(input.endpoint.pathParams.direction || '').toLowerCase()"
+    },
+    "ok": {
+      "expr": "input.response.json && input.response.json.success === true && (vars.dir === 'up' || vars.dir === 'down')"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.ok ? [0] : []"
+      },
+      "as": "row",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "vars.postID"
+          },
+          "fields": {
+            "attribute.viewerLiked": {
+              "expr": "vars.dir === 'up' ? true : false"
+            },
+            "attribute.likes": {
+              "expr": "typeof input.response.json.voteup_count === 'number' && input.response.json.voteup_count >= 0 ? Math.round(input.response.json.voteup_count) : undefined"
+            }
+          }
+        },
+        {
+          "type": "actionEvent",
+          "action": {
+            "expr": "vars.dir === 'up' ? 'like' : 'downvote'"
+          },
+          "polarity": "apply",
+          "outcome": "confirmed",
+          "target": {
+            "model": "post",
+            "id": {
+              "expr": "vars.postID"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

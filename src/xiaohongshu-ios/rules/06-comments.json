@@ -1,0 +1,190 @@
+{
+  "id": "comments",
+  "match": {
+    "input": "http.json",
+    "host": "edith.xiaohongshu.com",
+    "method": "GET",
+    "path": "/api/sns/v5/note/comment/list",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "noteID": {
+      "expr": "input.request.query.note_id || ((((input.response.json.data || {}).comments || []).find(c => c && c.note_id) || {}).note_id)"
+    },
+    "commentMedia": {
+      "expr": "(function(c){var L=Array.isArray(c.images_list)?c.images_list:(Array.isArray(c.pictures)?c.pictures:undefined);var q=c.user||{};var A=typeof q.images==='string'?q.images:(typeof q.image==='string'?q.image:undefined);var U=q.userid||q.user_id||q.id;if(L===undefined&&A===undefined)return undefined;function C(u){if(typeof u!=='string')return undefined;u=u.split('?')[0].split('#')[0];if(u.indexOf('http://')!==0&&u.indexOf('https://')!==0)return undefined;var rest=u.slice(u.indexOf('://')+3);if(rest.indexOf('@')>=0||rest.length<1)return undefined;return u;}var K=Number(c.cover_image_index);if(!(K>=0&&Math.floor(K)===K))K=0;var O=[],S={};if(L!==undefined)(L||[]).forEach(function(m,i){if(!m||typeof m!=='object')return;var u=C(typeof m.url_size_large==='string'?m.url_size_large:(typeof m.url==='string'?m.url:undefined));var raw=m.fileid||m.file_id||m.id;var id=typeof raw==='string'?raw:(typeof raw==='number'&&Number.isSafeInteger(raw)?String(raw):'');if(!id&&u)id=u.slice(u.lastIndexOf('/')+1).split('!')[0];if(!id||!id.trim()||id.length>512||S[id])return;S[id]=1;var image={id:id,kind:'image',role:(i===K)?'cover':'inline'};if(u)image.url=u;O.push(image);});if(A!==undefined&&U){var aid='avatar:'+String(U);var au=C(A);if(au&&!S[aid]){S[aid]=1;O.unshift({id:aid,kind:'image',role:'avatar',url:au});}}return O.slice(0,32);})"
+    },
+    "parseCount": {
+      "expr": "(v,m)=>typeof v==='number'&&isFinite(v)&&v>=0?Math.round(v):typeof v==='string'&&(m=/^(\\d+(?:\\.\\d+)?)([万wW])?\\+?$/.exec(v.trim().replace(/,/g,'')))?Math.round(+m[1]*(m[2]?1e4:1)):undefined"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.noteID ? [0] : []"
+      },
+      "as": "pageContextRow",
+      "emit": [
+        {
+          "type": "collectionRun",
+          "collection": {
+            "model": "thread",
+            "id": {
+              "expr": "vars.noteID"
+            }
+          },
+          "runID": {
+            "expr": "vars.noteID"
+          },
+          "pageContext": {
+            "kind": "comments",
+            "subject": {
+              "model": "post",
+              "id": {
+                "expr": "vars.noteID"
+              }
+            }
+          }
+        }
+      ],
+      "each": [
+        {
+          "from": {
+            "expr": "(((input.response.json.data || {}).comments) || []).filter(c => c && typeof c.id === 'string' && c.id.trim() && ((typeof c.content === 'string' && c.content.trim()) || (vars.commentMedia(c) || []).some(m => m.role !== 'avatar')) && (c.note_id || vars.noteID))"
+          },
+          "as": "c",
+          "emit": [
+            {
+              "type": "entity",
+              "model": "comment",
+              "id": {
+                "expr": "c.id"
+              },
+              "fields": {
+                "title": {
+                  "expr": "typeof c.content === 'string' && c.content.trim() ? c.content.slice(0, 80) : '图片评论'"
+                },
+                "body": {
+                  "expr": "typeof c.content === 'string' ? c.content : undefined",
+                  "completeness": "complete"
+                },
+                "authorName": {
+                  "expr": "(c.user && c.user.nickname) || undefined"
+                },
+                "publishedAt": {
+                  "expr": "typeof c.time === 'number' && c.time > 0 ? c.time : undefined"
+                },
+                "attribute.authorUserID": {
+                  "expr": "(c.user && c.user.userid) || undefined"
+                },
+                "media": {
+                  "expr": "vars.commentMedia(c)"
+                },
+                "attribute.likes": {
+                  "expr": "vars.parseCount(c.like_count ?? c.liked_count)"
+                },
+                "attribute.comments": {
+                  "expr": "vars.parseCount(c.sub_comment_count ?? c.sub_comments_count)"
+                },
+                "attribute.ipLocation": {
+                  "expr": "typeof c.ip_location==='string'&&c.ip_location.trim()?c.ip_location.trim().slice(0,64):undefined"
+                }
+              },
+              "parent": {
+                "model": "post",
+                "id": {
+                  "expr": "c.note_id || vars.noteID"
+                }
+              }
+            },
+            {
+              "type": "memberOccurrence",
+              "runID": {
+                "expr": "vars.noteID"
+              },
+              "member": {
+                "model": "comment",
+                "id": {
+                  "expr": "c.id"
+                }
+              },
+              "position": {
+                "expr": "index"
+              }
+            }
+          ],
+          "each": [
+            {
+              "from": {
+                "expr": "(Array.isArray(c.sub_comments) ? c.sub_comments : []).filter(r => r && typeof r.id === 'string' && r.id.trim() && ((typeof r.content === 'string' && r.content.trim()) || (vars.commentMedia(r) || []).some(m => m.role !== 'avatar')))"
+              },
+              "as": "r",
+              "emit": [
+                {
+                  "type": "entity",
+                  "model": "comment",
+                  "id": {
+                    "expr": "r.id"
+                  },
+                  "fields": {
+                    "title": {
+                      "expr": "typeof r.content === 'string' && r.content.trim() ? r.content.slice(0, 80) : '图片评论'"
+                    },
+                    "body": {
+                      "expr": "typeof r.content === 'string' ? r.content : undefined",
+                      "completeness": "complete"
+                    },
+                    "authorName": {
+                      "expr": "(r.user && r.user.nickname) || undefined"
+                    },
+                    "publishedAt": {
+                      "expr": "typeof r.time === 'number' && r.time > 0 ? r.time : undefined"
+                    },
+                    "attribute.authorUserID": {
+                      "expr": "(r.user && r.user.userid) || undefined"
+                    },
+                    "media": {
+                      "expr": "vars.commentMedia(r)"
+                    },
+                    "attribute.likes": {
+                      "expr": "vars.parseCount(r.like_count ?? r.liked_count)"
+                    },
+                    "attribute.comments": {
+                      "expr": "vars.parseCount(r.sub_comment_count ?? r.sub_comments_count)"
+                    },
+                    "attribute.ipLocation": {
+                      "expr": "typeof r.ip_location==='string'&&r.ip_location.trim()?r.ip_location.trim().slice(0,64):undefined"
+                    }
+                  },
+                  "parent": {
+                    "model": "comment",
+                    "id": {
+                      "expr": "(r.target_comment && typeof r.target_comment.id === 'string' && r.target_comment.id && r.target_comment.id !== r.id) ? r.target_comment.id : c.id"
+                    }
+                  }
+                },
+                {
+                  "type": "memberOccurrence",
+                  "runID": {
+                    "expr": "vars.noteID"
+                  },
+                  "member": {
+                    "model": "comment",
+                    "id": {
+                      "expr": "r.id"
+                    }
+                  },
+                  "position": {
+                    "expr": "index"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

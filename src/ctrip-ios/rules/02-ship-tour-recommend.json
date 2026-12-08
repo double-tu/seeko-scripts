@@ -1,0 +1,97 @@
+{
+  "id": "ship-tour-recommend",
+  "match": {
+    "input": "http.canonical",
+    "host": "m.ctrip.com",
+    "method": "POST",
+    "path": "/restapi/soa2/15123/getIndexRecommend",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_cleanUrl": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0]; if (!/^https?:\\/\\//.test(c)) return undefined; return c; })"
+    },
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+    },
+    "items": {
+      "expr": "(() => { const out = [], seen = {}; const d = (input.response.json && input.response.json.data) || {}; const addLine = (x, cat) => { if (!x || typeof x !== 'object') return; const title = x.showName || x.title || (x.fromCity && x.toCity ? (x.fromCity + ' → ' + x.toCity) : ''); const id = (x.fromCity || '') + '-' + (x.toCity || '') + '-' + title; if (!title || seen[id]) return; seen[id] = 1; const pr = vars._dec(x.cheaperPrice ?? x.price); const img = vars._cleanUrl(x.showImage || x.imageUrl || (Array.isArray(x.imageList) && x.imageList[0])); const body = [cat, x.fromStation && x.toStation ? (x.fromStation + ' → ' + x.toStation) : '', x.departCity, x.recommendDesc, pr ? ('¥' + pr) : '', x.recommendDateDesc].filter(Boolean).join(' · '); out.push({ id, title, body: body || undefined, price: pr, cat, orig: x.fromCity || x.departCity || undefined, dest: x.toCity || undefined, img }); }; const hb = d.hotBoatLine && Array.isArray(d.hotBoatLine.boatList) ? d.hotBoatLine.boatList : []; for (const c of hb) { for (const l of (Array.isArray(c.boatLine) ? c.boatLine : [])) addLine(l, '热门游船'); } for (const l of ((d.cheaperLine && Array.isArray(d.cheaperLine.topLine)) ? d.cheaperLine.topLine : [])) addLine(l, '特惠船票'); for (const l of (Array.isArray(d.islandLine) ? d.islandLine : [])) addLine(l, '海岛航线'); for (const l of (Array.isArray(d.cruiseLine) ? d.cruiseLine : [])) addLine(l, '邮轮自由行'); for (const l of (Array.isArray(d.tourLine) ? d.tourLine : [])) addLine(l, '周边游线路'); return out.slice(0, 80); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'line:' + it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "preview"
+            },
+            "attribute.price": {
+              "expr": "it.price"
+            },
+            "attribute.category": {
+              "expr": "it.cat"
+            },
+            "attribute.origin": {
+              "expr": "it.orig"
+            },
+            "attribute.destination": {
+              "expr": "it.dest"
+            },
+            "media": {
+              "expr": "it.img ? [{ id: 'cover:line:' + it.id, kind: 'image', role: 'cover', url: it.img }] : undefined"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'line:' + it.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "home",
+        "id": {
+          "expr": "'ship-tour'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      },
+      "pageContext": {
+        "kind": "home",
+        "title": "携程船票与游船推荐"
+      }
+    }
+  ]
+}

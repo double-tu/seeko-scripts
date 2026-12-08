@@ -1,0 +1,73 @@
+{
+  "format": "seeko.mapping/2",
+  "id": "ctrip-ios",
+  "name": "携程旅行",
+  "revision": 1,
+  "sourceNamespace": "ctrip",
+  "surface": "ios_app",
+  "surfaces": [
+    "ios_app",
+    "wechat_mp",
+    "web_h5"
+  ],
+  "media": {
+    "hosts": [
+      "dimg*.c-ctrip.com",
+      "images*.c-ctrip.com",
+      "pages.c-ctrip.com"
+    ]
+  },
+  "models": {
+    "post": {
+      "kind": "core.post",
+      "idPrefix": "ctrip:",
+      "version": 1,
+      "fields": {
+        "attribute.price": {
+          "kind": "decimal",
+          "unit": "CNY"
+        },
+        "attribute.score": {
+          "kind": "decimal"
+        },
+        "attribute.category": {
+          "kind": "text"
+        },
+        "attribute.origin": {
+          "kind": "text"
+        },
+        "attribute.destination": {
+          "kind": "text"
+        },
+        "attribute.schedule": {
+          "kind": "text"
+        },
+        "attribute.carrier": {
+          "kind": "text"
+        }
+      }
+    },
+    "home": {
+      "kind": "ctrip.home",
+      "idPrefix": "home:"
+    },
+    "search": {
+      "kind": "ctrip.search",
+      "idPrefix": "search:"
+    },
+    "detail": {
+      "kind": "ctrip.detail",
+      "idPrefix": "detail:"
+    }
+  },
+  "registry": {
+    "category": "travel",
+    "summary": "携程旅行无损原生采集：机票实时搜索报价流（SSE）、游船/船票与汽车票线路推荐、城际巴士详情及首页推荐流",
+    "capabilities": [
+      "post",
+      "searchQuery",
+      "media"
+    ],
+    "status": "active"
+  }
+}

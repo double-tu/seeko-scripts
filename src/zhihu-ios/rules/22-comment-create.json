@@ -1,0 +1,85 @@
+{
+  "id": "comment-create",
+  "match": {
+    "input": "http.canonical",
+    "host": "api.zhihu.com",
+    "method": "POST",
+    "pathTemplate": "/comment_v5/{kind}/{targetID}/comment",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_kindPrefix": {
+      "expr": "(t => { const s = String(t || '').toLowerCase(); return s === 'article' || s === 'articles' ? 'article:' : s === 'question' || s === 'questions' ? 'question:' : s === 'pin' || s === 'pins' ? 'pin:' : s === 'zvideo' || s === 'zvideos' ? 'zvideo:' : 'answer:'; })"
+    },
+    "_strip": {
+      "expr": "(s => typeof s === 'string' ? s.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|div|li|h[1-6]|blockquote)>/gi, '\\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#39;/g, \"'\").replace(/\\n{3,}/g, '\\n\\n').trim() : '')"
+    },
+    "postID": {
+      "expr": "vars._kindPrefix(input.endpoint.pathParams.kind) + String(input.endpoint.pathParams.targetID)"
+    },
+    "c": {
+      "expr": "input.response.json && input.response.json.id && vars._strip(input.response.json.content) ? input.response.json : null"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.c ? [vars.c] : []"
+      },
+      "as": "c",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "comment",
+          "id": {
+            "expr": "String(c.id)"
+          },
+          "fields": {
+            "title": {
+              "expr": "Array.from(vars._strip(c.content)).slice(0, 80).join('')"
+            },
+            "body": {
+              "expr": "vars._strip(c.content)",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "(c.author && c.author.name) || undefined"
+            },
+            "publishedAt": {
+              "expr": "typeof c.created_time === 'number' && c.created_time > 0 ? c.created_time : undefined"
+            },
+            "attribute.authorUserID": {
+              "expr": "(c.author && c.author.id) ? String(c.author.id) : undefined"
+            }
+          },
+          "parent": {
+            "model": "post",
+            "id": {
+              "expr": "vars.postID"
+            }
+          }
+        },
+        {
+          "type": "actionEvent",
+          "action": "comment",
+          "polarity": "apply",
+          "outcome": "confirmed",
+          "target": {
+            "model": "post",
+            "id": {
+              "expr": "vars.postID"
+            }
+          },
+          "created": {
+            "model": "comment",
+            "id": {
+              "expr": "String(c.id)"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

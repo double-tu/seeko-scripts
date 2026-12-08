@@ -1,0 +1,169 @@
+{
+  "id": "comments-root",
+  "match": {
+    "input": "http.json",
+    "host": "api.zhihu.com",
+    "method": "GET",
+    "status": [
+      200
+    ],
+    "pathTemplate": "/comment_v5/{kind}/{targetID}/root_comment"
+  },
+  "vars": {
+    "parentPostID": {
+      "expr": "(() => { const m = /^\\/comment_v5\\/(answers|articles)\\/(\\d+)\\/root_comment$/.exec(input.endpoint.path); return m ? ((m[1] === 'articles' ? 'article:' : 'answer:') + m[2]) : undefined; })()"
+    },
+    "strip": {
+      "expr": "(s => typeof s === 'string' ? s.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|div|li|h[1-6]|blockquote)>/gi, '\\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#39;/g, \"'\").replace(/\\n{3,}/g, '\\n\\n').trim() : '')"
+    },
+    "ipOf": {
+      "expr": "(c => { const tag = Array.isArray(c.comment_tag) ? c.comment_tag.find(t => t && t.type === 'ip_info' && typeof t.text === 'string' && t.text.trim()) : undefined; return tag ? tag.text.trim().slice(0, 64) : undefined; })"
+    },
+    "num": {
+      "expr": "(v => typeof v === 'number' && isFinite(v) && v >= 0 ? Math.round(v) : undefined)"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.parentPostID ? [0] : []"
+      },
+      "as": "g",
+      "emit": [
+        {
+          "type": "collectionRun",
+          "collection": {
+            "model": "thread",
+            "id": {
+              "expr": "vars.parentPostID"
+            }
+          },
+          "runID": {
+            "expr": "vars.parentPostID"
+          },
+          "pageContext": {
+            "kind": "comments",
+            "subject": {
+              "model": "post",
+              "id": {
+                "expr": "vars.parentPostID"
+              }
+            }
+          }
+        }
+      ],
+      "each": [
+        {
+          "from": {
+            "expr": "(Array.isArray(input.response.json.data) ? input.response.json.data : []).filter(c => c && c.id && !c.is_delete && vars.strip(c.content))"
+          },
+          "as": "c",
+          "emit": [
+            {
+              "type": "entity",
+              "model": "comment",
+              "id": {
+                "expr": "String(c.id)"
+              },
+              "fields": {
+                "title": {
+                  "expr": "vars.strip(c.content).slice(0, 80)"
+                },
+                "body": {
+                  "expr": "vars.strip(c.content)",
+                  "completeness": "complete"
+                },
+                "authorName": {
+                  "expr": "(c.author && c.author.name) || undefined"
+                },
+                "publishedAt": {
+                  "expr": "typeof c.created_time === 'number' && c.created_time > 0 ? c.created_time : undefined"
+                },
+                "attribute.authorUserID": {
+                  "expr": "(c.author && c.author.id) ? String(c.author.id) : undefined"
+                },
+                "attribute.likes": {
+                  "expr": "vars.num(c.like_count)"
+                },
+                "attribute.comments": {
+                  "expr": "vars.num(c.child_comment_count)"
+                },
+                "attribute.ipLocation": {
+                  "expr": "vars.ipOf(c)"
+                }
+              },
+              "parent": {
+                "model": "post",
+                "id": {
+                  "expr": "vars.parentPostID"
+                }
+              }
+            },
+            {
+              "type": "memberOccurrence",
+              "runID": {
+                "expr": "vars.parentPostID"
+              },
+              "member": {
+                "model": "comment",
+                "id": {
+                  "expr": "String(c.id)"
+                }
+              },
+              "position": {
+                "expr": "index"
+              }
+            }
+          ],
+          "each": [
+            {
+              "from": {
+                "expr": "(Array.isArray(c.child_comments) ? c.child_comments : []).filter(r => r && r.id && !r.is_delete && vars.strip(r.content))"
+              },
+              "as": "r",
+              "emit": [
+                {
+                  "type": "entity",
+                  "model": "comment",
+                  "id": {
+                    "expr": "String(r.id)"
+                  },
+                  "fields": {
+                    "title": {
+                      "expr": "vars.strip(r.content).slice(0, 80)"
+                    },
+                    "body": {
+                      "expr": "vars.strip(r.content)",
+                      "completeness": "complete"
+                    },
+                    "authorName": {
+                      "expr": "(r.author && r.author.name) || undefined"
+                    },
+                    "publishedAt": {
+                      "expr": "typeof r.created_time === 'number' && r.created_time > 0 ? r.created_time : undefined"
+                    },
+                    "attribute.authorUserID": {
+                      "expr": "(r.author && r.author.id) ? String(r.author.id) : undefined"
+                    },
+                    "attribute.likes": {
+                      "expr": "vars.num(r.like_count)"
+                    },
+                    "attribute.ipLocation": {
+                      "expr": "vars.ipOf(r)"
+                    }
+                  },
+                  "parent": {
+                    "model": "comment",
+                    "id": {
+                      "expr": "(r.reply_comment_id && String(r.reply_comment_id) !== '0' && String(r.reply_comment_id) !== String(r.id)) ? String(r.reply_comment_id) : String(c.id)"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

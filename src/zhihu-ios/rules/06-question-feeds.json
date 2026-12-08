@@ -1,0 +1,70 @@
+{
+  "id": "question-feeds",
+  "match": {
+    "input": "http.json",
+    "host": "api.zhihu.com",
+    "method": "GET",
+    "status": [
+      200
+    ],
+    "pathTemplate": "/questions/{questionID}/feeds"
+  },
+  "vars": {
+    "answers": {
+      "expr": "(/^\\/questions\\/(\\d+)\\/feeds$/.test(input.endpoint.path) && Array.isArray(input.response.json.data)) ? input.response.json.data.map(x => x && x.target).filter(n => n && n.type === 'answer' && n.id && (n.excerpt || n.content)) : []"
+    },
+    "strip": {
+      "expr": "(s => typeof s === 'string' ? s.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|div|li|h[1-6]|blockquote)>/gi, '\\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#39;/g, \"'\").replace(/\\n{3,}/g, '\\n\\n').trim() : '')"
+    },
+    "num": {
+      "expr": "(v => typeof v === 'number' && isFinite(v) && v >= 0 ? Math.round(v) : undefined)"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.answers"
+      },
+      "as": "n",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'answer:' + String(n.id)"
+          },
+          "fields": {
+            "title": {
+              "expr": "(n.question && n.question.title) || undefined"
+            },
+            "body": {
+              "expr": "vars.strip(n.content || n.excerpt) || undefined",
+              "completeness": "preview"
+            },
+            "authorName": {
+              "expr": "(n.author && n.author.name) || undefined"
+            },
+            "publishedAt": {
+              "expr": "typeof n.created_time === 'number' && n.created_time > 0 ? n.created_time : undefined"
+            },
+            "canonicalURL": {
+              "expr": "(n.question && n.question.id ? 'https://www.zhihu.com/question/' + String(n.question.id) + '/answer/' : 'https://www.zhihu.com/answer/') + String(n.id)"
+            },
+            "attribute.likes": {
+              "expr": "vars.num(n.voteup_count)"
+            },
+            "attribute.collects": {
+              "expr": "vars.num(n.favlists_count)"
+            },
+            "attribute.comments": {
+              "expr": "vars.num(n.comment_count)"
+            },
+            "attribute.ipLocation": {
+              "expr": "typeof n.ip_info === 'string' && n.ip_info.trim() ? n.ip_info.replace(/^发布于\\s*/, '').trim().slice(0, 64) : undefined"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

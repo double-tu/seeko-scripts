@@ -1,0 +1,57 @@
+{
+  "id": "collect-content",
+  "match": {
+    "input": "http.canonical",
+    "host": "api.zhihu.com",
+    "method": "POST",
+    "pathTemplate": "/collections/contents/{kind}/{targetID}",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "kindPrefix": {
+      "expr": "(t => { const s = String(t || '').toLowerCase(); return s === 'article' || s === 'articles' ? 'article:' : s === 'question' || s === 'questions' ? 'question:' : s === 'pin' || s === 'pins' ? 'pin:' : s === 'zvideo' || s === 'zvideos' ? 'zvideo:' : 'answer:'; })"
+    },
+    "postID": {
+      "expr": "vars.kindPrefix(input.endpoint.pathParams.kind) + String(input.endpoint.pathParams.targetID)"
+    },
+    "ok": {
+      "expr": "input.response.json && input.response.json.success === true"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.ok ? [0] : []"
+      },
+      "as": "row",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "vars.postID"
+          },
+          "fields": {
+            "attribute.viewerCollected": {
+              "expr": "true"
+            }
+          }
+        },
+        {
+          "type": "actionEvent",
+          "action": "collect",
+          "polarity": "apply",
+          "outcome": "confirmed",
+          "target": {
+            "model": "post",
+            "id": {
+              "expr": "vars.postID"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

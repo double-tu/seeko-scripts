@@ -1,0 +1,88 @@
+{
+  "id": "homepage-guess-feed",
+  "match": {
+    "input": "http.canonical",
+    "host": "feedguess.meituan.com",
+    "method": "POST",
+    "pathTemplate": "/group/v2/recommend/homepage/city/{cityID}",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_strip": {
+      "expr": "(s => typeof s === 'string' ? s.replace(/<[^>]+>/g, '').replace(/\\s+/g, ' ').trim() : '')"
+    },
+    "_cleanUrl": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/\\/w\\.h\\//, '/'); if (!/^https?:\\/\\//.test(c)) return undefined; return c; })"
+    },
+    "items": {
+      "expr": "(() => { const out = [], seen = {}; const list = Array.isArray(input.response.json.data) ? input.response.json.data : []; for (const it of list) { if (!it || typeof it !== 'object') continue; const id = it._id || it.id; const title = vars._strip(it.title || ''); if (!id || !title || seen[String(id)]) continue; seen[String(id)] = 1; const sub = it.subTitleArea && typeof it.subTitleArea === 'object' ? Object.values(it.subTitleArea).map(v => typeof v === 'string' ? vars._strip(v) : '').filter(Boolean).join(' · ') : ''; out.push({ id: String(id), title, cat: it._type || undefined, body: sub || undefined, img: vars._cleanUrl(it.imageUrl) }); } return out; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'guess:' + it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "preview"
+            },
+            "attribute.category": {
+              "expr": "it.cat"
+            },
+            "media": {
+              "expr": "it.img ? [{ id: 'cover:guess:' + it.id, kind: 'image', role: 'cover', url: it.img }] : undefined"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'guess:' + it.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "home",
+        "id": {
+          "expr": "'guess'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      },
+      "pageContext": {
+        "kind": "home",
+        "title": "美团首页猜你喜欢"
+      }
+    }
+  ]
+}

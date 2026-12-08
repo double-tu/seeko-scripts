@@ -1,0 +1,147 @@
+{
+  "id": "product-detail",
+  "match": {
+    "input": "http.json",
+    "host": "wmapi-mt.meituan.com",
+    "method": "POST",
+    "path": "/mtapi/v7/poi/product/info",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "item": {
+      "expr": "(() => { const d = input.response.json && input.response.json.data; const pb = d && d.product_base; if (!pb || !pb.id || typeof pb.name !== 'string' || !pb.name.trim()) return []; return [{ id: String(pb.id), pb, pi: d.poi_info || {}, pd: d.product_detail || {}, pc: d.product_comment || {} }]; })()"
+    },
+    "cleanURL": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; const s = u.split('?')[0].split('#')[0].replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(s) ? s : undefined; })"
+    },
+    "dec": {
+      "expr": "(v => typeof v === 'number' && isFinite(v) && v >= 0 ? String(Math.round(v * 100) / 100) : undefined)"
+    },
+    "renderBody": {
+      "expr": "(n => { const lines = []; const price = vars.dec(n.pb.min_sku_price); const head = [price !== undefined ? ('¥' + String(price)) : '', n.pb.unit || '', n.pb.month_sale_tips || '', n.pd.packing_charges_tips || ''].filter(Boolean).join(' · '); if (head) lines.push(head); const shop = [n.pi.poi_name || '', n.pi.poi_score ? ('评分 ' + String(n.pi.poi_score)) : '', n.pi.ship_distance_tips || '', n.pi.ship_time_tips || ''].filter(Boolean).join(' · '); if (shop) lines.push('商家：' + shop); const desc = n.pd.product_desc && typeof n.pd.product_desc.desc_text === 'string' ? n.pd.product_desc.desc_text.trim() : ''; if (desc) lines.push(desc); const infos = Array.isArray(n.pd.info_list) ? n.pd.info_list : []; for (const info of infos) { if (!info || !info.name) continue; if (typeof info.value === 'string' && info.value.trim()) { lines.push(info.name + '：' + info.value.trim()); } else if (info.value_group && Array.isArray(info.value_group.selectGroupsDesc)) { const gLines = []; for (const g of info.value_group.selectGroupsDesc) { if (!g) continue; const items = Array.isArray(g.itemsDesc) ? g.itemsDesc.join(' / ') : ''; if (g.title || items) gLines.push('- ' + [g.title, items].filter(Boolean).join('：')); } if (gLines.length) lines.push(info.name + '：\\n' + gLines.join('\\n')); } } return lines.join('\\n\\n').trim() || undefined; })"
+    },
+    "extractMedia": {
+      "expr": "(n => { const out = [], seen = {}; const av = vars.cleanURL(n.pi.poi_logo); if (av) { const aid = 'shop:' + av.slice(av.lastIndexOf('/') + 1).slice(0, 120); seen[aid] = 1; out.push({ id: aid, kind: 'image', role: 'avatar', url: av }); } const ms = (n.pb.product_media && Array.isArray(n.pb.product_media.media_info)) ? n.pb.product_media.media_info : []; let first = true; for (const m of ms) { if (!m || typeof m !== 'object') continue; const u = vars.cleanURL(m.url); if (!u) continue; const id = 'prod:' + u.slice(u.lastIndexOf('/') + 1).slice(0, 120); if (seen[id]) continue; seen[id] = 1; out.push({ id, kind: 'image', role: first ? 'cover' : 'inline', url: u }); first = false; if (out.length >= 16) break; } return out.length ? out : undefined; })"
+    },
+    "commentsOf": {
+      "expr": "(n => { const out = [], seen = {}; for (const key of ['wm_comments', 'dp_comments']) { const list = (n.pc[key] && Array.isArray(n.pc[key].comment_list)) ? n.pc[key].comment_list : []; for (const c of list) { if (!c || typeof c.comment_content !== 'string' || !c.comment_content.trim()) continue; const cid = String(c.wm_comment_id || c.comment_id || c.id || ''); if (!cid || seen[cid]) continue; seen[cid] = 1; out.push({ cid, c, text: c.comment_content.trim() }); } } return out; })"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.item"
+      },
+      "as": "n",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'product:' + n.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "n.pb.name.trim()"
+            },
+            "body": {
+              "expr": "vars.renderBody(n)",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "(typeof n.pi.poi_name === 'string' && n.pi.poi_name.trim()) ? n.pi.poi_name.trim() : undefined"
+            },
+            "media": {
+              "expr": "vars.extractMedia(n)"
+            },
+            "attribute.price": {
+              "expr": "vars.dec(n.pb.min_sku_price)"
+            },
+            "attribute.score": {
+              "expr": "vars.dec(n.pi.poi_score)"
+            },
+            "attribute.salesTip": {
+              "expr": "(typeof n.pb.month_sale_tips === 'string' && n.pb.month_sale_tips.trim()) ? n.pb.month_sale_tips.trim() : undefined"
+            },
+            "attribute.shopName": {
+              "expr": "(typeof n.pi.poi_name === 'string' && n.pi.poi_name.trim()) ? n.pi.poi_name.trim() : undefined"
+            },
+            "attribute.deliveryTip": {
+              "expr": "[n.pi.ship_distance_tips, n.pi.ship_time_tips].filter(s => typeof s === 'string' && s.trim()).join(' · ') || undefined"
+            },
+            "attribute.category": {
+              "expr": "'product'"
+            }
+          }
+        },
+        {
+          "type": "collectionRun",
+          "collection": {
+            "model": "detail",
+            "id": {
+              "expr": "'product:' + n.id"
+            }
+          },
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "pageContext": {
+            "kind": "detail",
+            "subject": {
+              "model": "post",
+              "id": {
+                "expr": "'product:' + n.id"
+              }
+            }
+          }
+        }
+      ],
+      "each": [
+        {
+          "from": {
+            "expr": "vars.commentsOf(n)"
+          },
+          "as": "cm",
+          "emit": [
+            {
+              "type": "entity",
+              "model": "comment",
+              "id": {
+                "expr": "cm.cid"
+              },
+              "fields": {
+                "title": {
+                  "expr": "cm.text.slice(0, 80)"
+                },
+                "body": {
+                  "expr": "cm.text",
+                  "completeness": "complete"
+                },
+                "authorName": {
+                  "expr": "(typeof cm.c.user_name === 'string' && cm.c.user_name.trim()) ? cm.c.user_name.trim() : undefined"
+                },
+                "publishedAt": {
+                  "expr": "typeof cm.c.comment_unix_time === 'number' && cm.c.comment_unix_time > 0 ? cm.c.comment_unix_time : undefined"
+                },
+                "attribute.authorUserID": {
+                  "expr": "(cm.c.wm_user_id || cm.c.user_id) ? String(cm.c.wm_user_id || cm.c.user_id) : undefined"
+                },
+                "attribute.foodSpec": {
+                  "expr": "(typeof cm.c.food_spec === 'string' && cm.c.food_spec.trim()) ? cm.c.food_spec.trim() : undefined"
+                }
+              },
+              "parent": {
+                "model": "post",
+                "id": {
+                  "expr": "'product:' + n.id"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "id": "browse-note",
+  "match": {
+    "input": "http.canonical",
+    "host": "mapi.dianping.com",
+    "method": "GET",
+    "path": "/mapi/note/getbrowsefeedcontent.bin",
+    "status": [
+      200
+    ],
+    "responseCodec": {
+      "byteStages": [
+        {
+          "id": "crypto.aes.cbc",
+          "config": {
+            "profile": "dp-mapi-v1",
+            "padding": "nopad"
+          }
+        },
+        {
+          "id": "compression.gzip"
+        }
+      ],
+      "structuredDecoder": {
+        "id": "dianping.nvobject",
+        "config": {
+          "parseEmbeddedJSON": "true"
+        }
+      }
+    }
+  },
+  "vars": {
+    "_cleanUrl": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/\\/w\\.h\\//, '/'); if (!/^https?:\\/\\//.test(c)) return undefined; return c; })"
+    },
+    "d": {
+      "expr": "(input.response.json['0xef84'] && input.response.json['0xef84'].mainId) ? input.response.json['0xef84'] : null"
+    },
+    "title": {
+      "expr": "(vars.d && (vars.d.title || (vars.d.share && Array.isArray(vars.d.share.shareByChannel) && vars.d.share.shareByChannel[0] && vars.d.share.shareByChannel[0].title) || (vars.d.content && Array.from(vars.d.content.trim()).slice(0, 80).join('')))) || undefined"
+    },
+    "body": {
+      "expr": "(() => { if (!vars.d) return undefined; const txt = typeof vars.d.content === 'string' ? vars.d.content.trim() : ''; const shops = Array.isArray(vars.d.relevantSpuDoList) ? vars.d.relevantSpuDoList.map(x => x && x.shopName).filter(Boolean).join('、') : ''; const tags = Array.isArray(vars.d.noteTagList) ? vars.d.noteTagList.map(t => t && t.tagname ? ('#' + t.tagname) : '').filter(Boolean).join(' ') : ''; return [txt, shops ? ('相关门店：' + shops) : '', tags].filter(Boolean).join('\\n') || undefined; })()"
+    },
+    "media": {
+      "expr": "(() => { if (!vars.d || !Array.isArray(vars.d.pictures)) return undefined; const out = []; vars.d.pictures.slice(0, 12).forEach((p, i) => { const u = vars._cleanUrl(p && (p.bigUrl || p.smallUrl || p.thumbUrl)); if (u) out.push({ id: 'pic:' + String(vars.d.mainId) + ':' + i, kind: 'image', role: i === 0 ? 'cover' : 'inline', url: u }); }); return out.length ? out : undefined; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.d && (vars.title || vars.body) ? [vars.d] : []"
+      },
+      "as": "d",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'note:' + String(d.mainId)"
+          },
+          "fields": {
+            "title": {
+              "expr": "vars.title"
+            },
+            "body": {
+              "expr": "vars.body",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "(d.feedUser && d.feedUser.userName) || undefined"
+            },
+            "canonicalURL": {
+              "expr": "'https://m.dianping.com/feeddetail/' + String(d.mainId)"
+            },
+            "media": {
+              "expr": "vars.media"
+            },
+            "attribute.category": {
+              "expr": "'探店笔记'"
+            },
+            "attribute.likes": {
+              "expr": "typeof d.likeCount === 'number' && d.likeCount >= 0 ? Math.round(d.likeCount) : undefined"
+            },
+            "attribute.comments": {
+              "expr": "typeof d.commentCount === 'number' && d.commentCount >= 0 ? Math.round(d.commentCount) : undefined"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

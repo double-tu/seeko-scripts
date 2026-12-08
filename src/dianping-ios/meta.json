@@ -1,0 +1,159 @@
+{
+  "format": "seeko.mapping/2",
+  "id": "dianping-ios",
+  "name": "大众点评",
+  "revision": 1,
+  "sourceNamespace": "dianping",
+  "surface": "ios_app",
+  "surfaces": [
+    "ios_app",
+    "wechat_mp",
+    "web_h5"
+  ],
+  "media": {
+    "hosts": [
+      "p0.meituan.net",
+      "p1.meituan.net",
+      "img.meituan.net",
+      "qcloud.dpfile.com"
+    ]
+  },
+  "captureDowngrade": {
+    "blockQUIC": true,
+    "stripAltSvc": true,
+    "rejectedHosts": [
+      "shark-mt.meituan.com",
+      "mquic-mt.meituan.com",
+      "shark.meituan.com",
+      "shark.dianping.com"
+    ],
+    "rejectedOpaqueCIDRs": [
+      "101.33.192.156/32",
+      "101.50.8.36/32",
+      "101.50.8.61/32",
+      "103.37.142.230/32",
+      "103.37.152.224/32",
+      "103.63.160.27/32",
+      "103.63.160.139/32",
+      "103.202.146.44/32",
+      "106.53.131.20/32",
+      "106.55.74.220/32",
+      "111.230.0.200/32",
+      "113.45.9.109/32",
+      "113.45.18.29/32",
+      "113.46.193.249/32",
+      "119.29.126.137/32",
+      "119.29.126.219/32",
+      "121.37.4.167/32",
+      "121.37.4.252/32",
+      "139.9.47.231/32",
+      "202.90.108.13/32",
+      "202.90.108.54/32",
+      "202.90.108.55/32",
+      "202.90.108.68/32",
+      "202.90.110.8/32",
+      "202.90.110.41/32",
+      "202.90.110.46/32",
+      "202.90.110.48/32",
+      "203.76.217.49/32",
+      "43.135.60.77/32"
+    ],
+    "rejectedURLSubstrings": [
+      "dm=shark",
+      "dm=mquic",
+      "dms=shark",
+      "dms=mquic",
+      ";shark",
+      ";mquic"
+    ],
+    "provenReceiptSHA256": "7f59a8a96532e396da2ce11ce835ddd654c3a965bd9a472ff2a5766198c69e81"
+  },
+  "models": {
+    "post": {
+      "kind": "core.post",
+      "idPrefix": "dianping:",
+      "version": 1,
+      "fields": {
+        "attribute.shopName": {
+          "kind": "text"
+        },
+        "attribute.price": {
+          "kind": "decimal",
+          "unit": "CNY"
+        },
+        "attribute.score": {
+          "kind": "decimal"
+        },
+        "attribute.category": {
+          "kind": "text"
+        },
+        "attribute.address": {
+          "kind": "text"
+        },
+        "attribute.salesTip": {
+          "kind": "text"
+        },
+        "attribute.likes": {
+          "kind": "number"
+        },
+        "attribute.comments": {
+          "kind": "number"
+        }
+      }
+    },
+    "comment": {
+      "kind": "core.comment",
+      "idPrefix": "comment:",
+      "version": 1,
+      "fields": {
+        "attribute.authorUserID": {
+          "kind": "text"
+        },
+        "attribute.score": {
+          "kind": "decimal"
+        },
+        "attribute.likes": {
+          "kind": "number"
+        },
+        "attribute.comments": {
+          "kind": "number"
+        }
+      }
+    },
+    "home": {
+      "kind": "dianping.home",
+      "idPrefix": "home:"
+    },
+    "search": {
+      "kind": "dianping.search",
+      "idPrefix": "search:"
+    },
+    "rank": {
+      "kind": "dianping.rank",
+      "idPrefix": "rank:"
+    },
+    "shop": {
+      "kind": "dianping.shop",
+      "idPrefix": "shop:"
+    },
+    "thread": {
+      "kind": "dianping.thread",
+      "idPrefix": "thread:"
+    },
+    "profile": {
+      "kind": "dianping.profile",
+      "idPrefix": "profile:"
+    }
+  },
+  "registry": {
+    "category": "local_life",
+    "summary": "大众点评美食搜索、附近推荐、排行榜、门店/团购评价、推荐菜与菜单、探店笔记、用户动态及团购套餐",
+    "capabilities": [
+      "post",
+      "comment",
+      "searchQuery",
+      "media"
+    ],
+    "status": "active"
+  }
+}

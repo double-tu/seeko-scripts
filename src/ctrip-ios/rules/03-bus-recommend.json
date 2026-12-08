@@ -1,0 +1,91 @@
+{
+  "id": "bus-recommend",
+  "match": {
+    "input": "http.canonical",
+    "host": "m.ctrip.com",
+    "method": "POST",
+    "path": "/restapi/soa2/20872/json/indexRecommend",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+    },
+    "items": {
+      "expr": "(() => { const out = [], seen = {}; const tabs = Array.isArray(input.response.json.data) ? input.response.json.data : []; for (const t of tabs) { const cat = (t && t.tab) || '热门线路'; for (const l of ((t && Array.isArray(t.recommendLine)) ? t.recommendLine : [])) { if (!l || !l.fromCity || !l.toCity) continue; const id = l.fromCity + '-' + l.toCity; if (seen[id]) continue; seen[id] = 1; const pr = vars._dec(l.price); const tags = Array.isArray(l.tags) ? l.tags.join(' · ') : ''; out.push({ id, title: l.fromCity + ' → ' + l.toCity, body: [cat, pr ? ('¥' + pr + '起') : '', tags].filter(Boolean).join(' · '), price: pr, cat, orig: l.fromCity, dest: l.toCity }); } } return out; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'busline:' + it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "preview"
+            },
+            "attribute.price": {
+              "expr": "it.price"
+            },
+            "attribute.category": {
+              "expr": "it.cat"
+            },
+            "attribute.origin": {
+              "expr": "it.orig"
+            },
+            "attribute.destination": {
+              "expr": "it.dest"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'busline:' + it.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "home",
+        "id": {
+          "expr": "'bus-recommend'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      },
+      "pageContext": {
+        "kind": "home",
+        "title": "携程汽车票推荐"
+      }
+    }
+  ]
+}

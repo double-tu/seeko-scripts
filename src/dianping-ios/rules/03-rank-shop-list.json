@@ -1,0 +1,130 @@
+{
+  "id": "rank-shop-list",
+  "match": {
+    "input": "http.canonical",
+    "host": "mapi.dianping.com",
+    "method": "GET",
+    "path": "/mapi/shoprank/datarankchannelshoplist.bin",
+    "status": [
+      200
+    ],
+    "responseCodec": {
+      "byteStages": [
+        {
+          "id": "crypto.aes.cbc",
+          "config": {
+            "profile": "dp-mapi-v1",
+            "padding": "nopad"
+          }
+        },
+        {
+          "id": "compression.gzip"
+        }
+      ],
+      "structuredDecoder": {
+        "id": "dianping.nvobject",
+        "config": {
+          "parseEmbeddedJSON": "true"
+        }
+      }
+    }
+  },
+  "vars": {
+    "_cleanUrl": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/\\/w\\.h\\//, '/'); if (!/^https?:\\/\\//.test(c)) return undefined; return c; })"
+    },
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+    },
+    "shops": {
+      "expr": "(((input.response.json['0xef84'] || {}).shopList) || []).filter(s => s && (s.shopUuid || s.shopId) && s.shopName)"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.shops"
+      },
+      "as": "s",
+      "vars": {
+        "sid": {
+          "expr": "String(s.shopUuid || s.shopId)"
+        },
+        "img": {
+          "expr": "vars._cleanUrl(s.picUrl || s.shopPicUrl)"
+        }
+      },
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'shop:' + vars.sid"
+          },
+          "fields": {
+            "title": {
+              "expr": "s.shopName"
+            },
+            "body": {
+              "expr": "[s.mainCategoryName || s.shopCategoryName, s.mainRegionName || s.shopRegionName, s.avgPrice ? ('人均 ¥' + s.avgPrice) : '', s.distance, s.recommendReason || s.recReason].filter(Boolean).join(' · ') || undefined",
+              "completeness": "preview"
+            },
+            "attribute.shopName": {
+              "expr": "s.shopName"
+            },
+            "attribute.price": {
+              "expr": "vars._dec(s.avgPrice || s.price)"
+            },
+            "attribute.score": {
+              "expr": "vars._dec(s.fiveScore || s.rankFiveScore)"
+            },
+            "attribute.category": {
+              "expr": "s.mainCategoryName || s.shopCategoryName || undefined"
+            },
+            "attribute.address": {
+              "expr": "s.mainRegionName || s.shopRegionName || undefined"
+            },
+            "media": {
+              "expr": "vars.img ? [{ id: 'cover:shop:' + vars.sid, kind: 'image', role: 'cover', url: vars.img }] : undefined"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'shop:' + vars.sid"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "rank",
+        "id": {
+          "expr": "(input.response.json['0xef84'] && input.response.json['0xef84'].rankName) || 'channel'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      },
+      "pageContext": {
+        "kind": "home",
+        "title": {
+          "expr": "(input.response.json['0xef84'] && input.response.json['0xef84'].rankName) || '大众点评榜单'"
+        }
+      }
+    }
+  ]
+}

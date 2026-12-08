@@ -1,0 +1,128 @@
+{
+  "id": "deal-reviews",
+  "match": {
+    "input": "http.canonical",
+    "host": "mapi.dianping.com",
+    "method": "GET",
+    "path": "/mapi/review/sifteddpdealreviewlist.bin",
+    "status": [
+      200
+    ],
+    "responseCodec": {
+      "byteStages": [
+        {
+          "id": "crypto.aes.cbc",
+          "config": {
+            "profile": "dp-mapi-v1",
+            "padding": "nopad"
+          }
+        },
+        {
+          "id": "compression.gzip"
+        }
+      ],
+      "structuredDecoder": {
+        "id": "dianping.nvobject",
+        "config": {
+          "parseEmbeddedJSON": "true"
+        }
+      }
+    }
+  },
+  "vars": {
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+    },
+    "dealID": {
+      "expr": "input.request.query.dealgroupid || input.request.query.dealid || input.request.query.shopid || 'unknown'"
+    },
+    "reviews": {
+      "expr": "(((input.response.json['0xef84'] || {}).list) || []).filter(r => r && r.mainId && typeof r.content === 'string' && r.content.trim())"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.reviews"
+      },
+      "as": "r",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "comment",
+          "id": {
+            "expr": "String(r.mainId)"
+          },
+          "fields": {
+            "title": {
+              "expr": "Array.from(r.content.trim()).slice(0, 80).join('')"
+            },
+            "body": {
+              "expr": "r.content.trim()",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "(r.feedUser && r.feedUser.userName) || undefined"
+            },
+            "attribute.authorUserID": {
+              "expr": "(r.feedUser && (r.feedUser.lUserId || r.feedUser.userId)) ? String(r.feedUser.lUserId || r.feedUser.userId) : undefined"
+            },
+            "attribute.score": {
+              "expr": "typeof r.star === 'number' && r.star > 0 ? vars._dec(r.star > 5 ? r.star / 10 : r.star) : undefined"
+            },
+            "attribute.likes": {
+              "expr": "typeof r.likeCount === 'number' && r.likeCount >= 0 ? Math.round(r.likeCount) : undefined"
+            },
+            "attribute.comments": {
+              "expr": "typeof r.commentCount === 'number' && r.commentCount >= 0 ? Math.round(r.commentCount) : undefined"
+            }
+          },
+          "parent": {
+            "model": "post",
+            "id": {
+              "expr": "r.shopUuid ? ('shop:' + String(r.shopUuid)) : ('deal:' + String(vars.dealID))"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "'deal:' + String(vars.dealID)"
+          },
+          "member": {
+            "model": "comment",
+            "id": {
+              "expr": "String(r.mainId)"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "thread",
+        "id": {
+          "expr": "'deal:' + String(vars.dealID)"
+        }
+      },
+      "runID": {
+        "expr": "'deal:' + String(vars.dealID)"
+      },
+      "pageContext": {
+        "kind": "comments",
+        "subject": {
+          "model": "post",
+          "id": {
+            "expr": "'deal:' + String(vars.dealID)"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "id": "poi-food-detail",
+  "match": {
+    "input": "http.json",
+    "host": "wmapi-mt.meituan.com",
+    "method": "POST",
+    "path": "/mtapi/v8/poi/food",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "poi": {
+      "expr": "(() => { const p = input.response.json && input.response.json.data && input.response.json.data.poi_base_info; if (!p || typeof p.name !== 'string' || !p.name.trim()) return []; const id = p.poi_id_str || (p.id && p.id > 0 ? String(p.id) : ''); return id ? [{ id: String(id), p }] : []; })()"
+    },
+    "cleanURL": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; const s = u.split('?')[0].split('#')[0].replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(s) ? s : undefined; })"
+    },
+    "dec": {
+      "expr": "(v => typeof v === 'number' && isFinite(v) && v >= 0 ? String(Math.round(v * 100) / 100) : undefined)"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.poi"
+      },
+      "as": "n",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'shop:' + n.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "n.p.name.trim()"
+            },
+            "body": {
+              "expr": "(() => { const lines = []; const meta = [n.p.wm_poi_score ? ('评分 ' + String(n.p.wm_poi_score)) : '', n.p.delivery_text || '', n.p.shipping_fee_tip || '', n.p.min_price_tip || ''].filter(Boolean).join(' · '); if (meta) lines.push(meta); if (typeof n.p.address === 'string' && n.p.address.trim()) lines.push('地址：' + n.p.address.trim()); if (typeof n.p.publicity_content === 'string' && n.p.publicity_content.trim()) lines.push('公告：' + n.p.publicity_content.trim()); return lines.join('\\n\\n') || undefined; })()",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "n.p.name.trim()"
+            },
+            "media": {
+              "expr": "(() => { const u = vars.cleanURL(n.p.pic_url); if (!u) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128); return id ? [{ id: 'shop:' + id, kind: 'image', role: 'cover', url: u }] : undefined; })()"
+            },
+            "attribute.score": {
+              "expr": "vars.dec(n.p.wm_poi_score)"
+            },
+            "attribute.shopName": {
+              "expr": "n.p.name.trim()"
+            },
+            "attribute.address": {
+              "expr": "(typeof n.p.address === 'string' && n.p.address.trim()) ? n.p.address.trim() : undefined"
+            },
+            "attribute.deliveryTip": {
+              "expr": "[n.p.delivery_text, n.p.delivery_tips].filter(s => typeof s === 'string' && s.trim()).join(' · ') || undefined"
+            },
+            "attribute.category": {
+              "expr": "'shop'"
+            }
+          }
+        },
+        {
+          "type": "collectionRun",
+          "collection": {
+            "model": "detail",
+            "id": {
+              "expr": "'shop:' + n.id"
+            }
+          },
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "pageContext": {
+            "kind": "detail",
+            "subject": {
+              "model": "post",
+              "id": {
+                "expr": "'shop:' + n.id"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

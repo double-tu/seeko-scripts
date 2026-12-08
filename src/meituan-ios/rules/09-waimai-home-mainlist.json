@@ -1,0 +1,97 @@
+{
+  "id": "waimai-home-mainlist",
+  "match": {
+    "input": "http.canonical",
+    "host": "wmapi-mt.meituan.com",
+    "method": "POST",
+    "path": "/mtapi/v6/home/feeds/mainlist",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_cleanUrl": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/\\/w\\.h\\//, '/'); if (!/^https?:\\/\\//.test(c)) return undefined; return c; })"
+    },
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+    },
+    "pois": {
+      "expr": "(() => { const out = [], seen = {}; const mods = (input.response.json.data && Array.isArray(input.response.json.data.module_list)) ? input.response.json.data.module_list : []; for (const m of mods) { if (!m || typeof m.string_data !== 'string') continue; try { const s = JSON.parse(m.string_data); const id = s.poi_id_str || (s.wm_poi_id > 0 ? String(s.wm_poi_id) : ''); const name = s.poi_name || s.name; if (!id || !name || seen[id]) continue; seen[id] = 1; const parts = [s.month_sales_tip, s.min_price_tip, s.shipping_fee_tip, s.delivery_time_tip, s.avg_price_tip, s.distance].filter(Boolean); out.push({ id, name, score: vars._dec(s.wm_poi_score), salesTip: s.month_sales_tip || undefined, deliveryTip: [s.min_price_tip, s.shipping_fee_tip, s.delivery_time_tip].filter(Boolean).join(' · ') || undefined, body: parts.join(' · ') || undefined, img: vars._cleanUrl(s.poi_pic || s.pic_url) }); } catch (_) {} } return out; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.pois"
+      },
+      "as": "p",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'wmpoi:' + p.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "p.name"
+            },
+            "body": {
+              "expr": "p.body",
+              "completeness": "preview"
+            },
+            "attribute.shopName": {
+              "expr": "p.name"
+            },
+            "attribute.score": {
+              "expr": "p.score"
+            },
+            "attribute.salesTip": {
+              "expr": "p.salesTip"
+            },
+            "attribute.deliveryTip": {
+              "expr": "p.deliveryTip"
+            },
+            "media": {
+              "expr": "p.img ? [{ id: 'cover:wmpoi:' + p.id, kind: 'image', role: 'cover', url: p.img }] : undefined"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'wmpoi:' + p.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "home",
+        "id": {
+          "expr": "'waimai-main'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      },
+      "pageContext": {
+        "kind": "home",
+        "title": "美团外卖首页"
+      }
+    }
+  ]
+}

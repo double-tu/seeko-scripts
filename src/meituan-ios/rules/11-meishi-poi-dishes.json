@@ -1,0 +1,70 @@
+{
+  "id": "meishi-poi-dishes",
+  "match": {
+    "input": "http.canonical",
+    "host": "apimeishi.meituan.com",
+    "method": "GET",
+    "pathTemplate": "/meishi/poi/v1/poi/mergedish/dishbrieflist/{poiID}",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_cleanUrl": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/\\/w\\.h\\//, '/'); if (!/^https?:\\/\\//.test(c)) return undefined; return c; })"
+    },
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+    },
+    "poiID": {
+      "expr": "input.endpoint.pathParams.poiID"
+    },
+    "dishes": {
+      "expr": "(((input.response.json.data && input.response.json.data.recommendDishes && input.response.json.data.recommendDishes.dishList) || [])).filter(d => d && (d.idStr || d.id) && d.name)"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.dishes"
+      },
+      "as": "d",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'dish:' + String(d.idStr || d.id)"
+          },
+          "fields": {
+            "title": {
+              "expr": "d.name"
+            },
+            "body": {
+              "expr": "[d.recCount ? (d.recCount + '人推荐') : '', d.price > 0 ? ('¥' + d.price) : ''].filter(Boolean).join(' · ') || '网友推荐菜'",
+              "completeness": "preview"
+            },
+            "attribute.price": {
+              "expr": "d.price > 0 ? vars._dec(d.price) : undefined"
+            },
+            "attribute.salesTip": {
+              "expr": "d.recCount ? (d.recCount + '人推荐') : undefined"
+            },
+            "attribute.category": {
+              "expr": "'推荐菜'"
+            },
+            "media": {
+              "expr": "vars._cleanUrl(d.frontImgUrl) ? [{ id: 'cover:dish:' + String(d.idStr || d.id), kind: 'image', role: 'cover', url: vars._cleanUrl(d.frontImgUrl) }] : undefined"
+            }
+          },
+          "parent": {
+            "model": "post",
+            "id": {
+              "expr": "'poi:' + vars.poiID"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

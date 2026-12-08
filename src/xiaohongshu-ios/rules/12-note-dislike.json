@@ -1,0 +1,46 @@
+{
+  "id": "note-dislike",
+  "match": {
+    "input": "http.canonical",
+    "host": "edith.xiaohongshu.com",
+    "method": "POST",
+    "path": "/api/sns/v1/note/dislike",
+    "status": [
+      200
+    ]
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "(()=>{if(input.response.json.code!==0||input.response.json.success===false)return [];const rj=input.request.json||{};const rf=input.request.form||{};let raw=rj.note_id||rj.notes_id||rf.note_id||rf.notes_id||rf.oid||rj.oid||'';if(typeof raw!=='string')return [];if(raw.indexOf('.')>=0)raw=raw.split('.').pop();return /^[A-Za-z0-9_-]{1,256}$/.test(raw)?[raw]:[];})()"
+      },
+      "as": "noteID",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "noteID"
+          },
+          "fields": {
+            "attribute.viewerLiked": {
+              "expr": "false"
+            }
+          }
+        },
+        {
+          "type": "actionEvent",
+          "action": "like",
+          "polarity": "revert",
+          "outcome": "confirmed",
+          "target": {
+            "model": "post",
+            "id": {
+              "expr": "noteID"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

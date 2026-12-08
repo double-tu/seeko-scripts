@@ -1,0 +1,61 @@
+{
+  "id": "product-supply-recommend",
+  "match": {
+    "input": "http.json",
+    "host": "wmapi-mt.meituan.com",
+    "method": "POST",
+    "path": "/mtapi/shop/v1/poi/product/info/supply",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "items": {
+      "expr": "(() => { const list = (input.response.json && input.response.json.data && input.response.json.data.recommend_product && Array.isArray(input.response.json.data.recommend_product.product_base_list)) ? input.response.json.data.recommend_product.product_base_list : []; const out = [], seen = {}; for (const p of list) { if (!p || !p.id || typeof p.name !== 'string' || !p.name.trim()) continue; const id = String(p.id); if (seen[id]) continue; seen[id] = 1; out.push({ id, p }); } return out; })()"
+    },
+    "cleanURL": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; const s = u.split('?')[0].split('#')[0].replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(s) ? s : undefined; })"
+    },
+    "dec": {
+      "expr": "(v => typeof v === 'number' && isFinite(v) && v >= 0 ? String(Math.round(v * 100) / 100) : undefined)"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "n",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'product:' + n.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "n.p.name.trim()"
+            },
+            "body": {
+              "expr": "[vars.dec(n.p.min_sku_price) !== undefined ? ('¥' + String(vars.dec(n.p.min_sku_price))) : '', n.p.unit || '', n.p.promotion_info || '', n.p.month_sale_tips || ''].filter(Boolean).join(' · ') || undefined",
+              "completeness": "preview"
+            },
+            "media": {
+              "expr": "(() => { const ms = (n.p.product_media && Array.isArray(n.p.product_media.media_info)) ? n.p.product_media.media_info : []; const u = ms.length ? vars.cleanURL(ms[0].url) : undefined; if (!u) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128); return id ? [{ id: 'prod:' + id, kind: 'image', role: 'cover', url: u }] : undefined; })()"
+            },
+            "attribute.price": {
+              "expr": "vars.dec(n.p.min_sku_price)"
+            },
+            "attribute.salesTip": {
+              "expr": "(typeof n.p.month_sale_tips === 'string' && n.p.month_sale_tips.trim()) ? n.p.month_sale_tips.trim() : undefined"
+            },
+            "attribute.category": {
+              "expr": "'product'"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

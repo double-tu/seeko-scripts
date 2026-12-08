@@ -1,0 +1,120 @@
+{
+  "id": "user-comments",
+  "match": {
+    "input": "http.json",
+    "host": "edith.xiaohongshu.com",
+    "method": "GET",
+    "path": "/api/sns/v1/interaction/comment/user/interact/page",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "uid": {
+      "expr": "input.request.query.target_user_id || 'me'"
+    },
+    "items": {
+      "expr": "(((input.response.json.data || {}).items) || []).filter(x => x && x.comment && typeof x.comment.id === 'string' && x.comment.id.trim() && x.comment.note_id && typeof x.comment.content === 'string' && x.comment.content.trim())"
+    },
+    "commentMedia": {
+      "expr": "(function(c){var L=Array.isArray(c.images_list)?c.images_list:(Array.isArray(c.pictures)?c.pictures:undefined);var q=c.user||{};var A=typeof q.images==='string'?q.images:(typeof q.image==='string'?q.image:undefined);var U=q.userid||q.user_id||q.id;if(L===undefined&&A===undefined)return undefined;function C(u){if(typeof u!=='string')return undefined;u=u.split('?')[0].split('#')[0];if(u.indexOf('http://')!==0&&u.indexOf('https://')!==0)return undefined;var rest=u.slice(u.indexOf('://')+3);if(rest.indexOf('@')>=0||rest.length<1)return undefined;return u;}var K=Number(c.cover_image_index);if(!(K>=0&&Math.floor(K)===K))K=0;var O=[],S={};if(L!==undefined)(L||[]).forEach(function(m,i){if(!m||typeof m!=='object')return;var u=C(typeof m.url_size_large==='string'?m.url_size_large:(typeof m.url==='string'?m.url:undefined));var raw=m.fileid||m.file_id||m.id;var id=typeof raw==='string'?raw:(typeof raw==='number'&&Number.isSafeInteger(raw)?String(raw):'');if(!id&&u)id=u.slice(u.lastIndexOf('/')+1).split('!')[0];if(!id||!id.trim()||id.length>512||S[id])return;S[id]=1;var image={id:id,kind:'image',role:(i===K)?'cover':'inline'};if(u)image.url=u;O.push(image);});if(A!==undefined&&U){var aid='avatar:'+String(U);var au=C(A);if(au&&!S[aid]){S[aid]=1;O.unshift({id:aid,kind:'image',role:'avatar',url:au});}}return O.slice(0,32);})"
+    },
+    "parseCount": {
+      "expr": "(v,m)=>typeof v==='number'&&isFinite(v)&&v>=0?Math.round(v):typeof v==='string'&&(m=/^(\\d+(?:\\.\\d+)?)([万wW])?\\+?$/.exec(v.trim().replace(/,/g,'')))?Math.round(+m[1]*(m[2]?1e4:1)):undefined"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "x",
+      "vars": {
+        "c": {
+          "expr": "x.comment"
+        }
+      },
+      "emit": [
+        {
+          "type": "entity",
+          "model": "comment",
+          "id": {
+            "expr": "vars.c.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "Array.from(vars.c.content).slice(0, 80).join('')"
+            },
+            "body": {
+              "expr": "vars.c.content",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "(vars.c.user && vars.c.user.nickname) || undefined"
+            },
+            "publishedAt": {
+              "expr": "typeof vars.c.time === 'number' && vars.c.time > 0 ? vars.c.time : undefined"
+            },
+            "attribute.authorUserID": {
+              "expr": "(vars.c.user && vars.c.user.userid) || undefined"
+            },
+            "media": {
+              "expr": "vars.commentMedia(vars.c)"
+            },
+            "attribute.likes": {
+              "expr": "vars.parseCount(vars.c.like_count ?? vars.c.liked_count)"
+            },
+            "attribute.ipLocation": {
+              "expr": "typeof vars.c.ip_location==='string'&&vars.c.ip_location.trim()?vars.c.ip_location.trim().slice(0,64):undefined"
+            }
+          },
+          "parent": {
+            "model": "post",
+            "id": {
+              "expr": "vars.c.note_id"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "'user-comments:' + vars.uid"
+          },
+          "member": {
+            "model": "comment",
+            "id": {
+              "expr": "vars.c.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "profile",
+        "id": {
+          "expr": "'comments:' + vars.uid"
+        }
+      },
+      "runID": {
+        "expr": "'user-comments:' + vars.uid"
+      },
+      "pageContext": {
+        "kind": "profile",
+        "subject": {
+          "model": "user",
+          "id": {
+            "expr": "vars.uid"
+          }
+        },
+        "title": "我的评论"
+      }
+    }
+  ]
+}

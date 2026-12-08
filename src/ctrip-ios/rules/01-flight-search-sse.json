@@ -1,0 +1,108 @@
+{
+  "id": "flight-search-sse",
+  "match": {
+    "input": "http.canonical",
+    "host": "m.ctrip.com",
+    "method": "POST",
+    "path": "/restapi/soa2/27015/FlightListSearchSSE",
+    "status": [
+      200
+    ],
+    "responseCodec": {
+      "streamFramer": {
+        "id": "sse.events"
+      },
+      "structuredDecoder": {
+        "id": "json"
+      }
+    }
+  },
+  "vars": {
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+    },
+    "flights": {
+      "expr": "(() => { const out = [], seen = {}; const evs = Array.isArray(input.response.json.events) ? input.response.json.events : []; const airlines = {}; for (const ev of evs) { const d = ev && ev.data; if (!d || typeof d !== 'object') continue; for (const a of (Array.isArray(d.airlineList) ? d.airlineList : [])) { if (a && a.code && a.name) airlines[a.code] = a.name; } } for (const ev of evs) { const d = ev && ev.data; if (!d || !Array.isArray(d.itineraryList)) continue; for (const it of d.itineraryList) { const j = it && Array.isArray(it.journeyList) && it.journeyList[0]; const segs = j && Array.isArray(j.transSectionList) ? j.transSectionList : []; if (!segs.length) continue; const first = segs[0], last = segs[segs.length - 1]; const flNos = segs.map(s => (s.flightInfo && s.flightInfo.flightNo) || '').filter(Boolean); const id = flNos.join('-') + '@' + String(first.departDateTime || ''); if (!flNos.length || seen[id]) continue; seen[id] = 1; const orig = (first.departPoint && (first.departPoint.cityName || first.departPoint.airportCode)) || ''; const dest = (last.arrivePoint && (last.arrivePoint.cityName || last.arrivePoint.airportCode)) || ''; const depAp = (first.departPoint && first.departPoint.airportCode) || ''; const arrAp = (last.arrivePoint && last.arrivePoint.airportCode) || ''; const acCode = (first.flightInfo && first.flightInfo.airlineCode) || ''; const carrier = airlines[acCode] || acCode || undefined; const p0 = Array.isArray(it.policies) && it.policies[0]; const pr = p0 && p0.price; const totalPrice = vars._dec((pr && pr.adult && pr.adult.totalPrice) ?? (pr && pr.averagePrice) ?? (pr && pr.totalPrice)); const tax = vars._dec((pr && pr.adult && pr.adult.tax) ?? (pr && pr.totalTax)); const cabin = p0 && Array.isArray(p0.gradeInfoList) && p0.gradeInfoList[0] && p0.gradeInfoList[0].gradeMultilingual; const tags = p0 && Array.isArray(p0.tagList) ? p0.tagList.map(t => t && t.content).filter(Boolean).slice(0, 4).join(' · ') : ''; const sched = String(first.departDateTime || '').slice(0, 16) + ' → ' + String(last.arriveDateTime || '').slice(0, 16); const stops = segs.length > 1 ? ('中转' + (segs.length - 1) + '次') : '直飞'; const title = [orig + ' → ' + dest, flNos.join('/'), totalPrice ? ('¥' + totalPrice) : ''].filter(Boolean).join(' '); const body = [carrier, depAp + '→' + arrAp, sched, stops, cabin, totalPrice ? ('含税 ¥' + totalPrice) : '', tax ? ('税费 ¥' + tax) : '', tags].filter(Boolean).join(' · '); out.push({ id, title, body, price: totalPrice, orig, dest, sched, carrier }); } } return out.slice(0, 100); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.flights"
+      },
+      "as": "f",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'flight:' + f.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "f.title"
+            },
+            "body": {
+              "expr": "f.body",
+              "completeness": "complete"
+            },
+            "attribute.price": {
+              "expr": "f.price"
+            },
+            "attribute.category": {
+              "expr": "'机票'"
+            },
+            "attribute.origin": {
+              "expr": "f.orig || undefined"
+            },
+            "attribute.destination": {
+              "expr": "f.dest || undefined"
+            },
+            "attribute.schedule": {
+              "expr": "f.sched || undefined"
+            },
+            "attribute.carrier": {
+              "expr": "f.carrier"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'flight:' + f.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "search",
+        "id": {
+          "expr": "vars.flights.length ? (vars.flights[0].orig + '-' + vars.flights[0].dest) : input.context.sourceRecordId"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      },
+      "queryText": {
+        "expr": "vars.flights.length ? (vars.flights[0].orig + ' → ' + vars.flights[0].dest) : undefined"
+      },
+      "pageContext": {
+        "kind": "search",
+        "title": "携程机票搜索"
+      }
+    }
+  ]
+}

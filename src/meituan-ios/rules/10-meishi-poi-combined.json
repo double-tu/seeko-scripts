@@ -1,0 +1,157 @@
+{
+  "id": "meishi-poi-combined",
+  "match": {
+    "input": "http.canonical",
+    "host": "apimeishi.meituan.com",
+    "method": "GET",
+    "pathTemplate": "/meishi/poi/v1/poi/combinedinfos/{poiID}",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_cleanUrl": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/\\/w\\.h\\//, '/'); if (!/^https?:\\/\\//.test(c)) return undefined; return c; })"
+    },
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+    },
+    "poiID": {
+      "expr": "input.endpoint.pathParams.poiID"
+    },
+    "base": {
+      "expr": "(input.response.json.data && input.response.json.data.baseV3) || null"
+    },
+    "deals": {
+      "expr": "(() => { const out = [], seen = {}; const dl = (input.response.json.data && input.response.json.data.dealListV4) || {}; const add = (id, title, price, val, img, cat) => { if (!id || !title || seen[String(id)]) return; seen[String(id)] = 1; out.push({ id: String(id), title, price: vars._dec(price), val: vars._dec(val), img: vars._cleanUrl(img), cat }); }; const gb = (dl.shelf && Array.isArray(dl.shelf.groupBuying)) ? dl.shelf.groupBuying : []; for (const x of gb) add(x.stringDealId || x.dealId, x.dealName || x.title, x.price, x.value, x.squareImgUrl || x.imgUrl, '到店套餐'); const cl = (dl.coupon && Array.isArray(dl.coupon.couponList)) ? dl.coupon.couponList : []; for (const x of cl) add(x.stringId || x.id, x.title, x.price, x.value, x.imgUrl, '代金券'); const mm = (dl.meal && dl.meal.mealMap && typeof dl.meal.mealMap === 'object') ? Object.values(dl.meal.mealMap) : []; for (const x of mm) add(x.id, x.title, x.price, x.value, x.squareImgUrl || x.imgUrl, '到店套餐'); return out; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.base && vars.base.name ? [vars.base] : []"
+      },
+      "as": "b",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'poi:' + (b.poiid || vars.poiID)"
+          },
+          "fields": {
+            "title": {
+              "expr": "b.name"
+            },
+            "body": {
+              "expr": "[b.cateName, b.areaName, b.avgPrice ? ('人均 ¥' + Math.round(b.avgPrice)) : '', b.reviewNumberDesc, b.phone ? ('电话 ' + b.phone) : '', b.address].filter(Boolean).join(' · ') || undefined",
+              "completeness": "complete"
+            },
+            "attribute.shopName": {
+              "expr": "b.name"
+            },
+            "attribute.score": {
+              "expr": "vars._dec(b.avgScore)"
+            },
+            "attribute.price": {
+              "expr": "vars._dec(b.avgPrice)"
+            },
+            "attribute.category": {
+              "expr": "b.cateName || undefined"
+            },
+            "attribute.address": {
+              "expr": "b.address || b.areaName || undefined"
+            },
+            "attribute.salesTip": {
+              "expr": "b.reviewNumberDesc || undefined"
+            },
+            "media": {
+              "expr": "vars._cleanUrl(b.frontImg) ? [{ id: 'cover:poi:' + (b.poiid || vars.poiID), kind: 'image', role: 'cover', url: vars._cleanUrl(b.frontImg) }] : undefined"
+            }
+          }
+        },
+        {
+          "type": "collectionRun",
+          "collection": {
+            "model": "shop",
+            "id": {
+              "expr": "String(b.poiid || vars.poiID)"
+            }
+          },
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "pageContext": {
+            "kind": "detail",
+            "subject": {
+              "model": "post",
+              "id": {
+                "expr": "'poi:' + (b.poiid || vars.poiID)"
+              }
+            },
+            "title": {
+              "expr": "b.name"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "from": {
+        "expr": "vars.deals"
+      },
+      "as": "d",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'deal:' + d.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "d.title"
+            },
+            "body": {
+              "expr": "[d.cat, d.price ? ('¥' + d.price) : '', d.val ? ('原价 ¥' + d.val) : '', vars.base && vars.base.name].filter(Boolean).join(' · ') || undefined",
+              "completeness": "preview"
+            },
+            "attribute.price": {
+              "expr": "d.price"
+            },
+            "attribute.category": {
+              "expr": "d.cat"
+            },
+            "attribute.shopName": {
+              "expr": "(vars.base && vars.base.name) || undefined"
+            },
+            "media": {
+              "expr": "d.img ? [{ id: 'cover:deal:' + d.id, kind: 'image', role: 'cover', url: d.img }] : undefined"
+            }
+          },
+          "parent": {
+            "model": "post",
+            "id": {
+              "expr": "'poi:' + vars.poiID"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'deal:' + d.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ]
+}

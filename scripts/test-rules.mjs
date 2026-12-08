@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
-const MAXIMUM_PACKAGE_BYTES = 262_144;
+const MAXIMUM_PACKAGE_BYTES = 524_288;
 
 function sha256Hex(buffer) {
   return crypto.createHash("sha256").update(buffer).digest("hex");
@@ -53,16 +53,16 @@ for (const entry of registry.packages) {
   assert.ok(entry.downloadURL.startsWith("https://"), `downloadURL must be HTTPS for ${entry.id}`);
 
   const pkg = JSON.parse(buf.toString("utf8"));
-  assert.equal(pkg.format, "seeko.mapping/1", `Unexpected format for ${entry.id}`);
+  assert.ok(["seeko.mapping/1", "seeko.mapping/2"].includes(pkg.format), `Unexpected format for ${entry.id}: ${pkg.format}`);
   assert.equal(pkg.id, entry.id);
   assert.equal(pkg.revision, entry.revision);
-  assert.ok(Array.isArray(pkg.rules) && pkg.rules.length > 0 && pkg.rules.length <= 20);
+  assert.ok(Array.isArray(pkg.rules) && pkg.rules.length > 0 && pkg.rules.length <= 64);
 
   // Verify every JS expression parses cleanly
   const exprs = collectExpressions(pkg.rules);
   assert.ok(exprs.length > 0, `${entry.id} has no expressions`);
   for (const expr of exprs) {
-    assert.doesNotThrow(() => new Function("input", "vars", "index", "n", "g", "c", "r", "a", "ref", `return (${expr});`),
+    assert.doesNotThrow(() => new Function("input", "vars", "index", "n", "g", "c", "r", "a", "ref", "x", "p", "s", "d", "f", "it", "o", "b", "row", "noteID", "pageContextRow", `return (${expr});`),
       `Invalid JS expr in ${entry.id}: ${expr.slice(0, 80)}`);
   }
   packagesById.set(entry.id, pkg);
@@ -86,6 +86,9 @@ if (fs.existsSync(fixturesRoot)) {
         assert.equal(rule.match.path, tc.request.path);
       } else if (rule.match.pathPrefix) {
         assert.ok(tc.request.path.startsWith(rule.match.pathPrefix), `${tc.name}: pathPrefix mismatch`);
+      } else if (rule.match.pathTemplate) {
+        const re = new RegExp("^" + rule.match.pathTemplate.replace(/\{[^/]+\}/g, "[^/]+") + "$");
+        assert.ok(re.test(tc.request.path), `${tc.name}: pathTemplate mismatch`);
       }
       assert.equal(rule.match.method, tc.request.method);
       assert.ok(rule.match.status.includes(tc.response.status));

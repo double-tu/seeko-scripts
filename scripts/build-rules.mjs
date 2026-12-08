@@ -31,6 +31,9 @@ function collectHosts(pkg) {
   const apiHosts = new Set();
   for (const rule of pkg.rules || []) {
     if (rule?.match?.host) apiHosts.add(String(rule.match.host).toLowerCase());
+    if (Array.isArray(rule?.match?.hosts)) {
+      for (const h of rule.match.hosts) apiHosts.add(String(h).toLowerCase());
+    }
   }
   const mediaHosts = (pkg.media?.hosts || []).map((h) => String(h).toLowerCase());
   return {
@@ -66,10 +69,13 @@ async function loadPackageSource(dirPath) {
     revision: meta.revision,
     sourceNamespace: meta.sourceNamespace,
   };
+  if (meta.surface !== undefined) artifact.surface = meta.surface;
+  if (meta.surfaces !== undefined) artifact.surfaces = meta.surfaces;
   if (meta.schemaVersion !== undefined) artifact.schemaVersion = meta.schemaVersion;
   if (meta.engine !== undefined) artifact.engine = meta.engine;
   if (meta.engineVersion !== undefined) artifact.engineVersion = meta.engineVersion;
   if (meta.media) artifact.media = meta.media;
+  if (meta.captureDowngrade) artifact.captureDowngrade = meta.captureDowngrade;
   artifact.models = meta.models;
   artifact.rules = rules;
 
