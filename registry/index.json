@@ -179,7 +179,7 @@
       "id": "weibo-ios",
       "name": "微博",
       "sourceNamespace": "weibo",
-      "revision": 2,
+      "revision": 3,
       "category": "social",
       "summary": "微博原生 App 无损采集（自动降级 HTTPDNS/QUIC）：全站搜索、热门与关注信息流、博主主页、微博详情（含长文）与评论区",
       "capabilities": [
@@ -199,8 +199,8 @@
         "tvax*.sinaimg.cn",
         "wx*.sinaimg.cn"
       ],
-      "byteSize": 22297,
-      "sha256": "82f752c0d6ca3f0928d3e2eb901110a0e55057b99563669c8c06946d37401180",
+      "byteSize": 23022,
+      "sha256": "b27e8d1fe90d4a9caded13140cdbf2259fccdf2cc62850ce4f16c2bb0a899bc7",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/weibo-ios.json"
     },
     {

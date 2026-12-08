@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "weibo-ios",
   "name": "微博",
-  "revision": 2,
+  "revision": 3,
   "sourceNamespace": "weibo",
   "surface": "ios_app",
   "surfaces": [
