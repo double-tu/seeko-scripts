@@ -1,7 +1,7 @@
 {
   "id": "browsing-history",
   "match": {
-    "input": "http.json",
+    "input": "http.canonical",
     "host": "edith.xiaohongshu.com",
     "method": "GET",
     "path": "/api/sns/v2/note/browsing_history",

@@ -1,7 +1,7 @@
 {
   "id": "search-ai-answer",
   "match": {
-    "input": "http.json",
+    "input": "http.canonical",
     "host": "edith.xiaohongshu.com",
     "method": "GET",
     "path": "/api/sns/agentspark/dot/messages/anchor",

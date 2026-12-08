@@ -1,7 +1,7 @@
 {
   "id": "comments",
   "match": {
-    "input": "http.json",
+    "input": "http.canonical",
     "host": "edith.xiaohongshu.com",
     "method": "GET",
     "path": "/api/sns/v5/note/comment/list",

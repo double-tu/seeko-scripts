@@ -1,7 +1,7 @@
 {
   "id": "note-detail-preload",
   "match": {
-    "input": "http.json",
+    "input": "http.canonical",
     "host": "edith.xiaohongshu.com",
     "method": "POST",
     "path": "/api/sns/v1/note/detailfeed/preload",

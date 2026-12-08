@@ -1,7 +1,7 @@
 {
   "id": "product-supply-recommend",
   "match": {
-    "input": "http.json",
+    "input": "http.canonical",
     "host": "wmapi-mt.meituan.com",
     "method": "POST",
     "path": "/mtapi/shop/v1/poi/product/info/supply",

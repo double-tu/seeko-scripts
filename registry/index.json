@@ -60,7 +60,7 @@
       "id": "meituan-ios",
       "name": "美团",
       "sourceNamespace": "meituan",
-      "revision": 2,
+      "revision": 3,
       "category": "local_life",
       "summary": "美团主搜索与猜你喜欢、外卖首页/搜索/店铺菜单/评价、到店美食门店详情/团购套餐/推荐菜与评价",
       "capabilities": [
@@ -82,15 +82,15 @@
         "p0.meituan.net",
         "p1.meituan.net"
       ],
-      "byteSize": 41490,
-      "sha256": "8fa884fa731db32f9e418f390f7510adc341362d5373d0325d591f56c14c1a77",
+      "byteSize": 41520,
+      "sha256": "c5865533170cc3ce40321d047a363a3fd92dbd11a6772f8b837e4ede3d3e7ac1",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/meituan-ios.json"
     },
     {
       "id": "xiaohongshu-ios",
       "name": "小红书",
       "sourceNamespace": "xiaohongshu",
-      "revision": 17,
+      "revision": 18,
       "category": "social",
       "summary": "小红书首页/关注/视频流、搜索与 AI 总结、笔记正文、赞过/收藏/浏览历史、多级评论与点赞收藏动作",
       "capabilities": [
@@ -111,15 +111,15 @@
         "fe-platform.xhscdn.com",
         "sns-*.xhscdn.com"
       ],
-      "byteSize": 59626,
-      "sha256": "2334c8ec75f83ecaf9a7efac9dcbe7c1a184c6fbad5102312506cb5142115722",
+      "byteSize": 59760,
+      "sha256": "c65c2cea27efa39eda8a53002ec655a706a91d591541abed722303e26353e5c2",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/xiaohongshu-ios.json"
     },
     {
       "id": "zhihu-ios",
       "name": "知乎",
       "sourceNamespace": "zhihu",
-      "revision": 2,
+      "revision": 3,
       "category": "qa",
       "summary": "知乎推荐流、关注动态、热榜、搜索、问题与回答/专栏全文、收藏夹、用户动态与历史评论、一二级评论及互动动作",
       "capabilities": [
@@ -137,8 +137,8 @@
       "mediaHosts": [
         "pic*.zhimg.com"
       ],
-      "byteSize": 68517,
-      "sha256": "ae95d3096320f22bbd41465c6c57d155ba66733ea659bc1b27e83cc3a07fbfe2",
+      "byteSize": 68631,
+      "sha256": "2b36e7dc42446f3444ba7b77a6ff4ab5552baecf35f68fb49cefa922b55e897a",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/zhihu-ios.json"
     }
   ]

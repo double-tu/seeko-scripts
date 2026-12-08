@@ -1,7 +1,7 @@
 {
   "id": "sub-comments",
   "match": {
-    "input": "http.json",
+    "input": "http.canonical",
     "host": "edith.xiaohongshu.com",
     "method": "GET",
     "path": "/api/sns/v3/note/comment/sub_comments",

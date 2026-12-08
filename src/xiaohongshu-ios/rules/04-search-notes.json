@@ -1,7 +1,7 @@
 {
   "id": "search-notes",
   "match": {
-    "input": "http.json",
+    "input": "http.canonical",
     "host": "so.xiaohongshu.com",
     "method": "GET",
     "path": "/api/sns/v10/search/notes",

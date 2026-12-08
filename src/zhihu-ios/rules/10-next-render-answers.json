@@ -1,7 +1,7 @@
 {
   "id": "next-render-answers",
   "match": {
-    "input": "http.json",
+    "input": "http.canonical",
     "host": "api.zhihu.com",
     "method": "GET",
     "path": "/next-render",

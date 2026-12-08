@@ -1,7 +1,7 @@
 {
   "id": "following-feed",
   "match": {
-    "input": "http.json",
+    "input": "http.canonical",
     "host": "rec.xiaohongshu.com",
     "method": "GET",
     "path": "/api/sns/v2/user/followings/dualfeed",

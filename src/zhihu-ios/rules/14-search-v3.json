@@ -1,7 +1,7 @@
 {
   "id": "search-v3",
   "match": {
-    "input": "http.json",
+    "input": "http.canonical",
     "host": "api.zhihu.com",
     "method": "GET",
     "path": "/search_v3",

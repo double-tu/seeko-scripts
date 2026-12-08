@@ -1,7 +1,7 @@
 {
   "id": "topstory-recommend",
   "match": {
-    "input": "http.json",
+    "input": "http.canonical",
     "host": "api.zhihu.com",
     "method": "GET",
     "path": "/topstory/recommend",

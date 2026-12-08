@@ -1,7 +1,7 @@
 {
   "id": "user-liked",
   "match": {
-    "input": "http.json",
+    "input": "http.canonical",
     "host": "edith.xiaohongshu.com",
     "method": "GET",
     "path": "/api/sns/v1/note/liked",

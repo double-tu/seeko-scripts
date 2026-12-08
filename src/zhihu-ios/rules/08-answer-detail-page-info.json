@@ -1,7 +1,7 @@
 {
   "id": "answer-detail-page-info",
   "match": {
-    "input": "http.json",
+    "input": "http.canonical",
     "host": "page-info.zhihu.com",
     "method": "GET",
     "status": [

@@ -1,9 +1,15 @@
 {
-  "format": "seeko.mapping/1",
+  "format": "seeko.mapping/2",
   "id": "xiaohongshu-ios",
   "name": "小红书",
-  "revision": 17,
+  "revision": 18,
   "sourceNamespace": "xiaohongshu",
+  "surface": "ios_app",
+  "surfaces": [
+    "ios_app",
+    "wechat_mp",
+    "web_h5"
+  ],
   "media": {
     "hosts": [
       "fe-platform.xhscdn.com",

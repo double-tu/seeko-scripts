@@ -1,7 +1,7 @@
 {
   "id": "hot-list-everyone",
   "match": {
-    "input": "http.json",
+    "input": "http.canonical",
     "host": "api.zhihu.com",
     "method": "GET",
     "path": "/v2/topstory/hot-lists/everyone-seeing",

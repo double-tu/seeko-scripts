@@ -1,7 +1,7 @@
 {
   "id": "question-feeds",
   "match": {
-    "input": "http.json",
+    "input": "http.canonical",
     "host": "api.zhihu.com",
     "method": "GET",
     "status": [

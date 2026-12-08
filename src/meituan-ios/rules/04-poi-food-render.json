@@ -1,7 +1,7 @@
 {
   "id": "poi-food-render",
   "match": {
-    "input": "http.json",
+    "input": "http.canonical",
     "host": "wmapi-mt.meituan.com",
     "method": "POST",
     "path": "/mtapi/poi/food/render",

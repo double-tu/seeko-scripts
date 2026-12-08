@@ -1,7 +1,7 @@
 {
   "id": "home-feed",
   "match": {
-    "input": "http.json",
+    "input": "http.canonical",
     "host": "rec.xiaohongshu.com",
     "method": "GET",
     "path": "/api/sns/v6/homefeed",

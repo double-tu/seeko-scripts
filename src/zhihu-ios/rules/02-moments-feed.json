@@ -1,7 +1,7 @@
 {
   "id": "moments-feed",
   "match": {
-    "input": "http.json",
+    "input": "http.canonical",
     "host": "api.zhihu.com",
     "method": "GET",
     "path": "/moments_v3",
