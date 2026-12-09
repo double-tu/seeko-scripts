@@ -367,18 +367,18 @@ async function runTests() {
   assert.equal(highCapStatus.maxItems, 1500);
   assert.equal(highCapStatus.maxTotalBytes, 24000000);
 
-  // 450 KB Zhihu recommend payload passes directly under 600 KB default entry cap
+  // 450 KB Zhihu recommend payload passes directly under 850 KB default entry cap
   await callBridge(makeResponseCtx(zhihuStorage, { BRIDGE_TOKEN: token }, {
     url: "https://api.zhihu.com/topstory/recommend?limit=8",
     body: { dataV1: [{ id: "z1", content: "知".repeat(140000) }] },
   }));
-  // 700 KB Zhihu SDUI payload shrinks below 600 KB after pruning styles/templates/za while preserving dataV1
+  // 920 KB Zhihu SDUI payload shrinks below 850 KB after pruning styles/templates/za while preserving dataV1
   await callBridge(makeResponseCtx(zhihuStorage, { BRIDGE_TOKEN: token }, {
     url: "https://api.zhihu.com/moments_v3?limit=10",
     body: {
-      styles: "s".repeat(450000),
-      templates: { card: "t".repeat(250000) },
-      data: [{ id: "m1", za: { track: "z".repeat(100000) }, extra: { content: "保留的知乎关注动态" } }],
+      styles: "s".repeat(500000),
+      templates: { card: "t".repeat(300000) },
+      data: [{ id: "m1", za: { track: "z".repeat(120000) }, extra: { content: "保留的知乎关注动态" } }],
     },
   }));
   const zhihuDrain = JSON.parse((await callBridge(makeControlCtx(zhihuStorage, { BRIDGE_TOKEN: token }, {
