@@ -177,7 +177,7 @@
       "id": "taobao-ios",
       "name": "淘宝",
       "sourceNamespace": "taobao",
-      "revision": 6,
+      "revision": 7,
       "category": "shopping",
       "summary": "淘宝无损采集：商品详情实时流（SSE）、批量商品详情、商品评价（含规格与买家图）及淘宝闪购外卖商家推荐",
       "capabilities": [
@@ -197,8 +197,8 @@
         "img.alicdn.com",
         "picasso.alicdn.com"
       ],
-      "byteSize": 14885,
-      "sha256": "701805c7d10094cbdac3371510a90ba4d1046da316efebcaf75952e7adb96bae",
+      "byteSize": 14911,
+      "sha256": "ff34d88e010eb61c47e8d4ccbf4c05d0c27bfaaf1fa1b1d66cc4bacf6c5225a9",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/taobao-ios.json"
     },
     {
@@ -256,7 +256,7 @@
       "id": "xianyu-ios",
       "name": "闲鱼",
       "sourceNamespace": "xianyu",
-      "revision": 6,
+      "revision": 7,
       "category": "shopping",
       "summary": "闲鱼无损采集：商品详情（正文、价格、想要/浏览数、配图）、卖家在售商品、历史买家评价及聊天页商品卡片与卖家档案",
       "capabilities": [
@@ -277,8 +277,8 @@
         "gw.alicdn.com",
         "img.alicdn.com"
       ],
-      "byteSize": 13238,
-      "sha256": "0e17643ab96674c945b13c21df89b6ae15c0d7f330991af0ef938d77585fca59",
+      "byteSize": 13264,
+      "sha256": "8324b8a5571464b2ad784db83262a67a9525468204c0f7768843bf4fe72c712b",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/xianyu-ios.json"
     },
     {
