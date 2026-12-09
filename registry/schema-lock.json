@@ -17,6 +17,7 @@
     "dianping-ios@3": "c859c34edf1449750263e9622d461cdb18ecc6ccee2d78929ac4a86ba67a5e8c",
     "dianping-ios@4": "5625310c4c79f0fbdef88d0013fc9ab4d82137ddfcb320507ba065f792e3e4d7",
     "dianping-ios@5": "0611c8a03f93c9402b02bf3f253358347b4777971c03c56b2858b8b7fb6918a1",
+    "dianping-ios@6": "7750330659e7213db009e3152a72b99aba0ca5bd969d27b7618b476ca4f869e9",
     "jd-ios@1": "e387f0324e54cad5e8a3e9e780cc5788bf3cdcdc88a201f18e998f4d4a0dc634",
     "meituan-ios@2": "8fa884fa731db32f9e418f390f7510adc341362d5373d0325d591f56c14c1a77",
     "meituan-ios@3": "c5865533170cc3ce40321d047a363a3fd92dbd11a6772f8b837e4ede3d3e7ac1",
@@ -191,6 +192,21 @@
       "fields": [
         "attribute.address",
         "attribute.category",
+        "attribute.comments",
+        "attribute.likes",
+        "attribute.originalPrice",
+        "attribute.price",
+        "attribute.sales",
+        "attribute.score",
+        "attribute.shop"
+      ]
+    },
+    "mapping.dianping.post@v3": {
+      "sha256": "be30ebc4ac89a7e3d91f7de958aacbe6dee447b534ef51ba59300495bc81eb9b",
+      "fields": [
+        "attribute.address",
+        "attribute.category",
+        "attribute.collects",
         "attribute.comments",
         "attribute.likes",
         "attribute.originalPrice",

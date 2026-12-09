@@ -60,7 +60,7 @@
       "id": "dianping-ios",
       "name": "大众点评",
       "sourceNamespace": "dianping",
-      "revision": 5,
+      "revision": 6,
       "category": "local_life",
       "summary": "大众点评（原生 App + 微信小程序）美食搜索、附近推荐、排行榜、门店聚合详情、分类列表、门店/团购评价、推荐菜与菜单、探店笔记及团购套餐",
       "capabilities": [
@@ -81,8 +81,8 @@
         "p1.meituan.net",
         "qcloud.dpfile.com"
       ],
-      "byteSize": 44212,
-      "sha256": "0611c8a03f93c9402b02bf3f253358347b4777971c03c56b2858b8b7fb6918a1",
+      "byteSize": 49169,
+      "sha256": "7750330659e7213db009e3152a72b99aba0ca5bd969d27b7618b476ca4f869e9",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/dianping-ios.json"
     },
     {

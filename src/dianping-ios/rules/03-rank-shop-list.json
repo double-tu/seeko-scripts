@@ -84,6 +84,9 @@
             "attribute.address": {
               "expr": "s.mainRegionName || s.shopRegionName || undefined"
             },
+            "attribute.collects": {
+              "expr": "typeof s.favorNum === 'number' && isFinite(s.favorNum) && s.favorNum >= 0 ? Math.trunc(s.favorNum) : undefined"
+            },
             "media": {
               "expr": "vars.img ? [{ id: 'cover:shop:' + vars.sid, kind: 'image', role: 'cover', url: vars.img }] : undefined"
             }

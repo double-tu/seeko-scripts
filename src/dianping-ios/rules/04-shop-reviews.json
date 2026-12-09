@@ -33,6 +33,12 @@
     "_dec": {
       "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
     },
+    "_toISO": {
+      "expr": "(s => { if (typeof s !== 'string') return undefined; const MON = { Jan:'01', Feb:'02', Mar:'03', Apr:'04', May:'05', Jun:'06', Jul:'07', Aug:'08', Sep:'09', Oct:'10', Nov:'11', Dec:'12' }; const m = /^([A-Za-z]{3})\\s+(\\d{1,2}),\\s+(\\d{4})\\s+(\\d{1,2}):(\\d{2}):(\\d{2})\\s+(AM|PM)$/i.exec(s.trim()); if (!m || !MON[m[1]]) return undefined; let hh = parseInt(m[4], 10); const ap = m[7].toUpperCase(); if (ap === 'PM' && hh < 12) hh += 12; if (ap === 'AM' && hh === 12) hh = 0; const p2 = n => (n < 10 ? '0' : '') + n; return m[3] + '-' + MON[m[1]] + '-' + p2(parseInt(m[2], 10)) + 'T' + p2(hh) + ':' + m[5] + ':' + m[6] + '+08:00'; })"
+    },
+    "_toMedia": {
+      "expr": "(pics => { if (!Array.isArray(pics) || !pics.length) return undefined; const out = [], seen = {}; pics.forEach((p, i) => { const raw = p && (p.bigUrl || p.smallUrl); if (typeof raw !== 'string') return; let u = raw.trim().split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/^http:\\/\\//i, 'https://'); if (!/^https:\\/\\//.test(u)) return; const id = String((p && p.mainId) || u.slice(u.lastIndexOf('/') + 1)).slice(0, 128) || ('pic-' + i); if (seen[id]) return; seen[id] = 1; out.push({ id, kind: 'image', role: i === 0 ? 'cover' : 'inline', url: u }); }); return out.length ? out.slice(0, 6) : undefined; })"
+    },
     "shopID": {
       "expr": "input.request.query.shopuuid || input.request.query.shopUuid || input.request.query.shopid || input.request.query.referid || undefined"
     },
@@ -63,6 +69,12 @@
             },
             "authorName": {
               "expr": "(r.feedUser && r.feedUser.userName) || undefined"
+            },
+            "publishedAt": {
+              "expr": "vars._toISO(r.addTime)"
+            },
+            "media": {
+              "expr": "vars._toMedia(r.pictures)"
             },
             "attribute.authorUserID": {
               "expr": "(r.feedUser && (r.feedUser.lUserId || r.feedUser.userId)) ? String(r.feedUser.lUserId || r.feedUser.userId) : undefined"
