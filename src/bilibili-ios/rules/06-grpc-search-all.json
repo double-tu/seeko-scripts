@@ -97,6 +97,10 @@
       },
       "queryText": {
         "expr": "vars.query"
+      },
+      "pageContext": {
+        "kind": "search",
+        "title": "B站搜索"
       }
     }
   ]

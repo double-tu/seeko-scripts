@@ -95,7 +95,7 @@
     {
       "type": "collectionRun",
       "collection": {
-        "model": "home",
+        "model": "profile",
         "id": {
           "expr": "'history'"
         }
@@ -104,11 +104,14 @@
         "expr": "input.context.sourceRecordId"
       },
       "pageContext": {
-        "kind": "home",
-        "title": "浏览记录",
-        "anchorMembers": {
-          "expr": "vars.notes.map(n => ({model:'post',id:n.id}))"
-        }
+        "kind": "profile",
+        "subject": {
+          "model": "user",
+          "id": {
+            "expr": "'me'"
+          }
+        },
+        "title": "浏览记录"
       }
     }
   ]

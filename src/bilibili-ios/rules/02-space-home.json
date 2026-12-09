@@ -96,6 +96,18 @@
       },
       "runID": {
         "expr": "input.context.sourceRecordId"
+      },
+      "pageContext": {
+        "kind": "profile",
+        "title": {
+          "expr": "(vars.items.length && typeof vars.items[0].author === 'string' && vars.items[0].author.trim()) ? vars.items[0].author.trim().slice(0, 120) : 'UP主主页'"
+        },
+        "subject": {
+          "model": "space",
+          "id": {
+            "expr": "(input.request.query && input.request.query.vmid) || (vars.items.length && vars.items[0].vmid) || 'up'"
+          }
+        }
       }
     }
   ]

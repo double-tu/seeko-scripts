@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "bilibili-ios",
   "name": "哔哩哔哩",
-  "revision": 7,
+  "revision": 8,
   "sourceNamespace": "bilibili",
   "surface": "ios_app",
   "surfaces": [

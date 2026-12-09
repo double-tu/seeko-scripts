@@ -108,6 +108,10 @@
       },
       "queryText": {
         "expr": "vars.query"
+      },
+      "pageContext": {
+        "kind": "search",
+        "title": "微博搜索"
       }
     }
   ]

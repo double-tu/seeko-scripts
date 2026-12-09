@@ -102,6 +102,18 @@
       },
       "runID": {
         "expr": "input.context.sourceRecordId"
+      },
+      "pageContext": {
+        "kind": "profile",
+        "title": {
+          "expr": "(vars.items.length && typeof vars.items[0].author === 'string' && vars.items[0].author.trim()) ? vars.items[0].author.trim().slice(0, 120) : '微博主页'"
+        },
+        "subject": {
+          "model": "profile",
+          "id": {
+            "expr": "(input.request.query && input.request.query.flowId) || (vars.items.length && vars.items[0].authorId) || 'user'"
+          }
+        }
       }
     }
   ]

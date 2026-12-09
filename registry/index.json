@@ -7,7 +7,7 @@
       "id": "bilibili-ios",
       "name": "哔哩哔哩",
       "sourceNamespace": "bilibili",
-      "revision": 7,
+      "revision": 8,
       "category": "video",
       "summary": "哔哩哔哩原生 App 无损采集（JSON + gRPC/Protobuf）：首页推荐、全站搜索、UP 主主页与动态流、视频相关推荐与评论区（含楼中楼）",
       "capabilities": [
@@ -26,8 +26,8 @@
         "archive.biliimg.com",
         "i*.hdslb.com"
       ],
-      "byteSize": 43896,
-      "sha256": "e552f61e49fb21bdad8df7187ffe5fe40208d4678518f99668f97fc7a0f811ed",
+      "byteSize": 44658,
+      "sha256": "0bf8e658c6ae48aec88595003b43c017209ae4b63786ca0d53aeb0e962327256",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/bilibili-ios.json"
     },
     {
@@ -114,7 +114,7 @@
       "id": "meituan-ios",
       "name": "美团",
       "sourceNamespace": "meituan",
-      "revision": 11,
+      "revision": 12,
       "category": "local_life",
       "summary": "美团（原生 App + 微信小程序）：主搜索与猜你喜欢、外卖首页/搜索/店铺菜单/评价、到店美食门店与点餐菜单、酒店列表与推荐",
       "capabilities": [
@@ -140,15 +140,15 @@
         "p0.meituan.net",
         "p1.meituan.net"
       ],
-      "byteSize": 76151,
-      "sha256": "51268015bcf3c14088e90ce5a8907e431557a18e85a8a70fe212185e392b4a1a",
+      "byteSize": 76273,
+      "sha256": "8a614e2fd349f46b9b9e4fa503ed9c969eb37d2b09b8a327ca1d723e9e4cb545",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/meituan-ios.json"
     },
     {
       "id": "pinduoduo-ios",
       "name": "拼多多",
       "sourceNamespace": "pinduoduo",
-      "revision": 7,
+      "revision": 8,
       "category": "shopping",
       "summary": "拼多多原生 App 无损采集（自动降级 Titan 长连接）：商品搜索、商品详情/规格价格、买家评价与首页推荐商品流",
       "capabilities": [
@@ -169,8 +169,8 @@
         "t00img.yangkeduo.com",
         "t16img.yangkeduo.com"
       ],
-      "byteSize": 22007,
-      "sha256": "683671c5373e46dcac8e43477c66d23370c6eb11fb16c4f5cf1ad976304a3e31",
+      "byteSize": 22065,
+      "sha256": "13ee1300f8a4503ff2f3ae89e7bc2651341e65c56d59556e908d7a6fe344b0ea",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/pinduoduo-ios.json"
     },
     {
@@ -205,7 +205,7 @@
       "id": "weibo-ios",
       "name": "微博",
       "sourceNamespace": "weibo",
-      "revision": 7,
+      "revision": 8,
       "category": "social",
       "summary": "微博原生 App 无损采集（自动降级 HTTPDNS/QUIC）：全站搜索、热门与关注信息流、博主主页、微博详情（含长文）与评论区",
       "capabilities": [
@@ -225,8 +225,8 @@
         "tvax*.sinaimg.cn",
         "wx*.sinaimg.cn"
       ],
-      "byteSize": 48205,
-      "sha256": "9cdadad916222084a6a170d441248c937b28f73888a8839b82bde9ba57221f64",
+      "byteSize": 48625,
+      "sha256": "8c85b4762c89d0c6c680d54903d568d371c9af15a801b08723dce4917035b73d",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/weibo-ios.json"
     },
     {
@@ -262,7 +262,7 @@
       "id": "xiaohongshu-ios",
       "name": "小红书",
       "sourceNamespace": "xiaohongshu",
-      "revision": 23,
+      "revision": 24,
       "category": "social",
       "summary": "小红书首页/关注/视频流、搜索与 AI 总结、笔记正文、赞过/收藏/浏览历史、多级评论与点赞收藏动作",
       "capabilities": [
@@ -285,8 +285,8 @@
         "mall-i*.xhscdn.com",
         "sns-*.xhscdn.com"
       ],
-      "byteSize": 64852,
-      "sha256": "5bf48f089797005cfb961b02cd5d4cbdf457b5cc289c5d3cbaf59726b7364da0",
+      "byteSize": 64833,
+      "sha256": "300d40c50230999366d80d818e42d5e4f51127f4006661b41e202026a1b19dc7",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/xiaohongshu-ios.json"
     },
     {

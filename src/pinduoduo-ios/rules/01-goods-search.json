@@ -90,6 +90,10 @@
       },
       "queryText": {
         "expr": "vars.query"
+      },
+      "pageContext": {
+        "kind": "search",
+        "title": "拼多多搜索"
       }
     }
   ]

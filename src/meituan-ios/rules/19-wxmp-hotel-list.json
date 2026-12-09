@@ -97,6 +97,10 @@
       },
       "queryText": {
         "expr": "vars.query"
+      },
+      "pageContext": {
+        "kind": "search",
+        "title": "美团酒店搜索"
       }
     }
   ]
