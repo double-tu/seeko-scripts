@@ -78,6 +78,18 @@
       },
       "runID": {
         "expr": "input.context.sourceRecordId"
+      },
+      "pageContext": {
+        "kind": "profile",
+        "subject": {
+          "model": "space",
+          "id": {
+            "expr": "(input.request.query && input.request.query.host_uid) ? ('opus:' + input.request.query.host_uid) : 'opus'"
+          }
+        },
+        "title": {
+          "expr": "(vars.items.length && typeof vars.items[0].author === 'string' && vars.items[0].author.trim()) ? vars.items[0].author.trim().slice(0, 120) : 'UP主图文'"
+        }
       }
     }
   ]

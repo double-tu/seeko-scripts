@@ -231,13 +231,37 @@ for (const entry of registry.packages) {
         seen.add(varName);
       }
     }
-    // Verify required pageContext.subject on profile/comments/replies/detail (P0-05).
+    // Verify collectionRun pageContext contracts (P0-05 + active search/profile guardrails).
+    const activeProfileRe = /(browsing[_-]?history|profile|space|user[_-]?(posted|liked|faved|comments|collection|moments)|collection[_-]?contents)/i;
+    const rulePathText = String(rule.match?.path || rule.match?.pathPrefix || "");
     for (const { emit: cr } of collectCollectionRuns(rule, rule.id)) {
+      const colModel = cr.collection?.model;
       const pc = cr.pageContext;
+      if (colModel === "search") {
+        assert.equal(
+          pc?.kind,
+          "search",
+          `${entry.id}/${rule.id} collectionRun model="search" must declare pageContext.kind="search"`
+        );
+      } else if (cr.queryText && !pc) {
+        assert.fail(`${entry.id}/${rule.id} collectionRun with queryText must declare pageContext`);
+      }
+      if (colModel === "profile" || colModel === "space") {
+        assert.equal(
+          pc?.kind,
+          "profile",
+          `${entry.id}/${rule.id} collectionRun model="${colModel}" must declare pageContext.kind="profile"`
+        );
+      }
       if (pc && ["profile", "comments", "replies", "detail"].includes(pc.kind)) {
         assert.ok(
           pc.subject && typeof pc.subject.model === "string" && typeof pc.subject.id?.expr === "string" && pc.subject.id.expr.trim().length > 0,
           `${entry.id}/${rule.id} collectionRun pageContext.kind="${pc.kind}" must declare a non-empty subject`
+        );
+      }
+      if (pc?.kind === "home" && (activeProfileRe.test(String(rule.id || "")) || activeProfileRe.test(rulePathText))) {
+        assert.fail(
+          `${entry.id}/${rule.id} active profile/history endpoint must not use pageContext.kind="home"`
         );
       }
     }

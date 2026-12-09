@@ -78,6 +78,16 @@
       },
       "runID": {
         "expr": "input.context.sourceRecordId"
+      },
+      "pageContext": {
+        "kind": "profile",
+        "subject": {
+          "model": "profile",
+          "id": {
+            "expr": "'following-activities'"
+          }
+        },
+        "title": "关注动态"
       }
     }
   ]
