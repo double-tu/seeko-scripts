@@ -17,7 +17,7 @@
       "expr": "((s, n) => Array.from(String(s || '').trim()).slice(0, n).join(''))"
     },
     "rates": {
-      "expr": "(() => { const out = [], seen = {}; const list = input.response.json && input.response.json.data && Array.isArray(input.response.json.data.rateList) ? input.response.json.data.rateList : []; for (const r of list) { if (!r || !r.id) continue; const id = String(r.id); if (seen[id]) continue; seen[id] = 1; const body = String(r.feedback || '').trim(); if (!body) continue; const itemId = r.auctionNumId ? String(r.auctionNumId) : undefined; const itemTitle = r.auctionTitle ? String(r.auctionTitle).trim() : undefined; const author = r.userNick ? String(r.userNick).trim() : undefined; const sku = r.skuValueStr ? String(r.skuValueStr).trim() : undefined; const media = vars._media(r.feedPicList); out.push({ id, itemId, itemTitle, author, sku, body, title: vars._clip(body, 60), media }); } return out.slice(0, 60); })()"
+      "expr": "(() => { const out = [], seen = {}; const list = input.response.json && input.response.json.data && Array.isArray(input.response.json.data.rateList) ? input.response.json.data.rateList : []; for (const r of list) { if (!r || !r.id) continue; const id = String(r.id); if (seen[id]) continue; seen[id] = 1; const body = String(r.feedback || '').trim(); if (!body) continue; const itemId = r.auctionNumId ? String(r.auctionNumId) : undefined; const itemTitle = r.auctionTitle ? String(r.auctionTitle).trim() : undefined; const author = r.userNick ? String(r.userNick).trim() : undefined; const sku = r.skuValueStr ? String(r.skuValueStr).trim() : undefined; const media = vars._media(r.feedPicList); const isPinned = (r.topRate === true || r.topRate === 1 || r.topRate === '1' || r.topRate === 'true') ? true : undefined; out.push({ id, itemId, itemTitle, author, sku, body, title: vars._clip(body, 60), media, isPinned }); } return out.slice(0, 60); })()"
     }
   },
   "each": [
@@ -52,6 +52,9 @@
             },
             "attribute.itemTitle": {
               "expr": "r.itemTitle"
+            },
+            "attribute.isPinned": {
+              "expr": "r.isPinned"
             }
           },
           "parent": {

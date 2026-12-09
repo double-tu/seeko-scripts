@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "xiaohongshu-ios",
   "name": "小红书",
-  "revision": 22,
+  "revision": 23,
   "sourceNamespace": "xiaohongshu",
   "surface": "ios_app",
   "surfaces": [
@@ -72,7 +72,7 @@
     "comment": {
       "kind": "core.comment",
       "idPrefix": "comment:",
-      "version": 3,
+      "version": 4,
       "fields": {
         "attribute.authorUserID": {
           "kind": "text"
@@ -85,6 +85,12 @@
         },
         "attribute.ipLocation": {
           "kind": "text"
+        },
+        "attribute.isAuthor": {
+          "kind": "flag"
+        },
+        "attribute.isPinned": {
+          "kind": "flag"
         }
       }
     },

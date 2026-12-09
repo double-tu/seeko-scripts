@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "meituan-ios",
   "name": "美团",
-  "revision": 10,
+  "revision": 11,
   "sourceNamespace": "meituan",
   "surface": "ios_app",
   "media": {
@@ -95,7 +95,7 @@
     "comment": {
       "kind": "core.comment",
       "idPrefix": "comment:",
-      "version": 3,
+      "version": 4,
       "fields": {
         "attribute.authorUserID": {
           "kind": "text"
@@ -108,6 +108,9 @@
         },
         "attribute.score": {
           "kind": "decimal"
+        },
+        "attribute.isPinned": {
+          "kind": "flag"
         }
       }
     },

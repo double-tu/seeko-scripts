@@ -114,7 +114,7 @@
       "id": "meituan-ios",
       "name": "美团",
       "sourceNamespace": "meituan",
-      "revision": 10,
+      "revision": 11,
       "category": "local_life",
       "summary": "美团（原生 App + 微信小程序）：主搜索与猜你喜欢、外卖首页/搜索/店铺菜单/评价、到店美食门店与点餐菜单、酒店列表与推荐",
       "capabilities": [
@@ -140,15 +140,15 @@
         "p0.meituan.net",
         "p1.meituan.net"
       ],
-      "byteSize": 76052,
-      "sha256": "c8d091d5d80f34f83d13b57c86dfdfe712d713d40791c9956d8f7cc0986c2e50",
+      "byteSize": 76151,
+      "sha256": "51268015bcf3c14088e90ce5a8907e431557a18e85a8a70fe212185e392b4a1a",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/meituan-ios.json"
     },
     {
       "id": "pinduoduo-ios",
       "name": "拼多多",
       "sourceNamespace": "pinduoduo",
-      "revision": 6,
+      "revision": 7,
       "category": "shopping",
       "summary": "拼多多原生 App 无损采集（自动降级 Titan 长连接）：商品搜索、商品详情/规格价格、买家评价与首页推荐商品流",
       "capabilities": [
@@ -169,15 +169,15 @@
         "t00img.yangkeduo.com",
         "t16img.yangkeduo.com"
       ],
-      "byteSize": 21871,
-      "sha256": "79a8d9be0b40b7ade46f07ab8e9298fd632d9b995c0422719e620930522318d6",
+      "byteSize": 22007,
+      "sha256": "683671c5373e46dcac8e43477c66d23370c6eb11fb16c4f5cf1ad976304a3e31",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/pinduoduo-ios.json"
     },
     {
       "id": "taobao-ios",
       "name": "淘宝",
       "sourceNamespace": "taobao",
-      "revision": 4,
+      "revision": 5,
       "category": "shopping",
       "summary": "淘宝无损采集：商品详情实时流（SSE）、批量商品详情、商品评价（含规格与买家图）及淘宝闪购外卖商家推荐",
       "capabilities": [
@@ -197,15 +197,15 @@
         "img.alicdn.com",
         "picasso.alicdn.com"
       ],
-      "byteSize": 13892,
-      "sha256": "bde61f50f596271e4f886bfe05edd83c3062e198193a5fbfb0e38ca0a04cca95",
+      "byteSize": 14104,
+      "sha256": "8b0491d5fce5e08a68d0e8f1c0a3c806dde1a8505ce28ca2223c3d86e3a80456",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/taobao-ios.json"
     },
     {
       "id": "weibo-ios",
       "name": "微博",
       "sourceNamespace": "weibo",
-      "revision": 6,
+      "revision": 7,
       "category": "social",
       "summary": "微博原生 App 无损采集（自动降级 HTTPDNS/QUIC）：全站搜索、热门与关注信息流、博主主页、微博详情（含长文）与评论区",
       "capabilities": [
@@ -225,8 +225,8 @@
         "tvax*.sinaimg.cn",
         "wx*.sinaimg.cn"
       ],
-      "byteSize": 47626,
-      "sha256": "8f46713a3899e422a168fd019e2352f8de8348a9c2327395305819ec4828e592",
+      "byteSize": 48205,
+      "sha256": "9cdadad916222084a6a170d441248c937b28f73888a8839b82bde9ba57221f64",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/weibo-ios.json"
     },
     {
@@ -262,7 +262,7 @@
       "id": "xiaohongshu-ios",
       "name": "小红书",
       "sourceNamespace": "xiaohongshu",
-      "revision": 22,
+      "revision": 23,
       "category": "social",
       "summary": "小红书首页/关注/视频流、搜索与 AI 总结、笔记正文、赞过/收藏/浏览历史、多级评论与点赞收藏动作",
       "capabilities": [
@@ -285,15 +285,15 @@
         "mall-i*.xhscdn.com",
         "sns-*.xhscdn.com"
       ],
-      "byteSize": 64025,
-      "sha256": "268b00e90d4fcd80fdbc18ba4bdd319c92f4edc5bea7d119152ff69e57c0e8ad",
+      "byteSize": 64852,
+      "sha256": "5bf48f089797005cfb961b02cd5d4cbdf457b5cc289c5d3cbaf59726b7364da0",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/xiaohongshu-ios.json"
     },
     {
       "id": "zhihu-ios",
       "name": "知乎",
       "sourceNamespace": "zhihu",
-      "revision": 10,
+      "revision": 11,
       "category": "qa",
       "summary": "知乎推荐流、关注动态、热榜、搜索、问题与回答/专栏全文、收藏夹、用户动态与历史评论、一二级评论及互动动作",
       "capabilities": [
@@ -313,8 +313,8 @@
       "mediaHosts": [
         "pic*.zhimg.com"
       ],
-      "byteSize": 77076,
-      "sha256": "ea088fb42e516a07bf95b896e3d72f6f843241ae574c60318f77ac7193d8d7b0",
+      "byteSize": 78039,
+      "sha256": "27ecf88aa1a39b241e4a2efc58065a215659a703afc56bf505e7f722361e2205",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/zhihu-ios.json"
     }
   ]

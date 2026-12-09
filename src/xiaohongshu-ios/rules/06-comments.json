@@ -90,6 +90,12 @@
                 },
                 "attribute.ipLocation": {
                   "expr": "typeof c.ip_location==='string'&&c.ip_location.trim()?c.ip_location.trim().slice(0,64):undefined"
+                },
+                "attribute.isAuthor": {
+                  "expr": "Array.isArray(c.show_tags_v2)&&c.show_tags_v2.some(t=>t&&t.type==='is_author')?true:undefined"
+                },
+                "attribute.isPinned": {
+                  "expr": "Array.isArray(c.show_tags_v2)&&c.show_tags_v2.some(t=>t&&t.type==='user_top')?true:undefined"
                 }
               },
               "parent": {
@@ -156,6 +162,12 @@
                     },
                     "attribute.ipLocation": {
                       "expr": "typeof r.ip_location==='string'&&r.ip_location.trim()?r.ip_location.trim().slice(0,64):undefined"
+                    },
+                    "attribute.isAuthor": {
+                      "expr": "Array.isArray(r.show_tags_v2)&&r.show_tags_v2.some(t=>t&&t.type==='is_author')?true:undefined"
+                    },
+                    "attribute.isPinned": {
+                      "expr": "Array.isArray(r.show_tags_v2)&&r.show_tags_v2.some(t=>t&&t.type==='user_top')?true:undefined"
                     }
                   },
                   "parent": {

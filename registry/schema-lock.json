@@ -27,6 +27,7 @@
     "jd-ios@1": "e387f0324e54cad5e8a3e9e780cc5788bf3cdcdc88a201f18e998f4d4a0dc634",
     "jd-ios@2": "c7154713b2d4a99fe0845742b0704af520abdb45ad948191e39804c7f2f0b887",
     "meituan-ios@10": "c8d091d5d80f34f83d13b57c86dfdfe712d713d40791c9956d8f7cc0986c2e50",
+    "meituan-ios@11": "51268015bcf3c14088e90ce5a8907e431557a18e85a8a70fe212185e392b4a1a",
     "meituan-ios@2": "8fa884fa731db32f9e418f390f7510adc341362d5373d0325d591f56c14c1a77",
     "meituan-ios@3": "c5865533170cc3ce40321d047a363a3fd92dbd11a6772f8b837e4ede3d3e7ac1",
     "meituan-ios@4": "9c03e1a3a97f9c334c9d02c69bafb7f14b59be93bbe6db2bbc78332d775c52e4",
@@ -41,16 +42,19 @@
     "pinduoduo-ios@4": "5864e06a2e594703d23774d24748a662adaf0f8cbe3bfaf2ce13a1d8ac8971cd",
     "pinduoduo-ios@5": "2d66f561282facbf2d1a87e3390b6b1eebcd111f2f67560df5b70d24d0eae508",
     "pinduoduo-ios@6": "79a8d9be0b40b7ade46f07ab8e9298fd632d9b995c0422719e620930522318d6",
+    "pinduoduo-ios@7": "683671c5373e46dcac8e43477c66d23370c6eb11fb16c4f5cf1ad976304a3e31",
     "taobao-ios@1": "a2526f53e2ad51fbf027a982ca2e33fd47d3d4cbf13349f098a90137e6024877",
     "taobao-ios@2": "2ce8e4b5ed98c4ecc8528b7e9647b6ba25aeee839ebc4b73b6020561be9fb2ec",
     "taobao-ios@3": "bc36f7e604a5cc2b83238df1f532138b649a13da894ff2b5e0a8ac2ec7e6d3b4",
     "taobao-ios@4": "bde61f50f596271e4f886bfe05edd83c3062e198193a5fbfb0e38ca0a04cca95",
+    "taobao-ios@5": "8b0491d5fce5e08a68d0e8f1c0a3c806dde1a8505ce28ca2223c3d86e3a80456",
     "weibo-ios@1": "7198c20481f25d2e4b79c5144283e6d30031c1b96873974d28843bb055458d54",
     "weibo-ios@2": "82f752c0d6ca3f0928d3e2eb901110a0e55057b99563669c8c06946d37401180",
     "weibo-ios@3": "b27e8d1fe90d4a9caded13140cdbf2259fccdf2cc62850ce4f16c2bb0a899bc7",
     "weibo-ios@4": "991eec49d66458b0e9071ca5ba12bc20e30555f1e8b792bda630069e0e6b4c5b",
     "weibo-ios@5": "4974a8711be38a3894b4901e96aebcc85330461daf992d32a8473cfad3347b8c",
     "weibo-ios@6": "8f46713a3899e422a168fd019e2352f8de8348a9c2327395305819ec4828e592",
+    "weibo-ios@7": "9cdadad916222084a6a170d441248c937b28f73888a8839b82bde9ba57221f64",
     "xianyu-ios@1": "4ead1c9cd96ca4fdcd4794d3e02b04c8c6bee80f17eba6081e55371342879632",
     "xianyu-ios@2": "c8f0a46143e3d748a26689aabb5154923f09f2682ee73c5810aec32e8b1cbb01",
     "xianyu-ios@3": "1b684cb93c8182eed1d3a7a24a0b164725875d3665ca7e537bff83119e5c5548",
@@ -64,8 +68,10 @@
     "xiaohongshu-ios@20": "1371c3f44da1ed35b38356ac0210f32cc9e7e62948f161e5b67635b83ba493fd",
     "xiaohongshu-ios@21": "194bc4208701351ec2ae61a3fbe8a5c5ba0744fc8dbfd3c2e50e79a0305f94c7",
     "xiaohongshu-ios@22": "268b00e90d4fcd80fdbc18ba4bdd319c92f4edc5bea7d119152ff69e57c0e8ad",
+    "xiaohongshu-ios@23": "5bf48f089797005cfb961b02cd5d4cbdf457b5cc289c5d3cbaf59726b7364da0",
     "zhihu-ios@1": "0b768962e3106ad6d47df6b7245dc5ff56db23b0901f820d0e2d3423bec8e231",
     "zhihu-ios@10": "ea088fb42e516a07bf95b896e3d72f6f843241ae574c60318f77ac7193d8d7b0",
+    "zhihu-ios@11": "27ecf88aa1a39b241e4a2efc58065a215659a703afc56bf505e7f722361e2205",
     "zhihu-ios@2": "ae95d3096320f22bbd41465c6c57d155ba66733ea659bc1b27e83cc3a07fbfe2",
     "zhihu-ios@3": "2b36e7dc42446f3444ba7b77a6ff4ab5552baecf35f68fb49cefa922b55e897a",
     "zhihu-ios@4": "64ed400fd128fec7b8ca0e4d99dabdd24244d04a697f9050eddfa721daf384c7",
@@ -337,6 +343,16 @@
         "attribute.sku"
       ]
     },
+    "mapping.meituan.comment@v4": {
+      "sha256": "8f5cac1e850c9fe61c24ff3429759a8d765efd6dea7738216dbc8b448652c106",
+      "fields": [
+        "attribute.authorUserID",
+        "attribute.isPinned",
+        "attribute.likes",
+        "attribute.score",
+        "attribute.sku"
+      ]
+    },
     "mapping.meituan.detail@v1": {
       "sha256": "9dfe66b8c34ae5996ac25a800326930e5b5a21129888e2b4cccf11a8a2b38397",
       "fields": []
@@ -405,6 +421,16 @@
         "attribute.sku"
       ]
     },
+    "mapping.pinduoduo.comment@v4": {
+      "sha256": "14edeaac52f506bb7f98ca4146cd417bf0dbb54b589edbc534f64e2be4e7be0c",
+      "fields": [
+        "attribute.comments",
+        "attribute.isHot",
+        "attribute.likes",
+        "attribute.score",
+        "attribute.sku"
+      ]
+    },
     "mapping.pinduoduo.detail@v1": {
       "sha256": "3bbdd84b473753b88b82ba20ffc8b5b1c5351730dbe122df985b67947d4e4db9",
       "fields": []
@@ -452,6 +478,14 @@
         "attribute.sku"
       ]
     },
+    "mapping.taobao.comment@v3": {
+      "sha256": "0f8987e7bab6e40b2eb2696c5acab02f82c2a964c3426ca893dc561358d11819",
+      "fields": [
+        "attribute.isPinned",
+        "attribute.itemTitle",
+        "attribute.sku"
+      ]
+    },
     "mapping.taobao.detail@v1": {
       "sha256": "a63a4beb3f4cb77490087cfed74187070b83d1bc90cfb6307e4acd9c4b8a41de",
       "fields": []
@@ -495,6 +529,16 @@
       "fields": [
         "attribute.authorUserID",
         "attribute.ipLocation",
+        "attribute.likes"
+      ]
+    },
+    "mapping.weibo.comment@v3": {
+      "sha256": "8815d23a7cc7258ec30393c4d2aeaae7d5c3d38145eff1e16f760e658fe57423",
+      "fields": [
+        "attribute.authorLiked",
+        "attribute.authorUserID",
+        "attribute.ipLocation",
+        "attribute.isAuthor",
         "attribute.likes"
       ]
     },
@@ -607,6 +651,17 @@
         "attribute.likes"
       ]
     },
+    "mapping.xiaohongshu.comment@v4": {
+      "sha256": "2071f9de474f102dbe40a2195982324c81dd960884f2dd5a979a389044f81136",
+      "fields": [
+        "attribute.authorUserID",
+        "attribute.comments",
+        "attribute.ipLocation",
+        "attribute.isAuthor",
+        "attribute.isPinned",
+        "attribute.likes"
+      ]
+    },
     "mapping.xiaohongshu.detail@v1": {
       "sha256": "27f8b81c92f7b5df6bf11a877666ebc03691ee26402bbf148836b713c40aa877",
       "fields": []
@@ -709,6 +764,18 @@
         "attribute.authorUserID",
         "attribute.comments",
         "attribute.ipLocation",
+        "attribute.likes"
+      ]
+    },
+    "mapping.zhihu.comment@v2": {
+      "sha256": "72cfd48ad280e84e169c0d928c0b92f414d6adc4353a69ea9084270e1e885583",
+      "fields": [
+        "attribute.authorUserID",
+        "attribute.comments",
+        "attribute.ipLocation",
+        "attribute.isAuthor",
+        "attribute.isHot",
+        "attribute.isPinned",
         "attribute.likes"
       ]
     },

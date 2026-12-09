@@ -90,6 +90,15 @@
                 },
                 "attribute.ipLocation": {
                   "expr": "vars.ipOf(c)"
+                },
+                "attribute.isAuthor": {
+                  "expr": "c.is_author===true?true:undefined"
+                },
+                "attribute.isPinned": {
+                  "expr": "(c.is_author_top===true||c.top===true)?true:undefined"
+                },
+                "attribute.isHot": {
+                  "expr": "(c.hot===true||(Array.isArray(c.comment_tag)&&c.comment_tag.some(t=>t&&t.type==='hot')))?true:undefined"
                 }
               },
               "parent": {
@@ -150,6 +159,15 @@
                     },
                     "attribute.ipLocation": {
                       "expr": "vars.ipOf(r)"
+                    },
+                    "attribute.isAuthor": {
+                      "expr": "r.is_author===true?true:undefined"
+                    },
+                    "attribute.isPinned": {
+                      "expr": "(r.is_author_top===true||r.top===true)?true:undefined"
+                    },
+                    "attribute.isHot": {
+                      "expr": "(r.hot===true||(Array.isArray(r.comment_tag)&&r.comment_tag.some(t=>t&&t.type==='hot')))?true:undefined"
                     }
                   },
                   "parent": {

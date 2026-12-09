@@ -87,6 +87,15 @@
                 },
                 "attribute.ipLocation": {
                   "expr": "vars.ipOf(r)"
+                },
+                "attribute.isAuthor": {
+                  "expr": "r.is_author===true?true:undefined"
+                },
+                "attribute.isPinned": {
+                  "expr": "(r.is_author_top===true||r.top===true)?true:undefined"
+                },
+                "attribute.isHot": {
+                  "expr": "(r.hot===true||(Array.isArray(r.comment_tag)&&r.comment_tag.some(t=>t&&t.type==='hot')))?true:undefined"
                 }
               },
               "parent": {

@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "zhihu-ios",
   "name": "知乎",
-  "revision": 10,
+  "revision": 11,
   "sourceNamespace": "zhihu",
   "surface": "ios_app",
   "surfaces": [
@@ -51,7 +51,7 @@
     "comment": {
       "kind": "core.comment",
       "idPrefix": "comment:",
-      "version": 1,
+      "version": 2,
       "fields": {
         "attribute.authorUserID": {
           "kind": "text"
@@ -64,6 +64,15 @@
         },
         "attribute.ipLocation": {
           "kind": "text"
+        },
+        "attribute.isAuthor": {
+          "kind": "flag"
+        },
+        "attribute.isPinned": {
+          "kind": "flag"
+        },
+        "attribute.isHot": {
+          "kind": "flag"
         }
       }
     },

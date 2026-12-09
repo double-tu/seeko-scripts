@@ -55,6 +55,9 @@
             },
             "attribute.score": {
               "expr": "typeof c.order_comment_score === 'number' && c.order_comment_score > 0 ? vars._dec(c.order_comment_score) : undefined"
+            },
+            "attribute.isPinned": {
+              "expr": "c.e_top===true?true:undefined"
             }
           },
           "parent": {
