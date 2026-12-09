@@ -58,6 +58,7 @@
     "taobao-ios@3": "bc36f7e604a5cc2b83238df1f532138b649a13da894ff2b5e0a8ac2ec7e6d3b4",
     "taobao-ios@4": "bde61f50f596271e4f886bfe05edd83c3062e198193a5fbfb0e38ca0a04cca95",
     "taobao-ios@5": "8b0491d5fce5e08a68d0e8f1c0a3c806dde1a8505ce28ca2223c3d86e3a80456",
+    "wechat-mp-ios@1": "286515ce5fa0866af21f470de9e9aa91d9994e629552b3723d22eb5d3c8f8ad9",
     "weibo-ios@1": "7198c20481f25d2e4b79c5144283e6d30031c1b96873974d28843bb055458d54",
     "weibo-ios@2": "82f752c0d6ca3f0928d3e2eb901110a0e55057b99563669c8c06946d37401180",
     "weibo-ios@3": "b27e8d1fe90d4a9caded13140cdbf2259fccdf2cc62850ce4f16c2bb0a899bc7",
@@ -644,6 +645,18 @@
         "attribute.sales",
         "attribute.score",
         "attribute.shop"
+      ]
+    },
+    "mapping.wechat_mp.detail@v1": {
+      "sha256": "11499318be62e3508addecef0edd91aad751bf3a1d6f703c22f5acc089a6efc4",
+      "fields": []
+    },
+    "mapping.wechat_mp.post@v1": {
+      "sha256": "d1bc3f582bed79492d63b9bc4bd023418b1da63cd3f5cc86956dca5dd888143d",
+      "fields": [
+        "attribute.authorUserID",
+        "attribute.category",
+        "attribute.duration"
       ]
     },
     "mapping.weibo.comment@v1": {

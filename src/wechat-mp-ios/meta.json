@@ -1,0 +1,52 @@
+{
+  "format": "seeko.mapping/2",
+  "id": "wechat-mp-ios",
+  "name": "微信公众号",
+  "revision": 1,
+  "sourceNamespace": "wechat_mp",
+  "surface": "ios_app",
+  "surfaces": [
+    "ios_app"
+  ],
+  "media": {
+    "hosts": [
+      "mmbiz.qpic.cn",
+      "mmecoa.qpic.cn"
+    ]
+  },
+  "captureDowngrade": {
+    "blockQUIC": true,
+    "stripAltSvc": true
+  },
+  "models": {
+    "post": {
+      "kind": "core.post",
+      "idPrefix": "wxmp:",
+      "version": 1,
+      "fields": {
+        "attribute.authorUserID": {
+          "kind": "text"
+        },
+        "attribute.duration": {
+          "kind": "text"
+        },
+        "attribute.category": {
+          "kind": "text"
+        }
+      }
+    },
+    "detail": {
+      "kind": "wechat_mp.detail",
+      "idPrefix": "detail:"
+    }
+  },
+  "registry": {
+    "category": "reading",
+    "summary": "微信公众号文章无损采集：通过明文 HTTPS 元数据与逐段正文接口自动合并完整标题、公众号、发布时间、封面、原文链接与分段全文（不影响微信 mmtls 通道）",
+    "capabilities": [
+      "post",
+      "media"
+    ],
+    "status": "active"
+  }
+}

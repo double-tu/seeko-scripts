@@ -202,6 +202,29 @@
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/taobao-ios.json"
     },
     {
+      "id": "wechat-mp-ios",
+      "name": "微信公众号",
+      "sourceNamespace": "wechat_mp",
+      "revision": 1,
+      "category": "reading",
+      "summary": "微信公众号文章无损采集：通过明文 HTTPS 元数据与逐段正文接口自动合并完整标题、公众号、发布时间、封面、原文链接与分段全文（不影响微信 mmtls 通道）",
+      "capabilities": [
+        "post",
+        "media"
+      ],
+      "status": "active",
+      "captureHosts": [
+        "mp.weixin.qq.com"
+      ],
+      "mediaHosts": [
+        "mmbiz.qpic.cn",
+        "mmecoa.qpic.cn"
+      ],
+      "byteSize": 6831,
+      "sha256": "286515ce5fa0866af21f470de9e9aa91d9994e629552b3723d22eb5d3c8f8ad9",
+      "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/wechat-mp-ios.json"
+    },
+    {
       "id": "weibo-ios",
       "name": "微博",
       "sourceNamespace": "weibo",
