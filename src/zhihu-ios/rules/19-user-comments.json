@@ -61,6 +61,9 @@
             },
             "attribute.likes": {
               "expr": "vars._num(c.like_count)"
+            },
+            "attribute.comments": {
+              "expr": "typeof c.child_comment_count === 'number' && isFinite(c.child_comment_count) && c.child_comment_count >= 0 ? Math.round(c.child_comment_count) : undefined"
             }
           },
           "parent": {

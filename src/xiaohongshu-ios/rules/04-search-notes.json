@@ -56,6 +56,9 @@
             },
             "attribute.ipLocation": {
               "expr": "typeof n.ip_location==='string'&&n.ip_location.trim()?n.ip_location.trim().slice(0,64):undefined"
+            },
+            "attribute.authorUserID": {
+              "expr": "(n.user && (n.user.userid || n.user.user_id || n.user.id)) ? String(n.user.userid || n.user.user_id || n.user.id) : undefined"
             }
           }
         },

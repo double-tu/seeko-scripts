@@ -17,7 +17,7 @@
       "expr": "(u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/\\/w\\.h\\//, '/'); if (!/^https?:\\/\\//.test(c)) return undefined; return c; })"
     },
     "items": {
-      "expr": "(() => { const out = [], seen = {}; const list = Array.isArray(input.response.json.data) ? input.response.json.data : []; for (const it of list) { if (!it || typeof it !== 'object') continue; const id = it._id || it.id; const title = vars._strip(it.title || ''); if (!id || !title || seen[String(id)]) continue; seen[String(id)] = 1; const sub = it.subTitleArea && typeof it.subTitleArea === 'object' ? Object.values(it.subTitleArea).map(v => typeof v === 'string' ? vars._strip(v) : '').filter(Boolean).join(' · ') : ''; out.push({ id: String(id), title, cat: it._type || undefined, body: sub || undefined, img: vars._cleanUrl(it.imageUrl) }); } return out; })()"
+      "expr": "(() => { const out = [], seen = {}; const list = Array.isArray(input.response.json.data) ? input.response.json.data : []; for (const it of list) { if (!it || typeof it !== 'object') continue; const id = it._id || it.id; const title = vars._strip(it.title || ''); if (!id || !title || seen[String(id)]) continue; seen[String(id)] = 1; const sub = it.subTitleArea && typeof it.subTitleArea === 'object' ? Object.values(it.subTitleArea).map(v => typeof v === 'string' ? vars._strip(v) : '').filter(Boolean).join(' · ') : ''; const _ap = it.mge && it.mge.avg_price; const price = (typeof _ap === 'number' && isFinite(_ap) && _ap > 0) ? String(Number(_ap.toFixed(2))) : (typeof _ap === 'string' && /^\\d+(?:\\.\\d+)?$/.test(_ap.trim()) && Number(_ap.trim()) > 0 ? _ap.trim() : undefined); out.push({ id: String(id), title, price, cat: it._type || undefined, body: sub || undefined, img: vars._cleanUrl(it.imageUrl) }); } return out; })()"
     }
   },
   "each": [
@@ -46,6 +46,9 @@
             },
             "media": {
               "expr": "it.img ? [{ id: 'cover:guess:' + it.id, kind: 'image', role: 'cover', url: it.img }] : undefined"
+            },
+            "attribute.price": {
+              "expr": "it.price"
             }
           }
         },

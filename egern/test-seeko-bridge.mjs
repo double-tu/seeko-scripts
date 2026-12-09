@@ -458,6 +458,60 @@ async function runTests() {
   // Check pathTemplate matched only /questions/12345/feeds
   assert.ok(v2Drain.entries[3].request.url.endsWith("/questions/12345/feeds"));
 
+  // 14. JSON POST body recursive sanitization + gRPC binary POST request body capture
+  const v3Storage = createMockStorage();
+  const v3Env = {
+    BRIDGE_TOKEN: token,
+    ENDPOINTS_JSON: JSON.stringify([
+      { host: "m.ctrip.com", method: "POST", path: "/restapi/soa2/31454/fetchHotelInfoList", statuses: [200], responseMode: "json" },
+      { host: "grpc.biliapi.net", method: "POST", path: "/bilibili.main.community.reply.v1.Reply/MainList", statuses: [200], responseMode: "binary" },
+    ]),
+  };
+  await callBridge(makeResponseCtx(v3Storage, v3Env, {
+    method: "POST",
+    url: "https://m.ctrip.com/restapi/soa2/31454/fetchHotelInfoList",
+    reqContentType: "application/json; charset=utf-8",
+    reqBody: JSON.stringify({
+      head: { cid: "123", auth: "LEAKED_AUTH", sauth: "LEAKED_SAUTH", ctok: "LEAKED_CTOK", sid: "LEAKED_SID" },
+      searchInfo: { destinationInfo: { cityName: "深圳", destinationName: "深圳前海" } },
+    }),
+    body: { data: { hotelList: [{ hotelId: "1" }] } },
+  }));
+  const grpcReqBytes = new Uint8Array([0x00, 0x00, 0x00, 0x00, 0x03, 0x08, 0x96, 0x01]);
+  const grpcResBytes = new Uint8Array([0x00, 0x00, 0x00, 0x00, 0x02, 0x08, 0x01]);
+  await callBridge({
+    storage: v3Storage,
+    env: v3Env,
+    request: {
+      method: "POST",
+      url: "https://grpc.biliapi.net/bilibili.main.community.reply.v1.Reply/MainList",
+      headers: makeHeaders({ "Content-Type": "application/grpc" }),
+      async bytes() { return grpcReqBytes; },
+    },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "application/grpc" }),
+      async bytes() { return grpcResBytes; },
+    },
+  });
+  const v3Drain = JSON.parse((await callBridge(makeControlCtx(v3Storage, v3Env, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=10", token,
+  }))).body);
+  assert.equal(v3Drain.entries.length, 2, "JSON POST + gRPC POST should both be captured");
+  const parsedSanitizedReq = JSON.parse(v3Drain.entries[0].request.postData.text);
+  assert.equal(parsedSanitizedReq.head.cid, "123");
+  assert.equal(parsedSanitizedReq.head.auth, undefined);
+  assert.equal(parsedSanitizedReq.head.sauth, undefined);
+  assert.equal(parsedSanitizedReq.head.ctok, undefined);
+  assert.equal(parsedSanitizedReq.head.sid, undefined);
+  assert.equal(parsedSanitizedReq.searchInfo.destinationInfo.cityName, "深圳");
+  assert.equal(v3Drain.entries[1].request.postData?.mimeType, "application/grpc");
+  assert.equal(v3Drain.entries[1].request.postData?.encoding, "base64");
+  assert.deepEqual(
+    Array.from(Buffer.from(v3Drain.entries[1].request.postData.text, "base64")),
+    Array.from(grpcReqBytes),
+  );
+
   console.log("ALL_EGERN_BRIDGE_JS_TESTS_PASSED");
 }
 

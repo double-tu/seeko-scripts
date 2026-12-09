@@ -185,7 +185,7 @@
             "attribute.ipLocation": {
               "expr": "r.ipLocation"
             },
-            "attribute.rate": {
+            "attribute.score": {
               "expr": "r.rate"
             }
           },

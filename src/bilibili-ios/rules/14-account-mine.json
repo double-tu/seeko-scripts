@@ -1,0 +1,58 @@
+{
+  "id": "account-mine",
+  "match": {
+    "input": "http.canonical",
+    "host": "app.bilibili.com",
+    "method": "GET",
+    "path": "/x/v2/account/mine",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "me": {
+      "expr": "(() => { const d = input.response.json && input.response.json.data; if (!d || !d.mid || !d.name) return []; const id = String(d.mid); const name = String(d.name).trim(); if (!name) return []; let face = typeof d.face === 'string' ? d.face.trim().split('?')[0] : ''; if (face.startsWith('//')) face = 'https:' + face; if (face.startsWith('http://')) face = 'https://' + face.slice(7); const media = face.startsWith('https://') ? [{ id: 'avatar:' + id, kind: 'image', role: 'avatar', url: face }] : undefined; const body = [d.level !== undefined ? ('LV' + d.level) : '', typeof d.follower === 'number' ? ('粉丝 ' + d.follower) : '', typeof d.following === 'number' ? ('关注 ' + d.following) : '', typeof d.dynamic === 'number' ? ('动态 ' + d.dynamic) : ''].filter(Boolean).join(' · ') || name; return [{ id, name, body, media, url: 'https://space.bilibili.com/' + id }]; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.me"
+      },
+      "as": "u",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'up:' + u.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "u.name"
+            },
+            "body": {
+              "expr": "u.body",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "u.name"
+            },
+            "canonicalURL": {
+              "expr": "u.url"
+            },
+            "media": {
+              "expr": "u.media"
+            },
+            "attribute.category": {
+              "expr": "'个人主页'"
+            },
+            "attribute.authorUserID": {
+              "expr": "u.id"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -60,9 +60,6 @@
             "attribute.duration": {
               "expr": "it.duration"
             },
-            "attribute.viewsTip": {
-              "expr": "it.viewsTip"
-            },
             "attribute.views": {
               "expr": "it.views"
             },

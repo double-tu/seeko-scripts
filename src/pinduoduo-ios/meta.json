@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "pinduoduo-ios",
   "name": "拼多多",
-  "revision": 4,
+  "revision": 5,
   "sourceNamespace": "pinduoduo",
   "surface": "ios_app",
   "surfaces": [
@@ -70,7 +70,7 @@
     "comment": {
       "kind": "core.comment",
       "idPrefix": "pdd-review:",
-      "version": 2,
+      "version": 3,
       "fields": {
         "attribute.sku": {
           "kind": "text"
@@ -79,6 +79,9 @@
           "kind": "decimal"
         },
         "attribute.likes": {
+          "kind": "number"
+        },
+        "attribute.comments": {
           "kind": "number"
         }
       }

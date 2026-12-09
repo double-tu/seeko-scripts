@@ -67,6 +67,9 @@
             },
             "attribute.ipLocation": {
               "expr": "(n.content_end_info && typeof n.content_end_info.ip_info === 'string' && n.content_end_info.ip_info.trim()) ? n.content_end_info.ip_info.trim().slice(0, 64) : undefined"
+            },
+            "publishedAt": {
+              "expr": "(() => { const t = n.created_time ?? n.created ?? n.updated_time; if (typeof t === 'number' && isFinite(t) && t > 1000000000) return t > 1e12 ? Math.floor(t / 1000) : Math.floor(t); const txt = n.content_end_info && (n.content_end_info.create_time_text || n.content_end_info.update_time_text); if (typeof txt === 'string') { const m = /(\\d{4})-(\\d{2})-(\\d{2})\\s+(\\d{2}):(\\d{2})(?::(\\d{2}))?/.exec(txt); if (m) return m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':' + (m[6] || '00') + '+08:00'; } return undefined; })()"
             }
           }
         },

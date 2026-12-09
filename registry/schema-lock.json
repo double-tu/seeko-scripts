@@ -6,18 +6,21 @@
     "bilibili-ios@3": "3f39f2f1ad14bf9eeb890676ae2de8c3f411640a6bdda4e163390c3492bd3c34",
     "bilibili-ios@4": "4d80a62d403e105dbccb81b62d4c5cd1c8f59031bcd5868a6047f82c446f3faf",
     "bilibili-ios@5": "0d450f865df492642df783e971bde33ad429b6e3543c21a80a887414238c84f4",
+    "bilibili-ios@6": "9363600d675e8c9d826cc2f0f5ebb28cc100ed157fd10a41e75c1993daedb270",
     "ctrip-ios@1": "84011c42a7ec1fbbe1fcd6a3287ca1d5b76a38bc086a63fbe1cc2b8f3ea64085",
     "ctrip-ios@2": "d49c53598a4f1770beb16cef59ca115f2902a3dcd53983e4d14de7bde088b604",
     "ctrip-ios@3": "ebdcc076445bbd1d947dfe5cb0c24937e6d89ff9af3b1f8696ba85a74bc82b95",
     "ctrip-ios@4": "c5ffb80db48b6ce8636bf5f95812e6a2589287d58cfa7f22b230118ef4ac8750",
     "ctrip-ios@5": "c4ac2f89aa64cbcad233d78e25f358ee5f07f29db37abed0d507492e8595da45",
     "ctrip-ios@6": "e497625c15b9fb27b33e648851c60c98afa765aac410d35df284286709fd48c1",
+    "ctrip-ios@7": "c1f6abe1323a3a5c181d657974408bef2feaa4c0ad798a14885fc1f327aa6fb2",
     "dianping-ios@1": "e6646d0cccf6c30396a609e4707fd48ce2dd7bf82097977f99fa9ced9336eb0e",
     "dianping-ios@2": "961db2f088a09b68b35b16b2121178bd6be6d313fb461fdb0ca500fce17c6c3b",
     "dianping-ios@3": "c859c34edf1449750263e9622d461cdb18ecc6ccee2d78929ac4a86ba67a5e8c",
     "dianping-ios@4": "5625310c4c79f0fbdef88d0013fc9ab4d82137ddfcb320507ba065f792e3e4d7",
     "dianping-ios@5": "0611c8a03f93c9402b02bf3f253358347b4777971c03c56b2858b8b7fb6918a1",
     "dianping-ios@6": "7750330659e7213db009e3152a72b99aba0ca5bd969d27b7618b476ca4f869e9",
+    "dianping-ios@7": "663e1451b8a0bc150e1dabe36cb41d1820c6750865e58e8bbfe16c589029e5ba",
     "jd-ios@1": "e387f0324e54cad5e8a3e9e780cc5788bf3cdcdc88a201f18e998f4d4a0dc634",
     "meituan-ios@2": "8fa884fa731db32f9e418f390f7510adc341362d5373d0325d591f56c14c1a77",
     "meituan-ios@3": "c5865533170cc3ce40321d047a363a3fd92dbd11a6772f8b837e4ede3d3e7ac1",
@@ -26,13 +29,16 @@
     "meituan-ios@6": "cdc7e2ae906822760d51b4c62d0ff3e714d0747f5f76c92fe3b4ed18cdaeb5ec",
     "meituan-ios@7": "9755ede2b29ea2199dbab6aa6bb3abe7433900983e6ad3f5594abac9c083e096",
     "meituan-ios@8": "6bc66ed12492de94e1849a909da7dccbb312d51f6b0a70e8e80df21d9dbeaee0",
+    "meituan-ios@9": "bc1c867e45ebbcc5ca52ecc996f6129400b98fe8d832f13fd21dc5b8c1e0cdbd",
     "pinduoduo-ios@1": "cd55bc1531e2789dd2e36557c9e5191fad5120424d6fda0fe7af68e9ce95e962",
     "pinduoduo-ios@2": "bc7b44c7a7ed3b2b4a4e71014899170e2a184e2cf181e7a86fa5e68446093939",
     "pinduoduo-ios@3": "2083ef9ae5712c54698309d52b8fe06c5fedbbddb5f2498b9a91995923d90c02",
     "pinduoduo-ios@4": "5864e06a2e594703d23774d24748a662adaf0f8cbe3bfaf2ce13a1d8ac8971cd",
+    "pinduoduo-ios@5": "2d66f561282facbf2d1a87e3390b6b1eebcd111f2f67560df5b70d24d0eae508",
     "taobao-ios@1": "a2526f53e2ad51fbf027a982ca2e33fd47d3d4cbf13349f098a90137e6024877",
     "taobao-ios@2": "2ce8e4b5ed98c4ecc8528b7e9647b6ba25aeee839ebc4b73b6020561be9fb2ec",
     "taobao-ios@3": "bc36f7e604a5cc2b83238df1f532138b649a13da894ff2b5e0a8ac2ec7e6d3b4",
+    "taobao-ios@4": "bde61f50f596271e4f886bfe05edd83c3062e198193a5fbfb0e38ca0a04cca95",
     "weibo-ios@1": "7198c20481f25d2e4b79c5144283e6d30031c1b96873974d28843bb055458d54",
     "weibo-ios@2": "82f752c0d6ca3f0928d3e2eb901110a0e55057b99563669c8c06946d37401180",
     "weibo-ios@3": "b27e8d1fe90d4a9caded13140cdbf2259fccdf2cc62850ce4f16c2bb0a899bc7",
@@ -42,6 +48,7 @@
     "xianyu-ios@1": "4ead1c9cd96ca4fdcd4794d3e02b04c8c6bee80f17eba6081e55371342879632",
     "xianyu-ios@2": "c8f0a46143e3d748a26689aabb5154923f09f2682ee73c5810aec32e8b1cbb01",
     "xianyu-ios@3": "1b684cb93c8182eed1d3a7a24a0b164725875d3665ca7e537bff83119e5c5548",
+    "xianyu-ios@4": "15012726c94c1b0cfa69fbf94ffe507ce3b9c7d496f1a88f2879516388ccd12d",
     "xiaohongshu-ios@14": "2916dce42ad1deec15fe8d03eed2894fddfd5cb4fc9ca284c21f4dbb7edfd036",
     "xiaohongshu-ios@15": "0d6c526958ae378159e50a3074732803ae3193123618f8654e7f43dbc265e498",
     "xiaohongshu-ios@16": "da7f3c07f48c437be90d1af7cc14c9eb125af18e0801ff5bf2c5d7857d4d30bd",
@@ -50,6 +57,7 @@
     "xiaohongshu-ios@19": "9841c90ef71729a6be20fed5d53e8acca1cd6f319273af82aa217d23bedab366",
     "xiaohongshu-ios@20": "1371c3f44da1ed35b38356ac0210f32cc9e7e62948f161e5b67635b83ba493fd",
     "xiaohongshu-ios@21": "194bc4208701351ec2ae61a3fbe8a5c5ba0744fc8dbfd3c2e50e79a0305f94c7",
+    "xiaohongshu-ios@22": "268b00e90d4fcd80fdbc18ba4bdd319c92f4edc5bea7d119152ff69e57c0e8ad",
     "zhihu-ios@1": "0b768962e3106ad6d47df6b7245dc5ff56db23b0901f820d0e2d3423bec8e231",
     "zhihu-ios@2": "ae95d3096320f22bbd41465c6c57d155ba66733ea659bc1b27e83cc3a07fbfe2",
     "zhihu-ios@3": "2b36e7dc42446f3444ba7b77a6ff4ab5552baecf35f68fb49cefa922b55e897a",
@@ -57,7 +65,8 @@
     "zhihu-ios@5": "e9c816983093578bfdc1a0b27df4900be1224f08100b4b14c909d5ae8dd7d9fb",
     "zhihu-ios@6": "c7e36ed5cc497b77da31d0e84614f1399dea3cffd39ad9327a30ad35ad0166c5",
     "zhihu-ios@7": "8d292eb300fb1b360e9df2dac07bc87eac8199afd7dc393d5cb11d92032dacc6",
-    "zhihu-ios@8": "ad63f354bcf70f77e31bedcd23cdfcb59d38119024b45e2e2796bf2d873db8f1"
+    "zhihu-ios@8": "ad63f354bcf70f77e31bedcd23cdfcb59d38119024b45e2e2796bf2d873db8f1",
+    "zhihu-ios@9": "1904d3a8af8ad875863bd56cfb74b891e15ce33570c85c9cbed72a1ccff9b658"
   },
   "models": {
     "mapping.bilibili.comment@v1": {
@@ -101,6 +110,18 @@
         "attribute.ipLocation",
         "attribute.views",
         "attribute.viewsTip"
+      ]
+    },
+    "mapping.bilibili.post@v3": {
+      "sha256": "b5a9f130815c8fa1e6a237cf12807f08c9eb8ee325bc57079c4d9b082ee58c5c",
+      "fields": [
+        "attribute.authorUserID",
+        "attribute.category",
+        "attribute.danmaku",
+        "attribute.duration",
+        "attribute.ipLocation",
+        "attribute.likes",
+        "attribute.views"
       ]
     },
     "mapping.bilibili.search@v1": {
@@ -205,6 +226,22 @@
       "sha256": "be30ebc4ac89a7e3d91f7de958aacbe6dee447b534ef51ba59300495bc81eb9b",
       "fields": [
         "attribute.address",
+        "attribute.category",
+        "attribute.collects",
+        "attribute.comments",
+        "attribute.likes",
+        "attribute.originalPrice",
+        "attribute.price",
+        "attribute.sales",
+        "attribute.score",
+        "attribute.shop"
+      ]
+    },
+    "mapping.dianping.post@v4": {
+      "sha256": "ca594e462aee65b2f479cc964854d44fbd88cdd058594a6b95d2e15ea8b7bdce",
+      "fields": [
+        "attribute.address",
+        "attribute.authorUserID",
         "attribute.category",
         "attribute.collects",
         "attribute.comments",
@@ -352,6 +389,15 @@
         "attribute.sku"
       ]
     },
+    "mapping.pinduoduo.comment@v3": {
+      "sha256": "8f965c6350f1647375fa3263a5e5ba6dadf1b6ee0963ab1df95a6014a8ecad26",
+      "fields": [
+        "attribute.comments",
+        "attribute.likes",
+        "attribute.score",
+        "attribute.sku"
+      ]
+    },
     "mapping.pinduoduo.detail@v1": {
       "sha256": "3bbdd84b473753b88b82ba20ffc8b5b1c5351730dbe122df985b67947d4e4db9",
       "fields": []
@@ -387,6 +433,13 @@
     },
     "mapping.taobao.comment@v1": {
       "sha256": "624474c2902c8ed63a8848f74d12a69b06f5335da38074988d635e273184fecf",
+      "fields": [
+        "attribute.itemTitle",
+        "attribute.sku"
+      ]
+    },
+    "mapping.taobao.comment@v2": {
+      "sha256": "cbebc414d81f2876525c7326c63453415c3fc863e9952481f24a87caa35c2d30",
       "fields": [
         "attribute.itemTitle",
         "attribute.sku"
@@ -487,6 +540,13 @@
         "attribute.rate"
       ]
     },
+    "mapping.xianyu.comment@v2": {
+      "sha256": "ade960c7375223c82517d7d32a4acadfd7551939724673af1ca8a8151cffa3a1",
+      "fields": [
+        "attribute.ipLocation",
+        "attribute.score"
+      ]
+    },
     "mapping.xianyu.detail@v1": {
       "sha256": "cebadbcbdf2d9418f1e13abf0d0944462e795cc81f38280f5c6e66b4acb9b47e",
       "fields": []
@@ -515,6 +575,12 @@
     },
     "mapping.xianyu.user@v1": {
       "sha256": "434b0979bf6a141572147f2965fdac68f381ebcdee3b88ebbfb7e835aa662779",
+      "fields": [
+        "attribute.domain"
+      ]
+    },
+    "mapping.xianyu.user@v2": {
+      "sha256": "91a3b72b3022dae8e3167d9a661c9a2a80f4263276dd2414c98e8976bc9bbed6",
       "fields": [
         "attribute.domain"
       ]
@@ -576,6 +642,22 @@
         "attribute.views"
       ]
     },
+    "mapping.xiaohongshu.post@v5": {
+      "sha256": "7cc8f3c10c670fcd89ef9509b51cea50a002a97a5e8c00255b17d47940b93dc4",
+      "fields": [
+        "attribute.authorUserID",
+        "attribute.collects",
+        "attribute.comments",
+        "attribute.ipLocation",
+        "attribute.likes",
+        "attribute.price",
+        "attribute.sales",
+        "attribute.shares",
+        "attribute.viewerCollected",
+        "attribute.viewerLiked",
+        "attribute.views"
+      ]
+    },
     "mapping.xiaohongshu.profile@v1": {
       "sha256": "be58b13db5f32f41365310ebc51e2e1f9b6720dc0fbcd14bf10990c15a676b22",
       "fields": []
@@ -590,6 +672,13 @@
     },
     "mapping.xiaohongshu.summary@v1": {
       "sha256": "cf38c5f090dd6fdb0ff078e65b6ec587447ae5bc60954798ebd7de589ea6b7b9",
+      "fields": [
+        "attribute.searchQuery",
+        "attribute.sourceDescription"
+      ]
+    },
+    "mapping.xiaohongshu.summary@v2": {
+      "sha256": "7584261f5c579ff7576f1967f597a92d8d67217d5a6d3ec251b1d508a320ea5b",
       "fields": [
         "attribute.searchQuery",
         "attribute.sourceDescription"

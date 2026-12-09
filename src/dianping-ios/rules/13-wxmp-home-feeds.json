@@ -17,7 +17,7 @@
       "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
     },
     "items": {
-      "expr": "(() => { const out = [], seen = {}; const raw = (input.response.json && input.response.json.result && Array.isArray(input.response.json.result.feedsItems)) ? input.response.json.result.feedsItems : []; for (const it of raw) { if (!it || !it.bizId || !it.title) continue; const id = String(it.bizId); if (seen[id]) continue; seen[id] = 1; const poi = it.feedsRelationPoi || {}; const deal = it.feedsDeal || {}; const ugc = it.feedsUgc || {}; const price = vars._dec(deal.dealSalePrice || poi.avgPrice); const originalPrice = vars._dec(deal.dealMarketPrice); const likes = (typeof ugc.likeCount === 'number' && isFinite(ugc.likeCount) && ugc.likeCount >= 0) ? Math.trunc(ugc.likeCount) : undefined; const score = vars._dec(poi.shopPower); const img = vars._cleanUrl(it.feedsImage && it.feedsImage.picKey); const body = [poi.shopName, price ? ('¥' + price) : '', deal.dealMarketPrice ? ('原价 ¥' + deal.dealMarketPrice) : '', poi.regionName, poi.distance, poi.inRankText].filter(Boolean).join(' · ') || undefined; out.push({ id, title: it.title, shopName: poi.shopName || undefined, price, originalPrice, likes, score, cat: poi.categoryName || (deal.dealId ? '团购套餐' : '探店推荐'), addr: poi.regionName || undefined, body, img }); } return out; })()"
+      "expr": "(() => { const out = [], seen = {}; const raw = (input.response.json && input.response.json.result && Array.isArray(input.response.json.result.feedsItems)) ? input.response.json.result.feedsItems : []; for (const it of raw) { if (!it || !it.bizId || !it.title) continue; const id = String(it.bizId); if (seen[id]) continue; seen[id] = 1; const poi = it.feedsRelationPoi || {}; const deal = it.feedsDeal || {}; const ugc = it.feedsUgc || {}; const price = vars._dec(deal.dealSalePrice || poi.avgPrice); const originalPrice = vars._dec(deal.dealMarketPrice); const likes = (typeof ugc.likeCount === 'number' && isFinite(ugc.likeCount) && ugc.likeCount >= 0) ? Math.trunc(ugc.likeCount) : undefined; const score = vars._dec(poi.shopPower); const img = vars._cleanUrl(it.feedsImage && it.feedsImage.picKey); const body = [poi.shopName, price ? ('¥' + price) : '', deal.dealMarketPrice ? ('原价 ¥' + deal.dealMarketPrice) : '', poi.regionName, poi.distance, poi.inRankText].filter(Boolean).join(' · ') || undefined; const uid = (ugc.userId || it.userId) ? String(ugc.userId || it.userId) : undefined; out.push({ id, uid, title: it.title, shopName: poi.shopName || undefined, price, originalPrice, likes, score, cat: poi.categoryName || (deal.dealId ? '团购套餐' : '探店推荐'), addr: poi.regionName || undefined, body, img }); } return out; })()"
     }
   },
   "each": [
@@ -64,6 +64,9 @@
             },
             "media": {
               "expr": "it.img ? [{ id: 'cover:wxfeed:' + it.id, kind: 'image', role: 'cover', url: it.img }] : undefined"
+            },
+            "attribute.authorUserID": {
+              "expr": "it.uid"
             }
           }
         },

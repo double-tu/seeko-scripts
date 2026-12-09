@@ -18,6 +18,9 @@
     },
     "hotels": {
       "expr": "(() => { const out = [], seen = {}; const list = (input.response.json && input.response.json.data && input.response.json.data.hotelListInfo && Array.isArray(input.response.json.data.hotelListInfo.hotelInfoList)) ? input.response.json.data.hotelListInfo.hotelInfoList : []; for (const h of list) { const base = h && h.baseInfo; const ui = h && h.baseUIInfo; const name = ui && ui.name && ui.name.hotelName; const id = String((base && (base.hotelId || base.masterHotelId)) || ''); if (!id || !name || seen[id]) continue; seen[id] = 1; const ci = ui && ui.commentInfo; const score = vars._dec(ci && ci.score); const price = vars._dec(h && h.priceInfo && h.priceInfo.price); const pos = ui && ui.distanceAndPosition && ui.distanceAndPosition.distanceAndPosition; const city = base && base.hotelCoordinate && base.hotelCoordinate.cityName; const sp = ui && ui.oneSentenceSellPoint && ui.oneSentenceSellPoint.sellingPointSentence; const tags = (h && h.tagInfo && Array.isArray(h.tagInfo.serviceTagList)) ? h.tagInfo.serviceTagList.map(t => t && t.title).filter(Boolean).slice(0, 4).join(' · ') : ''; const mediaList = (h && h.imageInfo && Array.isArray(h.imageInfo.mediaList)) ? h.imageInfo.mediaList : []; const img = vars._cleanUrl(mediaList[0] && mediaList[0].imageUrl); const body = [score ? (score + '分' + (ci && ci.scoreLevelDesc ? (' ' + ci.scoreLevelDesc) : '')) : '', ci && ci.commentCountDesc, price ? ('¥' + price + '起') : '', pos, sp, tags].filter(Boolean).join(' · ') || undefined; out.push({ id, name, score, price, city: city || undefined, addr: pos || undefined, body, img }); } return out; })()"
+    },
+    "query": {
+      "expr": "(() => { const d = input.request.json && input.request.json.searchInfo && input.request.json.searchInfo.destinationInfo; const q = d && (d.destinationName || d.cityName); if (typeof q === 'string' && q.trim()) return q.trim(); return (vars.hotels && vars.hotels.length && vars.hotels[0].city) ? vars.hotels[0].city : undefined; })()"
     }
   },
   "each": [
@@ -85,7 +88,7 @@
       "collection": {
         "model": "search",
         "id": {
-          "expr": "'wxmp-hotel'"
+          "expr": "vars.query ? ('wxmp-hotel:' + vars.query) : 'wxmp-hotel'"
         }
       },
       "runID": {
@@ -94,6 +97,9 @@
       "pageContext": {
         "kind": "search",
         "title": "携程小程序酒店列表"
+      },
+      "queryText": {
+        "expr": "vars.query"
       }
     }
   ]

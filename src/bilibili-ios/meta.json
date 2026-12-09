@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "bilibili-ios",
   "name": "哔哩哔哩",
-  "revision": 5,
+  "revision": 6,
   "sourceNamespace": "bilibili",
   "surface": "ios_app",
   "surfaces": [
@@ -25,15 +25,12 @@
     "post": {
       "kind": "core.post",
       "idPrefix": "bilibili:",
-      "version": 2,
+      "version": 3,
       "fields": {
         "attribute.category": {
           "kind": "text"
         },
         "attribute.duration": {
-          "kind": "text"
-        },
-        "attribute.viewsTip": {
           "kind": "text"
         },
         "attribute.views": {
@@ -44,6 +41,12 @@
         },
         "attribute.ipLocation": {
           "kind": "text"
+        },
+        "attribute.authorUserID": {
+          "kind": "text"
+        },
+        "attribute.likes": {
+          "kind": "number"
         }
       }
     },

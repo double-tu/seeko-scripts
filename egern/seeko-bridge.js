@@ -15,7 +15,7 @@
 
 const PROTOCOL = "seeko.bridge/1";
 const PROVIDER = "egern";
-const SCRIPT_VERSION = "2026-12-08.3";
+const SCRIPT_VERSION = "2026-12-09.1";
 const BRIDGE_HOST = "bridge.seeko.internal";
 const META_KEY = "seeko_bridge_meta_v1";
 const ITEM_KEY_PREFIX = "seeko_bridge_item_v1_";
@@ -78,6 +78,7 @@ const SENSITIVE_PARAM_TOKENS = [
   "x-b3",
   "x-sign",
   "sid",
+  "ctok",
   "device_id",
   "did",
 ];
@@ -406,18 +407,22 @@ async function handleCaptureResponse(ctx, parsed) {
     requestObj.headers = [{ name: "User-Agent", value: ua }];
   }
 
-  // Capture bounded sanitized POST/PUT/PATCH body (both JSON and form-urlencoded) for action & query rules.
+  // Capture bounded sanitized POST/PUT/PATCH body (JSON, form-urlencoded, and gRPC/protobuf) for action & query rules.
   // Guarded independently so an unreadable/consumed request stream in `http_response` never drops the response.
   if (method === "POST" || method === "PUT" || method === "PATCH") {
     try {
       const reqType = getHeader(ctx.request.headers, "content-type").toLowerCase();
+      const reqMime = reqType ? reqType.split(";")[0].trim() : "";
       if (reqType.includes("application/json")) {
         const reqText = await readRequestText(ctx.request);
-        if (reqText && utf8ByteLength(reqText) <= 16_384 && isValidJSON(reqText)) {
-          requestObj.postData = {
-            mimeType: "application/json",
-            text: reqText,
-          };
+        if (reqText && utf8ByteLength(reqText) <= 16_384) {
+          const sanitizedJson = sanitizeJsonBody(reqText);
+          if (sanitizedJson) {
+            requestObj.postData = {
+              mimeType: "application/json",
+              text: sanitizedJson,
+            };
+          }
         }
       } else if (reqType.includes("application/x-www-form-urlencoded")) {
         const reqText = await readRequestText(ctx.request);
@@ -429,6 +434,19 @@ async function handleCaptureResponse(ctx, parsed) {
               text: sanitizedForm,
             };
           }
+        }
+      } else if (
+        reqMime.startsWith("application/grpc") ||
+        reqMime === "application/x-protobuf" ||
+        reqMime === "application/protobuf"
+      ) {
+        const reqBytes = await readResponseBytes(ctx.request);
+        if (reqBytes && reqBytes.length > 0 && reqBytes.length <= 16_384) {
+          requestObj.postData = {
+            mimeType: reqMime,
+            encoding: "base64",
+            text: encodeBase64Bytes(reqBytes),
+          };
         }
       }
     } catch (_reqErr) {
@@ -606,6 +624,28 @@ function findMatchingEndpoint(endpoints, method, host, path, status) {
     return rule;
   }
   return null;
+}
+
+function sanitizeJsonValue(value, depth = 0) {
+  if (depth > 24 || value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeJsonValue(item, depth + 1));
+  }
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (isSensitiveParam(k)) continue;
+    out[k] = sanitizeJsonValue(v, depth + 1);
+  }
+  return out;
+}
+
+function sanitizeJsonBody(rawJson) {
+  try {
+    const parsed = JSON.parse(rawJson);
+    return JSON.stringify(sanitizeJsonValue(parsed, 0));
+  } catch (_err) {
+    return null;
+  }
 }
 
 function sanitizeFormBody(rawForm) {

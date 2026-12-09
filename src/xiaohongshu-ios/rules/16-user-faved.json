@@ -73,6 +73,9 @@
             },
             "attribute.viewerCollected": {
               "expr": "n.infavs === false ? undefined : true"
+            },
+            "attribute.authorUserID": {
+              "expr": "(n.user && (n.user.userid || n.user.user_id || n.user.id)) ? String(n.user.userid || n.user.user_id || n.user.id) : undefined"
             }
           }
         },

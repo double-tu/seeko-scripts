@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "xianyu-ios",
   "name": "闲鱼",
-  "revision": 3,
+  "revision": 4,
   "sourceNamespace": "xianyu",
   "surface": "ios_app",
   "surfaces": [
@@ -65,12 +65,12 @@
     "comment": {
       "kind": "core.comment",
       "idPrefix": "xianyu-rate:",
-      "version": 1,
+      "version": 2,
       "fields": {
         "attribute.ipLocation": {
           "kind": "text"
         },
-        "attribute.rate": {
+        "attribute.score": {
           "kind": "text"
         }
       }
@@ -78,10 +78,11 @@
     "user": {
       "kind": "xianyu.user",
       "idPrefix": "user:",
-      "version": 1,
+      "version": 2,
       "fields": {
         "attribute.domain": {
-          "kind": "text"
+          "kind": "text",
+          "label": "来源"
         }
       }
     },

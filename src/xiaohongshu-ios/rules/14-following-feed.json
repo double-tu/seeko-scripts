@@ -70,6 +70,9 @@
             },
             "attribute.viewerCollected": {
               "expr": "n.in_collects === true || n.infavs === true ? true : undefined"
+            },
+            "attribute.authorUserID": {
+              "expr": "(n.user && (n.user.userid || n.user.user_id || n.user.id)) ? String(n.user.userid || n.user.user_id || n.user.id) : undefined"
             }
           }
         },
