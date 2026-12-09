@@ -42,6 +42,21 @@ function extractLiteralPrefixes(expr) {
   return out;
 }
 
+function collectCollectionRuns(node, ruleId, out = []) {
+  if (!node || typeof node !== "object") return out;
+  if (node.type === "collectionRun") {
+    out.push({ ruleId, emit: node });
+  }
+  for (const value of Object.values(node)) {
+    if (Array.isArray(value)) {
+      for (const item of value) collectCollectionRuns(item, ruleId, out);
+    } else if (value && typeof value === "object") {
+      collectCollectionRuns(value, ruleId, out);
+    }
+  }
+  return out;
+}
+
 function collectEntityEmits(node, ruleId, out = []) {
   if (!node || typeof node !== "object") return out;
   if (node.type === "entity") {
@@ -114,15 +129,66 @@ for (const entry of registry.packages) {
       `Invalid JS expr in ${entry.id}: ${expr.slice(0, 80)}`);
   }
 
-  // Verify canonical attribute naming (prevent alias drift like attribute.region -> attribute.ipLocation)
+  // Verify canonical attribute naming (aligned with RuleFactory canonical_attributes.json & Swift CanonicalAttributeNormalizer)
   const DEPRECATED_ATTR_ALIASES = {
     "attribute.region": "attribute.ipLocation",
+    "attribute.ipRegion": "attribute.ipLocation",
+    "attribute.ip_location": "attribute.ipLocation",
+    "attribute.location_ip": "attribute.ipLocation",
+    "attribute.userId": "attribute.authorUserID",
+    "attribute.authorId": "attribute.authorUserID",
+    "attribute.uid": "attribute.authorUserID",
+    "attribute.likeCount": "attribute.likes",
+    "attribute.likedCount": "attribute.likes",
+    "attribute.attitudesCount": "attribute.likes",
+    "attribute.upvotes": "attribute.likes",
+    "attribute.diggCount": "attribute.likes",
+    "attribute.praiseCount": "attribute.likes",
+    "attribute.commentCount": "attribute.comments",
+    "attribute.commentsCount": "attribute.comments",
+    "attribute.replyCount": "attribute.comments",
+    "attribute.replies": "attribute.comments",
     "attribute.reposts": "attribute.shares",
+    "attribute.repostCount": "attribute.shares",
+    "attribute.shareCount": "attribute.shares",
+    "attribute.sharedCount": "attribute.shares",
+    "attribute.forwards": "attribute.shares",
     "attribute.favorites": "attribute.collects",
-    "attribute.salesTip": "attribute.sales",
+    "attribute.favCount": "attribute.collects",
+    "attribute.collectCount": "attribute.collects",
+    "attribute.collectedCount": "attribute.collects",
+    "attribute.bookmarks": "attribute.collects",
+    "attribute.viewCount": "attribute.views",
+    "attribute.plays": "attribute.views",
+    "attribute.playCount": "attribute.views",
+    "attribute.reads": "attribute.views",
+    "attribute.danmakuCount": "attribute.danmaku",
+    "attribute.bulletCount": "attribute.danmaku",
+    "attribute.videoDuration": "attribute.duration",
+    "attribute.currentPrice": "attribute.price",
+    "attribute.salePrice": "attribute.price",
+    "attribute.marketPrice": "attribute.originalPrice",
+    "attribute.linePrice": "attribute.originalPrice",
+    "attribute.originPrice": "attribute.originalPrice",
+    "attribute.rating": "attribute.score",
+    "attribute.stars": "attribute.score",
+    "attribute.rate": "attribute.score",
     "attribute.shopName": "attribute.shop",
     "attribute.seller": "attribute.shop",
+    "attribute.storeName": "attribute.shop",
+    "attribute.merchant": "attribute.shop",
+    "attribute.salesTip": "attribute.sales",
+    "attribute.soldText": "attribute.sales",
+    "attribute.spec": "attribute.sku",
     "attribute.foodSpec": "attribute.sku",
+    "attribute.specification": "attribute.sku",
+    "attribute.poiAddress": "attribute.address",
+    "attribute.channel": "attribute.category",
+    "attribute.section": "attribute.category",
+    "attribute.wantCount": "attribute.wants",
+    "attribute.clientSource": "attribute.device",
+    "attribute.keyword": "attribute.searchQuery",
+    "attribute.query": "attribute.searchQuery",
   };
   for (const [mName, mSpec] of Object.entries(pkg.models || {})) {
     for (const fKey of Object.keys(mSpec?.fields || {})) {
@@ -138,12 +204,42 @@ for (const entry of registry.packages) {
   const emittedPrefixesByModel = new Map();
   const allEntityEmits = [];
   for (const rule of pkg.rules) {
-    const ruleVarsExprs = Object.entries(rule.vars || {}).map(([k, v]) => [k, v?.expr || ""]);
+    const varsObj = rule.vars || {};
+    const ruleVarsExprs = Object.entries(varsObj).map(([k, v]) => [k, v?.expr || ""]);
     for (const [varName, varExpr] of ruleVarsExprs) {
       assert.ok(
         !/\|\|\s*['"]unknown['"]/.test(varExpr),
         `${entry.id}/${rule.id} vars.${varName} must not fall back to literal 'unknown' (use undefined instead)`
       );
+    }
+    // Check vars forward references under BOTH insertion order and alphabetical order (P0-03).
+    const varNames = Object.keys(varsObj);
+    for (const [orderLabel, orderedKeys] of [["insertion", varNames], ["sorted", [...varNames].sort()]]) {
+      const seen = new Set();
+      for (const varName of orderedKeys) {
+        const expr = varsObj[varName]?.expr || "";
+        const refRe = /\bvars\.([A-Za-z_$][A-Za-z0-9_$]*)/g;
+        let m;
+        while ((m = refRe.exec(expr)) !== null) {
+          const ref = m[1];
+          if (ref !== varName && Object.prototype.hasOwnProperty.call(varsObj, ref) && !seen.has(ref)) {
+            assert.fail(
+              `${entry.id}/${rule.id} vars.${varName} forward-references vars.${ref} under ${orderLabel} evaluation order`
+            );
+          }
+        }
+        seen.add(varName);
+      }
+    }
+    // Verify required pageContext.subject on profile/comments/replies/detail (P0-05).
+    for (const { emit: cr } of collectCollectionRuns(rule, rule.id)) {
+      const pc = cr.pageContext;
+      if (pc && ["profile", "comments", "replies", "detail"].includes(pc.kind)) {
+        assert.ok(
+          pc.subject && typeof pc.subject.model === "string" && typeof pc.subject.id?.expr === "string" && pc.subject.id.expr.trim().length > 0,
+          `${entry.id}/${rule.id} collectionRun pageContext.kind="${pc.kind}" must declare a non-empty subject`
+        );
+      }
     }
     const entityEmits = collectEntityEmits(rule, rule.id);
     for (const item of entityEmits) {

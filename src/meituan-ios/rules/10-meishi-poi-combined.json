@@ -16,14 +16,17 @@
     "_dec": {
       "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
     },
-    "poiID": {
+    "_poiID": {
       "expr": "input.endpoint.pathParams.poiID"
     },
     "base": {
       "expr": "(input.response.json.data && input.response.json.data.baseV3) || null"
     },
     "deals": {
-      "expr": "(() => { const out = [], seen = {}; const dl = (input.response.json.data && input.response.json.data.dealListV4) || {}; const add = (id, title, price, val, img, cat) => { if (!id || !title || seen[String(id)]) return; seen[String(id)] = 1; out.push({ id: String(id), title, price: vars._dec(price), val: vars._dec(val), img: vars._cleanUrl(img), cat }); }; const gb = (dl.shelf && Array.isArray(dl.shelf.groupBuying)) ? dl.shelf.groupBuying : []; for (const x of gb) add(x.stringDealId || x.dealId, x.dealName || x.title, x.price, x.value, x.squareImgUrl || x.imgUrl, '到店套餐'); const cl = (dl.coupon && Array.isArray(dl.coupon.couponList)) ? dl.coupon.couponList : []; for (const x of cl) add(x.stringId || x.id, x.title, x.price, x.value, x.imgUrl, '代金券'); const mm = (dl.meal && dl.meal.mealMap && typeof dl.meal.mealMap === 'object') ? Object.values(dl.meal.mealMap) : []; for (const x of mm) add(x.id, x.title, x.price, x.value, x.squareImgUrl || x.imgUrl, '到店套餐'); return out; })()"
+      "expr": "(() => { const out = [], seen = {}; const dl = (input.response.json.data && input.response.json.data.dealListV4) || {}; const add = (id, title, price, val, img, cat) => { if (!id || !title || seen[String(id)]) return; seen[String(id)] = 1; out.push({ id: String(id), title, price: vars._dec(price), val: vars._dec(val), img: vars._cleanUrl(img), cat }); }; const gb = (dl.shelf && Array.isArray(dl.shelf.groupBuying)) ? dl.shelf.groupBuying : []; for (const x of gb) add(x.stringDealId || x.dealId, x.dealName || x.title, x.price, x.value, x.squareImgUrl || x.imgUrl, '到店套餐'); const cl = (dl.coupon && Array.isArray(dl.coupon.couponList)) ? dl.coupon.couponList : []; for (const x of cl) add(x.stringId || x.id, x.title, x.price, x.value, x.imgUrl, '代金券'); const mm = (dl.meal && dl.meal.mealMap && typeof dl.meal.mealMap === 'object') ? Object.values(dl.meal.mealMap) : []; for (const x of mm) add(x.id, x.title, x.price, x.value, x.squareImgUrl || x.imgUrl, '到店套餐'); return out.slice(0, 80); })()"
+    },
+    "effPoiID": {
+      "expr": "(vars.base && vars.base.poiid) ? String(vars.base.poiid) : (vars._poiID ? String(vars._poiID) : undefined)"
     }
   },
   "each": [
@@ -37,7 +40,7 @@
           "type": "entity",
           "model": "post",
           "id": {
-            "expr": "'poi:' + (b.poiid || vars.poiID)"
+            "expr": "'poi:' + vars.effPoiID"
           },
           "fields": {
             "title": {
@@ -66,16 +69,24 @@
               "expr": "b.reviewNumberDesc || undefined"
             },
             "media": {
-              "expr": "vars._cleanUrl(b.frontImg) ? [{ id: 'cover:poi:' + (b.poiid || vars.poiID), kind: 'image', role: 'cover', url: vars._cleanUrl(b.frontImg) }] : undefined"
+              "expr": "vars._cleanUrl(b.frontImg) ? [{ id: 'cover:poi:' + vars.effPoiID, kind: 'image', role: 'cover', url: vars._cleanUrl(b.frontImg) }] : undefined"
             }
           }
-        },
+        }
+      ]
+    },
+    {
+      "from": {
+        "expr": "vars.effPoiID && ((vars.base && vars.base.name) || vars.deals.length) ? [vars.effPoiID] : []"
+      },
+      "as": "_pid",
+      "emit": [
         {
           "type": "collectionRun",
           "collection": {
             "model": "shop",
             "id": {
-              "expr": "String(b.poiid || vars.poiID)"
+              "expr": "_pid"
             }
           },
           "runID": {
@@ -86,11 +97,11 @@
             "subject": {
               "model": "post",
               "id": {
-                "expr": "'poi:' + (b.poiid || vars.poiID)"
+                "expr": "'poi:' + _pid"
               }
             },
             "title": {
-              "expr": "b.name"
+              "expr": "(vars.base && vars.base.name) || undefined"
             }
           }
         }
@@ -98,7 +109,7 @@
     },
     {
       "from": {
-        "expr": "vars.deals"
+        "expr": "vars.effPoiID ? vars.deals : []"
       },
       "as": "d",
       "emit": [
@@ -132,7 +143,7 @@
           "parent": {
             "model": "post",
             "id": {
-              "expr": "'poi:' + vars.poiID"
+              "expr": "'poi:' + vars.effPoiID"
             }
           }
         },

@@ -40,7 +40,7 @@
       "expr": "input.request.query.shopuuid || input.request.query.shopUuid || input.request.query.shopid || undefined"
     },
     "dishes": {
-      "expr": "(((input.response.json['0xef84'] || {}).recommendTagList) || []).filter(d => d && d.tagId && d.tagName)"
+      "expr": "(((input.response.json['0xef84'] || {}).recommendTagList) || []).filter(d => d && d.tagId && d.tagName).slice(0, 80)"
     }
   },
   "each": [

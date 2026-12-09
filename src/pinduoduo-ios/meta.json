@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "pinduoduo-ios",
   "name": "拼多多",
-  "revision": 5,
+  "revision": 6,
   "sourceNamespace": "pinduoduo",
   "surface": "ios_app",
   "surfaces": [

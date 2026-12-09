@@ -17,7 +17,7 @@
       "expr": "(() => { const f = input.request.form || {}; const j = input.request.json || {}; const reqId = f.poi_id_str || f.wm_poi_id || j.poi_id_str || j.wm_poi_id; if (reqId) return String(reqId); const d = (input.response.json && input.response.json.data) || {}; const re = /(?:[?&]|%3[Ff]|%26)poi_id_str(?:=|%3[Dd])([A-Za-z0-9_-]+)/; if (typeof d.last_page_all_comment_url === 'string') { const m = re.exec(d.last_page_all_comment_url); if (m && m[1]) return m[1]; } const list = Array.isArray(d.comments) ? d.comments : []; for (const c of list) { const foods = Array.isArray(c && c.praise_food_list) ? c.praise_food_list : []; for (const pf of foods) { if (pf && typeof pf.schema_uri === 'string') { const m = re.exec(pf.schema_uri); if (m && m[1]) return m[1]; } } } return undefined; })()"
     },
     "comments": {
-      "expr": "(((input.response.json.data && input.response.json.data.comments) || [])).filter(c => c && c.wm_comment_id && typeof c.comment === 'string' && c.comment.trim())"
+      "expr": "(((input.response.json.data && input.response.json.data.comments) || [])).filter(c => c && c.wm_comment_id && typeof c.comment === 'string' && c.comment.trim()).slice(0, 80)"
     }
   },
   "each": [
@@ -63,11 +63,19 @@
               "expr": "vars.poiID ? ('shop:' + String(vars.poiID)) : undefined"
             }
           }
-        },
+        }
+      ]
+    },
+    {
+      "from": {
+        "expr": "vars.poiID ? vars.comments : []"
+      },
+      "as": "c",
+      "emit": [
         {
           "type": "memberOccurrence",
           "runID": {
-            "expr": "vars.poiID ? ('shop:' + String(vars.poiID)) : input.context.sourceRecordId"
+            "expr": "'shop:' + String(vars.poiID)"
           },
           "member": {
             "model": "comment",
@@ -80,29 +88,35 @@
           }
         }
       ]
-    }
-  ],
-  "emit": [
+    },
     {
-      "type": "collectionRun",
-      "collection": {
-        "model": "thread",
-        "id": {
-          "expr": "vars.poiID ? ('shop:' + String(vars.poiID)) : input.context.sourceRecordId"
-        }
+      "from": {
+        "expr": "vars.poiID ? [vars.poiID] : []"
       },
-      "runID": {
-        "expr": "vars.poiID ? ('shop:' + String(vars.poiID)) : input.context.sourceRecordId"
-      },
-      "pageContext": {
-        "kind": "comments",
-        "subject": {
-          "model": "post",
-          "id": {
-            "expr": "vars.poiID ? ('shop:' + String(vars.poiID)) : undefined"
+      "as": "_pid",
+      "emit": [
+        {
+          "type": "collectionRun",
+          "collection": {
+            "model": "thread",
+            "id": {
+              "expr": "'shop:' + String(_pid)"
+            }
+          },
+          "runID": {
+            "expr": "'shop:' + String(_pid)"
+          },
+          "pageContext": {
+            "kind": "comments",
+            "subject": {
+              "model": "post",
+              "id": {
+                "expr": "'shop:' + String(_pid)"
+              }
+            }
           }
         }
-      }
+      ]
     }
   ]
 }

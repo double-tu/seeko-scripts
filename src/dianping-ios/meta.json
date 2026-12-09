@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "dianping-ios",
   "name": "大众点评",
-  "revision": 7,
+  "revision": 8,
   "sourceNamespace": "dianping",
   "surface": "ios_app",
   "surfaces": [

@@ -512,6 +512,78 @@ async function runTests() {
     Array.from(grpcReqBytes),
   );
 
+  // 15. P0-07 queryEquals filtering + P1-09 segment-aware sanitization, depth>24 fail-closed & SSE framing
+  const v4Storage = createMockStorage();
+  const v4Env = {
+    BRIDGE_TOKEN: token,
+    MAX_ENTRY_BYTES: "16384",
+    ENDPOINTS_JSON: JSON.stringify([
+      { host: "api.m.jd.com", method: "POST", path: "/client.action", queryEquals: { functionId: "uniformRecommend9c" }, statuses: [200], responseMode: "json" },
+      { host: "m.example.com", method: "POST", path: "/sse", statuses: [200], responseMode: "text" },
+    ]),
+  };
+  // Wrong functionId must be ignored
+  await callBridge(makeResponseCtx(v4Storage, v4Env, {
+    method: "POST",
+    url: "https://api.m.jd.com/client.action?functionId=basicConfig",
+    body: { data: { noisy: true } },
+  }));
+  // Build nested object deeper than 24 containing a credential
+  let deepObj = { token: "DEEP_SECRET", safe: 1 };
+  for (let i = 0; i < 27; i += 1) deepObj = { wrap: deepObj };
+  await callBridge(makeResponseCtx(v4Storage, v4Env, {
+    method: "POST",
+    url: "https://api.m.jd.com/client.action?functionId=uniformRecommend9c&goodsId=1001&author=alice&feedId=f9&ticketType=vip&sid=DROPME",
+    reqContentType: "application/json",
+    reqBody: JSON.stringify({
+      goodsId: "1001",
+      author: "alice",
+      feedId: "f9",
+      ticketType: "vip",
+      keyword: "咖啡",
+      sid: "DROPME",
+      auth: "DROPME2",
+      api_key: "DROPME3",
+      deep: deepObj,
+    }),
+    body: { wareInfoList: [{ wareId: "1001", wname: "咖啡豆" }] },
+  }));
+  // Multi-block SSE with \r endings that must split cleanly <= maxEntryBytes (never +2)
+  const sseChunkA = "event: result\rdata: {\"id\":1,\"text\":\"" + "a".repeat(10000) + "\"}\r\r";
+  const sseChunkB = "event: result\rdata: {\"id\":2,\"text\":\"" + "b".repeat(10000) + "\"}\r\r";
+  await callBridge({
+    storage: v4Storage,
+    env: v4Env,
+    request: { method: "POST", url: "https://m.example.com/sse", headers: makeHeaders({}) },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "text/event-stream" }),
+      async text() { return sseChunkA + sseChunkB; },
+    },
+  });
+  const v4Drain = JSON.parse((await callBridge(makeControlCtx(v4Storage, v4Env, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=10", token,
+  }))).body);
+  assert.equal(v4Drain.entries.length, 3, "Only matching functionId + 2 split SSE chunks should be enqueued");
+  const jdReqUrl = v4Drain.entries[0].request.url;
+  assert.ok(jdReqUrl.includes("goodsId=1001") && jdReqUrl.includes("author=alice") && jdReqUrl.includes("feedId=f9") && jdReqUrl.includes("ticketType=vip"));
+  assert.ok(!jdReqUrl.includes("DROPME"));
+  const jdReqJson = JSON.parse(v4Drain.entries[0].request.postData.text);
+  assert.equal(jdReqJson.goodsId, "1001");
+  assert.equal(jdReqJson.author, "alice");
+  assert.equal(jdReqJson.feedId, "f9");
+  assert.equal(jdReqJson.ticketType, "vip");
+  assert.equal(jdReqJson.keyword, "咖啡");
+  assert.equal(jdReqJson.sid, undefined);
+  assert.equal(jdReqJson.auth, undefined);
+  assert.equal(jdReqJson.api_key, undefined);
+  assert.ok(!v4Drain.entries[0].request.postData.text.includes("DEEP_SECRET"), "Objects nested past depth 24 must fail closed");
+  for (const sseEntry of v4Drain.entries.slice(1)) {
+    assert.ok(Buffer.byteLength(sseEntry.response.content.text, "utf8") <= 16384, "SSE partition must not exceed maxEntryBytes");
+    assert.ok(!sseEntry.response.content.text.includes("\r"), "CR line endings must be normalized");
+    assert.ok(sseEntry.response.content.text.includes("event: result\ndata: "), "event: and data: must stay paired in one block");
+  }
+
   console.log("ALL_EGERN_BRIDGE_JS_TESTS_PASSED");
 }
 

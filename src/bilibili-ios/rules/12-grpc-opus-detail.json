@@ -35,7 +35,7 @@
           "type": "entity",
           "model": "post",
           "id": {
-            "expr": "'dyn:' + it.id"
+            "expr": "'opus:' + it.id"
           },
           "fields": {
             "title": {
@@ -64,7 +64,7 @@
           "collection": {
             "model": "detail",
             "id": {
-              "expr": "'dyn:' + it.id"
+              "expr": "'opus:' + it.id"
             }
           },
           "runID": {
@@ -75,7 +75,7 @@
             "subject": {
               "model": "post",
               "id": {
-                "expr": "'dyn:' + it.id"
+                "expr": "'opus:' + it.id"
               }
             }
           }

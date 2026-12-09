@@ -33,23 +33,23 @@
     "_cleanUrl": {
       "expr": "(u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/\\/w\\.h\\//, '/'); if (!/^https?:\\/\\//.test(c)) return undefined; return c; })"
     },
-    "d": {
+    "_d": {
       "expr": "(input.response.json['0xef84'] && input.response.json['0xef84'].mainId) ? input.response.json['0xef84'] : null"
     },
-    "title": {
-      "expr": "(vars.d && (vars.d.title || (vars.d.share && Array.isArray(vars.d.share.shareByChannel) && vars.d.share.shareByChannel[0] && vars.d.share.shareByChannel[0].title) || (vars.d.content && Array.from(vars.d.content.trim()).slice(0, 80).join('')))) || undefined"
-    },
     "body": {
-      "expr": "(() => { if (!vars.d) return undefined; const txt = typeof vars.d.content === 'string' ? vars.d.content.trim() : ''; const shops = Array.isArray(vars.d.relevantSpuDoList) ? vars.d.relevantSpuDoList.map(x => x && x.shopName).filter(Boolean).join('、') : ''; const tags = Array.isArray(vars.d.noteTagList) ? vars.d.noteTagList.map(t => t && t.tagname ? ('#' + t.tagname) : '').filter(Boolean).join(' ') : ''; return [txt, shops ? ('相关门店：' + shops) : '', tags].filter(Boolean).join('\\n') || undefined; })()"
+      "expr": "(() => { if (!vars._d) return undefined; const txt = typeof vars._d.content === 'string' ? vars._d.content.trim() : ''; const shops = Array.isArray(vars._d.relevantSpuDoList) ? vars._d.relevantSpuDoList.map(x => x && x.shopName).filter(Boolean).join('、') : ''; const tags = Array.isArray(vars._d.noteTagList) ? vars._d.noteTagList.map(t => t && t.tagname ? ('#' + t.tagname) : '').filter(Boolean).join(' ') : ''; return [txt, shops ? ('相关门店：' + shops) : '', tags].filter(Boolean).join('\\n') || undefined; })()"
     },
     "media": {
-      "expr": "(() => { if (!vars.d || !Array.isArray(vars.d.pictures)) return undefined; const out = []; vars.d.pictures.slice(0, 12).forEach((p, i) => { const u = vars._cleanUrl(p && (p.bigUrl || p.smallUrl || p.thumbUrl)); if (u) out.push({ id: 'pic:' + String(vars.d.mainId) + ':' + i, kind: 'image', role: i === 0 ? 'cover' : 'inline', url: u }); }); return out.length ? out : undefined; })()"
+      "expr": "(() => { if (!vars._d || !Array.isArray(vars._d.pictures)) return undefined; const out = []; vars._d.pictures.slice(0, 12).forEach((p, i) => { const u = vars._cleanUrl(p && (p.bigUrl || p.smallUrl || p.thumbUrl)); if (u) out.push({ id: 'pic:' + String(vars._d.mainId) + ':' + i, kind: 'image', role: i === 0 ? 'cover' : 'inline', url: u }); }); return out.length ? out : undefined; })()"
+    },
+    "title": {
+      "expr": "(vars._d && (vars._d.title || (vars._d.share && Array.isArray(vars._d.share.shareByChannel) && vars._d.share.shareByChannel[0] && vars._d.share.shareByChannel[0].title) || (vars._d.content && Array.from(vars._d.content.trim()).slice(0, 80).join('')))) || undefined"
     }
   },
   "each": [
     {
       "from": {
-        "expr": "vars.d && (vars.title || vars.body) ? [vars.d] : []"
+        "expr": "vars._d && (vars.title || vars.body) ? [vars._d] : []"
       },
       "as": "d",
       "emit": [

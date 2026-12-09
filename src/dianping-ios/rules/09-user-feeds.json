@@ -43,7 +43,10 @@
       "expr": "(s => { if (typeof s !== 'string' || !s.trim()) return ''; if (s.trim().startsWith('{')) { try { const o = JSON.parse(s); if (Array.isArray(o.richtextlist)) return o.richtextlist.map(x => (x && x.text) || '').join('').trim(); } catch (_) {} } return s.trim(); })"
     },
     "items": {
-      "expr": "(((input.response.json['0xef84'] || {}).list) || []).map(x => ({ x, body: vars._rich(x && (x.storyContent || x.storyTitle || '')) })).filter(it => it.x && it.x.mainId && (it.body || (it.x.storyTitle && it.x.storyTitle.trim())))"
+      "expr": "(((input.response.json['0xef84'] || {}).list) || []).map(x => ({ x, body: vars._rich(x && (x.storyContent || x.storyTitle || '')) })).filter(it => it.x && it.x.mainId && (it.body || (it.x.storyTitle && it.x.storyTitle.trim()))).slice(0, 80)"
+    },
+    "userID": {
+      "expr": "String(input.request.query.userid || (vars.items[0] && vars.items[0].x && vars.items[0].x.storyFeedUser && vars.items[0].x.storyFeedUser.userId) || 'user')"
     }
   },
   "each": [
@@ -128,7 +131,7 @@
       "collection": {
         "model": "profile",
         "id": {
-          "expr": "input.request.query.userid || 'user'"
+          "expr": "vars.userID"
         }
       },
       "runID": {
@@ -136,6 +139,12 @@
       },
       "pageContext": {
         "kind": "profile",
+        "subject": {
+          "model": "profile",
+          "id": {
+            "expr": "vars.userID"
+          }
+        },
         "title": "大众点评用户动态"
       }
     }

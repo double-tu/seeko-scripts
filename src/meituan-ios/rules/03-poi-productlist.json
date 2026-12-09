@@ -11,7 +11,7 @@
   },
   "vars": {
     "items": {
-      "expr": "(() => { const tags = (input.response.json && input.response.json.data && Array.isArray(input.response.json.data.food_spu_tags)) ? input.response.json.data.food_spu_tags : []; const out = [], seen = {}; for (const t of tags) { if (!t) continue; const list = [] .concat(Array.isArray(t.spus) ? t.spus : []).concat(Array.isArray(t.dynamic_spus) ? t.dynamic_spus : []); for (const s of list) { if (!s || !s.id || typeof s.name !== 'string' || !s.name.trim()) continue; const id = String(s.id); if (seen[id]) continue; seen[id] = 1; out.push({ id, s, tagName: typeof t.name === 'string' ? t.name.trim() : '' }); } } return out; })()"
+      "expr": "(() => { const tags = (input.response.json && input.response.json.data && Array.isArray(input.response.json.data.food_spu_tags)) ? input.response.json.data.food_spu_tags : []; const out = [], seen = {}; for (const t of tags) { if (!t) continue; const list = [] .concat(Array.isArray(t.spus) ? t.spus : []).concat(Array.isArray(t.dynamic_spus) ? t.dynamic_spus : []); for (const s of list) { if (!s || !s.id || typeof s.name !== 'string' || !s.name.trim()) continue; const id = String(s.id); if (seen[id]) continue; seen[id] = 1; out.push({ id, s, tagName: typeof t.name === 'string' ? t.name.trim() : '' }); } } return out.slice(0, 100); })()"
     },
     "cleanURL": {
       "expr": "(u => { if (typeof u !== 'string') return undefined; const s = u.split('?')[0].split('#')[0].replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(s) ? s : undefined; })"

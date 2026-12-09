@@ -11,7 +11,7 @@
   },
   "vars": {
     "items": {
-      "expr": "(Array.isArray(input.response.json.data) ? input.response.json.data : []).filter(n => n && n.target && n.target.title_area && n.target.title_area.text && (n.card_id || (n.target.link && n.target.link.url)))"
+      "expr": "(Array.isArray(input.response.json.data) ? input.response.json.data : []).filter(n => n && n.target && n.target.title_area && n.target.title_area.text && (n.card_id || (n.target.link && n.target.link.url))).slice(0, 100)"
     },
     "qid": {
       "expr": "(n => { const m = n.target && n.target.link && typeof n.target.link.url === 'string' && /\\/question\\/(\\d+)/.exec(n.target.link.url); if (m) return 'question:' + m[1]; const c = String(n.card_id || '').replace(/^Q_/, ''); return c ? 'question:' + c : ''; })"

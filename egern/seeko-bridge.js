@@ -15,7 +15,7 @@
 
 const PROTOCOL = "seeko.bridge/1";
 const PROVIDER = "egern";
-const SCRIPT_VERSION = "2026-12-09.1";
+const SCRIPT_VERSION = "2026-12-09.2";
 const BRIDGE_HOST = "bridge.seeko.internal";
 const META_KEY = "seeko_bridge_meta_v1";
 const ITEM_KEY_PREFIX = "seeko_bridge_item_v1_";
@@ -55,33 +55,74 @@ const DEFAULT_ENDPOINTS = [
 ];
 
 /**
- * Query parameter names that carry credentials/signatures and must never be buffered.
+ * Exact or camel/snake-delimited parameter/JSON keys that carry credentials/signatures
+ * and must never be buffered (avoid substring-stripping business keys like goodsId/author/feedId/ticketType) (P1-09).
  */
-const SENSITIVE_PARAM_TOKENS = [
-  "token",
+const SENSITIVE_EXACT_KEYS = new Set([
   "auth",
+  "sauth",
+  "authorization",
+  "sid",
+  "did",
+  "sig",
+  "sign",
+  "signature",
+  "ticket",
+  "ctok",
+  "token",
   "cookie",
   "session",
   "secret",
   "password",
   "passwd",
   "credential",
-  "ticket",
-  "sig",
-  "sign",
-  "signature",
   "apikey",
   "api_key",
   "access_key",
+  "device_id",
   "x-s",
   "x-t",
   "x-b3",
   "x-sign",
+]);
+
+const SENSITIVE_SEGMENT_TOKENS = new Set([
+  "auth",
+  "sauth",
   "sid",
-  "ctok",
-  "device_id",
   "did",
+  "sig",
+  "sign",
+  "ctok",
+  "token",
+  "cookie",
+  "session",
+  "secret",
+  "password",
+  "passwd",
+  "credential",
+  "signature",
+  "apikey",
+]);
+
+const SENSITIVE_SUBSTRING_TOKENS = [
+  "token",
+  "cookie",
+  "password",
+  "passwd",
+  "credential",
+  "signature",
+  "secret",
+  "apikey",
+  "api_key",
+  "access_key",
+  "device_id",
+  "authorization",
+  "sauth",
+  "x-sign",
 ];
+
+const SENSITIVE_HEADER_PREFIXES = ["x-s", "x-t", "x-b3", "x-sign"];
 
 /**
  * Non-content telemetry/tracking keys pruned only when a response exceeds MAX_ENTRY_BYTES.
@@ -103,9 +144,7 @@ const PRUNABLE_JSON_KEYS = new Set([
   "live_info",
   "video_info_v2",
   "stream",
-  "media_info",
   "image_scene_list",
-  "info_list",
   "styles",
   "templates",
   "za",
@@ -311,7 +350,7 @@ async function handleCaptureResponse(ctx, parsed) {
   const status = Number(ctx.response.status || 0);
   const endpoints = readEndpoints(env);
 
-  const matchedRule = findMatchingEndpoint(endpoints, method, parsed.host, parsed.path, status);
+  const matchedRule = findMatchingEndpoint(endpoints, method, parsed.host, parsed.path, status, parsed.query);
   if (!matchedRule) {
     return;
   }
@@ -596,7 +635,7 @@ function resolveResponseMode(rule) {
   return "json";
 }
 
-function findMatchingEndpoint(endpoints, method, host, path, status) {
+function findMatchingEndpoint(endpoints, method, host, path, status, query = null) {
   for (const rule of endpoints) {
     if (!rule || typeof rule !== "object") continue;
     const ruleHost = String(rule.host || "").toLowerCase();
@@ -621,20 +660,50 @@ function findMatchingEndpoint(endpoints, method, host, path, status) {
       continue;
     }
 
+    if (rule.queryEquals && typeof rule.queryEquals === "object") {
+      let queryOk = true;
+      for (const [k, expected] of Object.entries(rule.queryEquals)) {
+        if (!query || query.get(k) !== String(expected)) {
+          queryOk = false;
+          break;
+        }
+      }
+      if (!queryOk) continue;
+    }
+
+    if (Array.isArray(rule.queryExists) && rule.queryExists.length > 0) {
+      let existsOk = true;
+      for (const k of rule.queryExists) {
+        if (!query || !query.has(String(k))) {
+          existsOk = false;
+          break;
+        }
+      }
+      if (!existsOk) continue;
+    }
+
     return rule;
   }
   return null;
 }
 
 function sanitizeJsonValue(value, depth = 0) {
-  if (depth > 24 || value === null || typeof value !== "object") return value;
+  if (value === null || typeof value !== "object") return value;
+  // Fail closed past max nesting depth instead of returning unsanitized nested objects (P1-09).
+  if (depth > 24) return undefined;
   if (Array.isArray(value)) {
-    return value.map((item) => sanitizeJsonValue(item, depth + 1));
+    const arr = [];
+    for (const item of value) {
+      const sanitized = sanitizeJsonValue(item, depth + 1);
+      if (sanitized !== undefined) arr.push(sanitized);
+    }
+    return arr;
   }
   const out = {};
   for (const [k, v] of Object.entries(value)) {
     if (isSensitiveParam(k)) continue;
-    out[k] = sanitizeJsonValue(v, depth + 1);
+    const sanitized = sanitizeJsonValue(v, depth + 1);
+    if (sanitized !== undefined) out[k] = sanitized;
   }
   return out;
 }
@@ -673,10 +742,25 @@ function sanitizeUrl(parsed) {
 }
 
 function isSensitiveParam(name) {
-  const lower = String(name || "").toLowerCase();
-  if (!lower) return false;
-  for (const token of SENSITIVE_PARAM_TOKENS) {
-    if (lower === token || lower.includes(token)) return true;
+  const raw = String(name || "").trim();
+  if (!raw) return false;
+  const lower = raw.toLowerCase();
+  if (SENSITIVE_EXACT_KEYS.has(lower)) return true;
+  for (const prefix of SENSITIVE_HEADER_PREFIXES) {
+    if (lower === prefix || lower.startsWith(prefix + "-") || lower.startsWith(prefix + "_")) return true;
+  }
+  for (const sub of SENSITIVE_SUBSTRING_TOKENS) {
+    if (lower.includes(sub)) return true;
+  }
+  // Split snake_case, kebab-case, and camelCase into atomic segments so `user_sid`/`authCode` match
+  // while `goodsId` (`goods`,`id`), `author` (`author`), `feedId` (`feed`,`id`), and `ticketType` (`ticket`,`type`) pass safely.
+  const segments = raw
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  for (const seg of segments) {
+    if (SENSITIVE_SEGMENT_TOKENS.has(seg)) return true;
   }
   return false;
 }
@@ -796,13 +880,14 @@ function prepareSSEBodies(rawBody, limits) {
   if (utf8ByteLength(rawBody) <= limits.maxEntryBytes) {
     return { bodies: [rawBody], trimmed: false };
   }
-  const normalized = rawBody.replace(/\r\n/g, "\n");
-  let blocks = normalized.split(/\n\n+/).map((b) => b.trim()).filter(Boolean);
-  if (blocks.length <= 1) {
-    blocks = normalized.split("\n").map((l) => l.trim()).filter(Boolean);
-  }
+  // Normalize CRLF and CR-only line endings to match Swift SSEEventStreamFramer (P1-09).
+  const normalized = rawBody.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const blocks = normalized.split(/\n\n+/).map((b) => b.trim()).filter(Boolean);
+  if (blocks.length === 0) return { reason: "empty_body" };
+  // Reserve 2 bytes for the trailing `\n\n` event terminator so emitted chunks never exceed limits.maxEntryBytes.
+  const maxPayloadBytes = Math.max(0, limits.maxEntryBytes - 2);
   const compactBlock = (block) => {
-    if (utf8ByteLength(block) <= limits.maxEntryBytes) return block;
+    if (utf8ByteLength(block) <= maxPayloadBytes) return block;
     // Prune tracking keys inside oversized JSON `data:` lines.
     const lines = block.split("\n").map((line) => {
       if (!line.startsWith("data:")) return line;
@@ -823,12 +908,12 @@ function prepareSSEBodies(rawBody, limits) {
   for (const rawBlock of blocks) {
     const block = compactBlock(rawBlock);
     const blockBytes = utf8ByteLength(block);
-    if (blockBytes > limits.maxEntryBytes) {
+    if (blockBytes > maxPayloadBytes) {
       return { reason: "body_too_large" };
     }
     const sep = current ? "\n\n" : "";
     const sepBytes = sep.length;
-    if (current && currentBytes + sepBytes + blockBytes > limits.maxEntryBytes) {
+    if (current && currentBytes + sepBytes + blockBytes > maxPayloadBytes) {
       bodies.push(current + "\n\n");
       current = block;
       currentBytes = blockBytes;
@@ -853,7 +938,12 @@ function pruneTrackingFields(value, depth) {
   for (const [k, v] of Object.entries(value)) {
     if (PRUNABLE_JSON_KEYS.has(k)) continue;
     if (k === "uri" && typeof v === "string" && v.length > 512 && v.includes("player_preload=")) {
-      out[k] = v.replace(/([?&])player_preload=[^&]*/g, "$1").replace(/[?&]+$/, "");
+      out[k] = v
+        .replace(/([?&])player_preload=[^&]*(&?)/g, (_, sep, trailing) => {
+          if (sep === "?") return trailing ? "?" : "";
+          return trailing ? "&" : "";
+        })
+        .replace(/[?&]+$/, "");
       continue;
     }
     out[k] = pruneTrackingFields(v, depth + 1);

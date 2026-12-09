@@ -5,6 +5,9 @@
     "host": "api.m.jd.com",
     "method": "POST",
     "path": "/client.action",
+    "queryEquals": {
+      "functionId": "uniformRecommend9c"
+    },
     "status": [
       200
     ]
@@ -74,20 +77,26 @@
           }
         }
       ]
-    }
-  ],
-  "emit": [
+    },
     {
-      "type": "collectionRun",
-      "collection": {
-        "model": "feed",
-        "id": {
-          "expr": "(input.response.json && input.response.json.result && Array.isArray(input.response.json.result.wareInfo)) ? 'jd-search-ware' : 'jd-recommend'"
-        }
+      "from": {
+        "expr": "vars.items.length ? [1] : []"
       },
-      "runID": {
-        "expr": "input.context.sourceRecordId"
-      }
+      "as": "_run",
+      "emit": [
+        {
+          "type": "collectionRun",
+          "collection": {
+            "model": "feed",
+            "id": {
+              "expr": "(input.response.json && input.response.json.result && Array.isArray(input.response.json.result.wareInfo)) ? 'jd-search-ware' : 'jd-recommend'"
+            }
+          },
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          }
+        }
+      ]
     }
   ]
 }

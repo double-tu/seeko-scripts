@@ -16,23 +16,23 @@
     "_dec": {
       "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
     },
-    "shop": {
+    "_shop": {
       "expr": "(input.response.json && input.response.json.unifyShop && input.response.json.unifyShop.name) ? input.response.json.unifyShop : null"
+    },
+    "bizHours": {
+      "expr": "(() => { try { const ej = vars._shop && vars._shop.ExtraJson; const o = typeof ej === 'string' ? JSON.parse(ej) : ej; return (o && o.time) ? String(o.time).replace(/\\s+/g, ' ').trim() : ''; } catch (_) { return ''; } })()"
     },
     "dishes": {
       "expr": "(() => { const ds = input.response.json && input.response.json.recommendDish && Array.isArray(input.response.json.recommendDish.dishTags) ? input.response.json.recommendDish.dishTags : []; return ds.map(d => d && d.dishName).filter(Boolean).slice(0, 8).join('、'); })()"
     },
-    "bizHours": {
-      "expr": "(() => { try { const ej = vars.shop && vars.shop.ExtraJson; const o = typeof ej === 'string' ? JSON.parse(ej) : ej; return (o && o.time) ? String(o.time).replace(/\\s+/g, ' ').trim() : ''; } catch (_) { return ''; } })()"
-    },
     "shopID": {
-      "expr": "String((vars.shop && (vars.shop.shopUuid || vars.shop.shopuuid || vars.shop.id)) || input.request.query.shopuuid || '')"
+      "expr": "String((vars._shop && (vars._shop.shopUuid || vars._shop.shopuuid || vars._shop.id)) || input.request.query.shopuuid || '')"
     }
   },
   "each": [
     {
       "from": {
-        "expr": "(vars.shop && vars.shopID) ? [vars.shop] : []"
+        "expr": "(vars._shop && vars.shopID) ? [vars._shop] : []"
       },
       "as": "s",
       "emit": [

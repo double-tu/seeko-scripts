@@ -9,7 +9,8 @@
       200
     ],
     "surfaces": [
-      "wechat_mp"
+      "wechat_mp",
+      "ios_app"
     ]
   },
   "vars": {

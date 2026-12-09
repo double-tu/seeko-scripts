@@ -19,14 +19,14 @@
     "_strip": {
       "expr": "(s => typeof s === 'string' ? s.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|div|li|h[1-6]|blockquote)>/gi, '\\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#39;/g, \"'\").replace(/\\n{3,}/g, '\\n\\n').trim() : '')"
     },
+    "_targetID": {
+      "expr": "(c => { const oi = c && c.object_info; if (!oi) return undefined; const m = typeof oi.object_link_url === 'string' && /zhihu:\\/\\/([A-Za-z_]+)\\/([A-Za-z0-9_-]+)/.exec(oi.object_link_url); if (m) return vars._kindPrefix(m[1]) + m[2]; return undefined; })"
+    },
     "uid": {
       "expr": "input.endpoint.pathParams.userID"
     },
     "items": {
-      "expr": "(Array.isArray(input.response.json.data) ? input.response.json.data : []).filter(c => c && c.id && !c.is_delete && vars._strip(c.content) && vars._targetID(c))"
-    },
-    "_targetID": {
-      "expr": "(c => { const oi = c && c.object_info; if (!oi) return undefined; const m = typeof oi.object_link_url === 'string' && /zhihu:\\/\\/([A-Za-z_]+)\\/([A-Za-z0-9_-]+)/.exec(oi.object_link_url); if (m) return vars._kindPrefix(m[1]) + m[2]; return undefined; })"
+      "expr": "(Array.isArray(input.response.json.data) ? input.response.json.data : []).filter(c => c && c.id && !c.is_delete && vars._strip(c.content) && vars._targetID(c)).slice(0, 80)"
     }
   },
   "each": [

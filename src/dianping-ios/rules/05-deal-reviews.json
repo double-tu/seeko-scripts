@@ -43,7 +43,7 @@
       "expr": "input.request.query.referid || input.request.query.dealgroupid || input.request.query.dealid || undefined"
     },
     "reviews": {
-      "expr": "(((input.response.json['0xef84'] || {}).list) || []).filter(r => r && r.mainId && typeof r.content === 'string' && r.content.trim())"
+      "expr": "(((input.response.json['0xef84'] || {}).list) || []).filter(r => r && r.mainId && typeof r.content === 'string' && r.content.trim()).slice(0, 80)"
     }
   },
   "each": [
@@ -95,11 +95,19 @@
               "expr": "vars.dealID ? ('deal:' + String(vars.dealID)) : (r.shopUuid && !/^\\d+$/.test(String(r.shopUuid)) ? ('shop:' + String(r.shopUuid)) : undefined)"
             }
           }
-        },
+        }
+      ]
+    },
+    {
+      "from": {
+        "expr": "vars.dealID ? vars.reviews : []"
+      },
+      "as": "r",
+      "emit": [
         {
           "type": "memberOccurrence",
           "runID": {
-            "expr": "vars.dealID ? ('deal:' + String(vars.dealID)) : input.context.sourceRecordId"
+            "expr": "'deal:' + String(vars.dealID)"
           },
           "member": {
             "model": "comment",
@@ -112,29 +120,35 @@
           }
         }
       ]
-    }
-  ],
-  "emit": [
+    },
     {
-      "type": "collectionRun",
-      "collection": {
-        "model": "thread",
-        "id": {
-          "expr": "vars.dealID ? ('deal:' + String(vars.dealID)) : input.context.sourceRecordId"
-        }
+      "from": {
+        "expr": "vars.dealID ? [vars.dealID] : []"
       },
-      "runID": {
-        "expr": "vars.dealID ? ('deal:' + String(vars.dealID)) : input.context.sourceRecordId"
-      },
-      "pageContext": {
-        "kind": "comments",
-        "subject": {
-          "model": "post",
-          "id": {
-            "expr": "vars.dealID ? ('deal:' + String(vars.dealID)) : undefined"
+      "as": "_did",
+      "emit": [
+        {
+          "type": "collectionRun",
+          "collection": {
+            "model": "thread",
+            "id": {
+              "expr": "'deal:' + String(_did)"
+            }
+          },
+          "runID": {
+            "expr": "'deal:' + String(_did)"
+          },
+          "pageContext": {
+            "kind": "comments",
+            "subject": {
+              "model": "post",
+              "id": {
+                "expr": "'deal:' + String(_did)"
+              }
+            }
           }
         }
-      }
+      ]
     }
   ]
 }

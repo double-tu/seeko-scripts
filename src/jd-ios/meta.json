@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "jd-ios",
   "name": "京东",
-  "revision": 1,
+  "revision": 2,
   "sourceNamespace": "jd",
   "surface": "ios_app",
   "surfaces": [

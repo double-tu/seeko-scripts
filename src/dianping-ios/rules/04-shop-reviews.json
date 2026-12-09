@@ -40,10 +40,10 @@
       "expr": "(pics => { if (!Array.isArray(pics) || !pics.length) return undefined; const out = [], seen = {}; pics.forEach((p, i) => { const raw = p && (p.bigUrl || p.smallUrl); if (typeof raw !== 'string') return; let u = raw.trim().split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/^http:\\/\\//i, 'https://'); if (!/^https:\\/\\//.test(u)) return; const id = String((p && p.mainId) || u.slice(u.lastIndexOf('/') + 1)).slice(0, 128) || ('pic-' + i); if (seen[id]) return; seen[id] = 1; out.push({ id, kind: 'image', role: i === 0 ? 'cover' : 'inline', url: u }); }); return out.length ? out.slice(0, 6) : undefined; })"
     },
     "shopID": {
-      "expr": "input.request.query.shopuuid || input.request.query.shopUuid || input.request.query.shopid || input.request.query.referid || undefined"
+      "expr": "input.request.query.shopuuid || input.request.query.shopUuid || input.request.query.shopid || input.request.query.referid || (input.response.json['0xef84'] && Array.isArray(input.response.json['0xef84'].list) && input.response.json['0xef84'].list[0] && input.response.json['0xef84'].list[0].shopUuid) || undefined"
     },
     "reviews": {
-      "expr": "(((input.response.json['0xef84'] || {}).list) || []).filter(r => r && r.mainId && typeof r.content === 'string' && r.content.trim())"
+      "expr": "(((input.response.json['0xef84'] || {}).list) || []).filter(r => r && r.mainId && typeof r.content === 'string' && r.content.trim()).slice(0, 80)"
     }
   },
   "each": [
@@ -95,11 +95,19 @@
               "expr": "(r.shopUuid || vars.shopID) ? ('shop:' + String(r.shopUuid || vars.shopID)) : undefined"
             }
           }
-        },
+        }
+      ]
+    },
+    {
+      "from": {
+        "expr": "vars.shopID ? vars.reviews : []"
+      },
+      "as": "r",
+      "emit": [
         {
           "type": "memberOccurrence",
           "runID": {
-            "expr": "vars.shopID ? ('shop:' + String(vars.shopID)) : input.context.sourceRecordId"
+            "expr": "'shop:' + String(vars.shopID)"
           },
           "member": {
             "model": "comment",
@@ -112,29 +120,35 @@
           }
         }
       ]
-    }
-  ],
-  "emit": [
+    },
     {
-      "type": "collectionRun",
-      "collection": {
-        "model": "thread",
-        "id": {
-          "expr": "vars.shopID ? ('shop:' + String(vars.shopID)) : input.context.sourceRecordId"
-        }
+      "from": {
+        "expr": "vars.shopID ? [vars.shopID] : []"
       },
-      "runID": {
-        "expr": "vars.shopID ? ('shop:' + String(vars.shopID)) : input.context.sourceRecordId"
-      },
-      "pageContext": {
-        "kind": "comments",
-        "subject": {
-          "model": "post",
-          "id": {
-            "expr": "vars.shopID ? ('shop:' + String(vars.shopID)) : undefined"
+      "as": "_sid",
+      "emit": [
+        {
+          "type": "collectionRun",
+          "collection": {
+            "model": "thread",
+            "id": {
+              "expr": "'shop:' + String(_sid)"
+            }
+          },
+          "runID": {
+            "expr": "'shop:' + String(_sid)"
+          },
+          "pageContext": {
+            "kind": "comments",
+            "subject": {
+              "model": "post",
+              "id": {
+                "expr": "'shop:' + String(_sid)"
+              }
+            }
           }
         }
-      }
+      ]
     }
   ]
 }

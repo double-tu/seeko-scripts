@@ -29,7 +29,7 @@
       "expr": "(a => { const u = a && a.avatar_url; const uid = a && (a.id || a.url_token); if (typeof u !== 'string' || !uid) return undefined; const clean = u.split('?')[0].split('#')[0]; if (!/^https?:\\/\\//.test(clean)) return undefined; return [{ id: 'avatar:' + String(uid), kind: 'image', role: 'avatar', url: clean }]; })"
     },
     "items": {
-      "expr": "(Array.isArray(input.response.json.data) ? input.response.json.data : []).map(x => (x && x.content && typeof x.content === 'object') ? x.content : x).filter(o => o && o.id && ['answer','article','question','pin','zvideo'].includes(String(o.type || '').toLowerCase()))"
+      "expr": "(Array.isArray(input.response.json.data) ? input.response.json.data : []).map(x => (x && x.content && typeof x.content === 'object') ? x.content : x).filter(o => o && o.id && ['answer','article','question','pin','zvideo'].includes(String(o.type || '').toLowerCase())).slice(0, 80)"
     }
   },
   "each": [
@@ -111,6 +111,12 @@
       },
       "pageContext": {
         "kind": "profile",
+        "subject": {
+          "model": "collection",
+          "id": {
+            "expr": "vars.cid"
+          }
+        },
         "title": "知乎收藏夹"
       }
     }

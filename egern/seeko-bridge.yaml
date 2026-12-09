@@ -18,7 +18,7 @@ env_schema:
     default_value: "12000000"
   MAX_ENTRY_BYTES:
     name: "单条字节上限"
-    default_value: "600000"
+    default_value: "850000"
 
 # Use TEST-NET instead of loopback so TUN clients can reach the request script.
 dns:
@@ -98,20 +98,23 @@ scriptings:
       script_url: "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/egern/seeko-bridge.js"
       body_required: true
       timeout: 10
+      update_interval: 3600
       env:
         BRIDGE_TOKEN: ""
         MAX_ITEMS: "500"
         MAX_TOTAL_BYTES: "12000000"
-        MAX_ENTRY_BYTES: "600000"
+        MAX_ENTRY_BYTES: "850000"
 
   - http_response:
       name: "Seeko Passive Buffer Capture"
       match: "^https://(rec\\.xiaohongshu\\.com(?::443)?/api/sns/(v6/homefeed|v4/note/videofeed)|edith\\.xiaohongshu\\.com(?::443)?/api/sns/(v1/note/(imagefeed|detailfeed/preload|like|collect)|v4/note/user/posted|v5/note/comment/list|v3/note/comment/sub_comments|agentspark/dot/messages/anchor)|so\\.xiaohongshu\\.com(?::443)?/api/sns/v10/search/notes|api\\.zhihu\\.com(?::443)?/(topstory/recommend|moments_v3|topstory/hot-lists/total|v2/topstory/hot-lists/everyone-seeing|questions/.*|answers/v2/.*|next-render|comment_v5/.*)|page-info\\.zhihu\\.com(?::443)?/(answers/v2/.*|articles/v2/.*))(\\?.*)?$"
       script_url: "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/egern/seeko-bridge.js"
       body_required: true
+      max_size: 2097152
       timeout: 10
+      update_interval: 3600
       env:
         BRIDGE_TOKEN: ""
         MAX_ITEMS: "500"
         MAX_TOTAL_BYTES: "12000000"
-        MAX_ENTRY_BYTES: "600000"
+        MAX_ENTRY_BYTES: "850000"
