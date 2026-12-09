@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "taobao-ios",
   "name": "淘宝",
-  "revision": 8,
+  "revision": 9,
   "sourceNamespace": "taobao",
   "surface": "ios_app",
   "surfaces": [

@@ -177,7 +177,7 @@
       "id": "taobao-ios",
       "name": "淘宝",
       "sourceNamespace": "taobao",
-      "revision": 8,
+      "revision": 9,
       "category": "shopping",
       "summary": "淘宝无损采集：首页推荐信息流、商品详情实时流（SSE）、批量商品详情、商品评价（含翻页/规格/买家图）、问大家问答及淘宝闪购外卖商家推荐",
       "capabilities": [
@@ -198,8 +198,8 @@
         "img.alicdn.com",
         "picasso.alicdn.com"
       ],
-      "byteSize": 27852,
-      "sha256": "9a0360e0e2284048e4c175934d134dfcbd38a01efa4156e88aa56b2ec71fa60d",
+      "byteSize": 32381,
+      "sha256": "d60fadf735f40d7124479db3bfdede571974a7d652c5fb0761f99f356f8dd862",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/taobao-ios.json"
     },
     {

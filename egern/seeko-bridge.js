@@ -15,7 +15,7 @@
 
 const PROTOCOL = "seeko.bridge/1";
 const PROVIDER = "egern";
-const SCRIPT_VERSION = "2026-12-09.3";
+const SCRIPT_VERSION = "2026-12-10.1";
 const BRIDGE_HOST = "bridge.seeko.internal";
 const META_KEY = "seeko_bridge_meta_v1";
 const ITEM_KEY_PREFIX = "seeko_bridge_item_v1_";
@@ -212,6 +212,12 @@ async function handleBridgeRequest(ctx, parsed) {
 
   if (method === "GET" && path === "/v1/status") {
     const meta = loadMeta(ctx.storage);
+    const configuredCount = parsePositiveInt(env?.ENDPOINTS_COUNT, 0);
+    const liveEndpointCount = configuredCount > 0
+      ? configuredCount
+      : (typeof env?.ENDPOINTS_JSON === "string" && env.ENDPOINTS_JSON.trim().length > 0
+        ? readEndpoints(env).length
+        : meta.endpointCount);
     return jsonResponse(200, {
       protocol: PROTOCOL,
       provider: PROVIDER,
@@ -225,7 +231,7 @@ async function handleBridgeRequest(ctx, parsed) {
       lastRejectionHost: meta.lastRejectionHost,
       lastRejectionDetail: meta.lastRejectionDetail,
       lastCapturedHost: meta.lastCapturedHost,
-      endpointCount: meta.endpointCount,
+      endpointCount: liveEndpointCount,
       maxItems: limits.maxItems,
       maxTotalBytes: limits.maxTotalBytes,
       oldestSeq: meta.items.length > 0 ? meta.items[0].seq : null,

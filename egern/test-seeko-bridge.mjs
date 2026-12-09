@@ -627,6 +627,15 @@ async function runTests() {
   assert.ok(mtopDrain.entries[1].response.content.text.includes("\"itemId\":\"2\""));
   assert.ok(mtopDrain.entries[2].request.url.includes("mtop.taobao.idle.awesome.detail.unit/1.0/"));
 
+  // /v1/status must prefer live ENDPOINTS_COUNT from module YAML env over stale meta.endpointCount
+  const statusLiveCount = JSON.parse((await callBridge(makeControlCtx(mtopStorage, {
+    BRIDGE_TOKEN: token,
+    ENDPOINTS_COUNT: "168",
+  }, {
+    url: "https://bridge.seeko.internal/v1/status", token,
+  }))).body);
+  assert.equal(statusLiveCount.endpointCount, 168, "Status must report live ENDPOINTS_COUNT rather than stale meta.endpointCount");
+
   console.log("ALL_EGERN_BRIDGE_JS_TESTS_PASSED");
 }
 
