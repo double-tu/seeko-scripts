@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "xianyu-ios",
   "name": "闲鱼",
-  "revision": 7,
+  "revision": 8,
   "sourceNamespace": "xianyu",
   "surface": "ios_app",
   "surfaces": [
@@ -25,6 +25,7 @@
     "stripAltSvc": true,
     "rejectedHosts": [
       "amdc.alipay.com",
+      "amdc.alipay.com.cn",
       "amdc.m.taobao.com",
       "amdcopen.m.taobao.com"
     ],
@@ -139,11 +140,15 @@
     "chat": {
       "kind": "xianyu.chat",
       "idPrefix": "chat:"
+    },
+    "search": {
+      "kind": "xianyu.search",
+      "idPrefix": "search:"
     }
   },
   "registry": {
     "category": "shopping",
-    "summary": "闲鱼无损采集：商品详情（正文、价格、想要/浏览数、配图）、卖家在售商品、历史买家评价及聊天页商品卡片与卖家档案",
+    "summary": "闲鱼无损采集：搜索结果、商品详情（正文、价格、想要/浏览数、配图）、卖家在售商品、历史买家评价及聊天页商品卡片与卖家档案",
     "capabilities": [
       "post",
       "comment",

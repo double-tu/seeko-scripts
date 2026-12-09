@@ -1,0 +1,164 @@
+{
+  "id": "item-wdj-qa",
+  "match": {
+    "input": "http.canonical",
+    "host": "trade-acs.m.taobao.com",
+    "method": "GET",
+    "path": "/gw/mtop.taobao.wdj.list.merge.search/1.0/",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_int": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v) && v >= 0) return Math.trunc(v); if (typeof v === 'string' && /^\\d+$/.test(v.trim())) return parseInt(v.trim(), 10); return undefined; })"
+    },
+    "_clip": {
+      "expr": "((s, n) => Array.from(String(s || '').trim()).slice(0, n).join(''))"
+    },
+    "_media": {
+      "expr": "(urls => { const out = [], seen = {}; (Array.isArray(urls) ? urls : []).forEach((raw, i) => { if (typeof raw !== 'string') return; let u = raw.trim().split('?')[0].split('#')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); if (!u.startsWith('https://')) return; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || ('img-' + i); if (seen[id]) return; seen[id] = 1; out.push({ id, kind: 'image', role: i === 0 ? 'cover' : 'inline', url: u }); }); return out.length ? out.slice(0, 4) : undefined; })"
+    },
+    "parsed": {
+      "expr": "(() => { const d = input.response.json && input.response.json.data; if (!d || typeof d !== 'object') return { item: null, questions: [], answers: [] }; const it = d.item && d.item.itemId ? { id: String(d.item.itemId), title: String(d.item.itemTitle || '').trim() || ('淘宝商品 ' + String(d.item.itemId)), media: vars._media(d.item.itemPic ? [d.item.itemPic] : []), url: 'https://item.taobao.com/item.htm?id=' + String(d.item.itemId) } : null; const ql = Array.isArray(d.questionList) ? d.questionList : []; const questions = [], answers = [], seenQ = {}, seenA = {}; for (const q of ql) { if (!q || !q.questionId) continue; const qid = String(q.questionId); if (seenQ[qid]) continue; const qTitle = String(q.questionTitle || '').trim(); if (!qTitle) continue; seenQ[qid] = 1; const itemId = (q.itemId ? String(q.itemId) : undefined) || (it && it.id); const qFeat = q.features || {}; const ipLoc = typeof qFeat.ip_location === 'string' && qFeat.ip_location.trim() ? qFeat.ip_location.trim().slice(0, 64) : undefined; const ansCount = vars._int(q.answerCount); const topAns = Array.isArray(q.topAnswerList) ? q.topAnswerList : []; const topTexts = []; for (const a of topAns) { if (!a || !a.answerId) continue; const aid = String(a.answerId); const aBody = String(a.answerTitle || '').trim(); if (!aBody) continue; topTexts.push(aBody); if (seenA[aid]) continue; seenA[aid] = 1; const u = a.answerUserInfo || {}; const aFeat = a.features || {}; const skuRaw = typeof aFeat.sku === 'string' ? aFeat.sku.split('|').slice(1).join('|').trim() : undefined; const aIp = typeof aFeat.ip_location === 'string' && aFeat.ip_location.trim() ? aFeat.ip_location.trim().slice(0, 64) : undefined; answers.push({ id: aid, qid, itemId, title: vars._clip(aBody, 60), body: aBody, author: u.userNick ? String(u.userNick).trim() : undefined, sku: skuRaw || undefined, ipLocation: aIp }); } const body = topTexts.length ? ('问：' + qTitle + '\\n答：' + topTexts[0]) : ('问：' + qTitle); questions.push({ id: qid, itemId, title: vars._clip(qTitle, 60), body, itemTitle: it ? it.title : undefined, comments: ansCount, ipLocation: ipLoc }); } return { item: it, questions: questions.slice(0, 30), answers: answers.slice(0, 60) }; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.parsed.item ? [vars.parsed.item] : []"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'item:' + it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "canonicalURL": {
+              "expr": "it.url"
+            },
+            "media": {
+              "expr": "it.media"
+            },
+            "attribute.category": {
+              "expr": "'淘宝商品'"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "from": {
+        "expr": "vars.parsed.questions"
+      },
+      "as": "q",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "comment",
+          "id": {
+            "expr": "'wdj-q:' + q.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "q.title"
+            },
+            "body": {
+              "expr": "q.body",
+              "completeness": "complete"
+            },
+            "attribute.itemTitle": {
+              "expr": "q.itemTitle"
+            },
+            "attribute.comments": {
+              "expr": "q.comments"
+            },
+            "attribute.ipLocation": {
+              "expr": "q.ipLocation"
+            }
+          },
+          "parent": {
+            "model": "post",
+            "id": {
+              "expr": "q.itemId ? ('item:' + q.itemId) : undefined"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "comment",
+            "id": {
+              "expr": "'wdj-q:' + q.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    },
+    {
+      "from": {
+        "expr": "vars.parsed.answers"
+      },
+      "as": "a",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "comment",
+          "id": {
+            "expr": "'wdj-a:' + a.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "a.title"
+            },
+            "body": {
+              "expr": "a.body",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "a.author"
+            },
+            "attribute.sku": {
+              "expr": "a.sku"
+            },
+            "attribute.ipLocation": {
+              "expr": "a.ipLocation"
+            }
+          },
+          "parent": {
+            "model": "comment",
+            "id": {
+              "expr": "'wdj-q:' + a.qid"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "detail",
+        "id": {
+          "expr": "vars.parsed.item ? ('wdj:' + vars.parsed.item.id) : input.context.sourceRecordId"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      }
+    }
+  ]
+}

@@ -15,7 +15,7 @@
 
 const PROTOCOL = "seeko.bridge/1";
 const PROVIDER = "egern";
-const SCRIPT_VERSION = "2026-12-09.2";
+const SCRIPT_VERSION = "2026-12-09.3";
 const BRIDGE_HOST = "bridge.seeko.internal";
 const META_KEY = "seeko_bridge_meta_v1";
 const ITEM_KEY_PREFIX = "seeko_bridge_item_v1_";
@@ -366,10 +366,17 @@ async function handleCaptureResponse(ctx, parsed) {
 
   const limits = readLimits(env);
   const isComments = parsed.path === "/api/sns/v5/note/comment/list" || parsed.path === "/api/sns/v3/note/comment/sub_comments";
-  const isSSE = responseMode === "text" && (mimeType.includes("event-stream") || parsed.path.toLowerCase().includes("sse"));
+  const isSSEHint = responseMode === "text" && (
+    mimeType.includes("event-stream") ||
+    parsed.path.toLowerCase().includes("sse") ||
+    matchedRule.streamFramer === "sse.events"
+  );
+  // Allow 4x maxEntryBytes raw pre-split budget for `text` responses (same as JSON) so
+  // SSE endpoints whose path/content-type omit "sse"/"event-stream" (e.g. Taobao MTOP detail)
+  // are still read and cleanly partitioned by `prepareSSEBodies`.
   const maxRawBytes = responseMode === "json"
     ? (isComments ? Math.max(limits.maxTotalBytes * 2, limits.maxEntryBytes * 8) : limits.maxEntryBytes * 4)
-    : (isSSE ? limits.maxEntryBytes * 4 : limits.maxEntryBytes);
+    : (responseMode === "text" ? limits.maxEntryBytes * 4 : limits.maxEntryBytes);
   const contentLengthHeader = getHeader(ctx.response.headers, "content-length");
   if (contentLengthHeader) {
     const declaredBytes = Number(contentLengthHeader);
@@ -407,7 +414,8 @@ async function handleCaptureResponse(ctx, parsed) {
       recordRejection(ctx.storage, "body_too_large", parsed.host, `${utf8ByteLength(rawBody)}B`);
       return;
     }
-    if (isSSE) {
+    const looksLikeSSE = isSSEHint || /(?:^|\r?\n)data:/.test(rawBody.slice(0, 4096));
+    if (looksLikeSSE) {
       const prepared = prepareSSEBodies(rawBody, limits);
       if (prepared.reason) { recordRejection(ctx.storage, prepared.reason, parsed.host); return; }
       trimmed = Boolean(prepared.trimmed);
@@ -416,6 +424,10 @@ async function handleCaptureResponse(ctx, parsed) {
         text,
       }));
     } else {
+      if (utf8ByteLength(rawBody) > limits.maxEntryBytes) {
+        recordRejection(ctx.storage, "body_too_large", parsed.host, `${utf8ByteLength(rawBody)}B`);
+        return;
+      }
       responseContents = [{
         mimeType: mimeType || "text/plain",
         text: rawBody,
@@ -635,7 +647,13 @@ function resolveResponseMode(rule) {
   return "json";
 }
 
+function normalizeExactPath(p) {
+  if (typeof p !== "string") return "";
+  return p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p;
+}
+
 function findMatchingEndpoint(endpoints, method, host, path, status, query = null) {
+  const normalizedPath = normalizeExactPath(path);
   for (const rule of endpoints) {
     if (!rule || typeof rule !== "object") continue;
     const ruleHost = String(rule.host || "").toLowerCase();
@@ -645,7 +663,7 @@ function findMatchingEndpoint(endpoints, method, host, path, status, query = nul
     if (ruleMethod && ruleMethod !== "*" && ruleMethod !== method) continue;
 
     if (typeof rule.path === "string" && rule.path.length > 0) {
-      if (path !== rule.path) continue;
+      if (normalizedPath !== normalizeExactPath(rule.path)) continue;
     } else if (typeof rule.pathTemplate === "string" && rule.pathTemplate.length > 0) {
       if (!matchesPathTemplate(rule.pathTemplate, path)) continue;
     } else if (typeof rule.pathPrefix === "string" && rule.pathPrefix.length > 0) {

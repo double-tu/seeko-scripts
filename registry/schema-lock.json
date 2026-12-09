@@ -61,6 +61,7 @@
     "taobao-ios@5": "8b0491d5fce5e08a68d0e8f1c0a3c806dde1a8505ce28ca2223c3d86e3a80456",
     "taobao-ios@6": "701805c7d10094cbdac3371510a90ba4d1046da316efebcaf75952e7adb96bae",
     "taobao-ios@7": "ff34d88e010eb61c47e8d4ccbf4c05d0c27bfaaf1fa1b1d66cc4bacf6c5225a9",
+    "taobao-ios@8": "9a0360e0e2284048e4c175934d134dfcbd38a01efa4156e88aa56b2ec71fa60d",
     "wechat-mp-ios@1": "286515ce5fa0866af21f470de9e9aa91d9994e629552b3723d22eb5d3c8f8ad9",
     "weibo-ios@1": "7198c20481f25d2e4b79c5144283e6d30031c1b96873974d28843bb055458d54",
     "weibo-ios@2": "82f752c0d6ca3f0928d3e2eb901110a0e55057b99563669c8c06946d37401180",
@@ -78,6 +79,7 @@
     "xianyu-ios@5": "1e4391600b00e715ea445fb2ab68ffdf83b15ed8c14a83e218219aa827fc7cc5",
     "xianyu-ios@6": "0e17643ab96674c945b13c21df89b6ae15c0d7f330991af0ef938d77585fca59",
     "xianyu-ios@7": "8324b8a5571464b2ad784db83262a67a9525468204c0f7768843bf4fe72c712b",
+    "xianyu-ios@8": "7ae6a679e2ef2849cce5ef810f3dc8434f08c76a44e6a236068f860dbce7e224",
     "xiaohongshu-ios@14": "2916dce42ad1deec15fe8d03eed2894fddfd5cb4fc9ca284c21f4dbb7edfd036",
     "xiaohongshu-ios@15": "0d6c526958ae378159e50a3074732803ae3193123618f8654e7f43dbc265e498",
     "xiaohongshu-ios@16": "da7f3c07f48c437be90d1af7cc14c9eb125af18e0801ff5bf2c5d7857d4d30bd",
@@ -620,6 +622,17 @@
         "attribute.sku"
       ]
     },
+    "mapping.taobao.comment@v4": {
+      "sha256": "f40b6b963d2b306333e348499089f8b82e905f2c1083b2c540a6015d1d370877",
+      "fields": [
+        "attribute.comments",
+        "attribute.ipLocation",
+        "attribute.isPinned",
+        "attribute.itemTitle",
+        "attribute.likes",
+        "attribute.sku"
+      ]
+    },
     "mapping.taobao.detail@v1": {
       "sha256": "a63a4beb3f4cb77490087cfed74187070b83d1bc90cfb6307e4acd9c4b8a41de",
       "fields": []
@@ -794,6 +807,10 @@
         "attribute.views",
         "attribute.wants"
       ]
+    },
+    "mapping.xianyu.search@v1": {
+      "sha256": "8708fce25c28bdf79f854299f773acc52d3cf148bd6af8b1503ccd7b87518ed9",
+      "fields": []
     },
     "mapping.xianyu.user@v1": {
       "sha256": "434b0979bf6a141572147f2965fdac68f381ebcdee3b88ebbfb7e835aa662779",

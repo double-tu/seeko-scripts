@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "taobao-ios",
   "name": "淘宝",
-  "revision": 7,
+  "revision": 8,
   "sourceNamespace": "taobao",
   "surface": "ios_app",
   "surfaces": [
@@ -24,6 +24,7 @@
     "stripAltSvc": true,
     "rejectedHosts": [
       "amdc.alipay.com",
+      "amdc.alipay.com.cn",
       "amdc.m.taobao.com",
       "amdcopen.m.taobao.com"
     ],
@@ -110,7 +111,7 @@
     "comment": {
       "kind": "core.comment",
       "idPrefix": "taobao-rate:",
-      "version": 3,
+      "version": 4,
       "fields": {
         "attribute.sku": {
           "kind": "text"
@@ -121,6 +122,15 @@
         },
         "attribute.isPinned": {
           "kind": "flag"
+        },
+        "attribute.likes": {
+          "kind": "number"
+        },
+        "attribute.comments": {
+          "kind": "number"
+        },
+        "attribute.ipLocation": {
+          "kind": "text"
         }
       }
     },
@@ -135,7 +145,7 @@
   },
   "registry": {
     "category": "shopping",
-    "summary": "淘宝无损采集：商品详情实时流（SSE）、批量商品详情、商品评价（含规格与买家图）及淘宝闪购外卖商家推荐",
+    "summary": "淘宝无损采集：首页推荐信息流、商品详情实时流（SSE）、批量商品详情、商品评价（含翻页/规格/买家图）、问大家问答及淘宝闪购外卖商家推荐",
     "capabilities": [
       "post",
       "comment",

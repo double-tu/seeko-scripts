@@ -584,6 +584,49 @@ async function runTests() {
     assert.ok(sseEntry.response.content.text.includes("event: result\ndata: "), "event: and data: must stay paired in one block");
   }
 
+  // 15. Trailing-slash tolerant exact path matching + Taobao-style SSE without "sse" in path or event-stream MIME
+  const mtopStorage = createMockStorage();
+  const mtopEnv = {
+    BRIDGE_TOKEN: token,
+    MAX_ENTRY_BYTES: "16384",
+    ENDPOINTS_JSON: JSON.stringify([
+      { host: "trade-acs.m.taobao.com", method: "POST", path: "/gw/mtop.taobao.detail.data.get/1.0/", statuses: [200], responseMode: "text" },
+      { host: "acs.m.goofish.com", method: "POST", path: "/gw/mtop.taobao.idle.awesome.detail.unit/1.0", statuses: [200] },
+    ]),
+  };
+  const tbSseA = "data:{\"api\":\"mtop.taobao.detail.data.get\",\"data\":{\"item\":{\"itemId\":\"1\"},\"pad\":\"" + "x".repeat(9000) + "\"}}\n\n";
+  const tbSseB = "data:{\"api\":\"mtop.taobao.detail.data.get\",\"data\":{\"item\":{\"itemId\":\"2\"},\"pad\":\"" + "y".repeat(9000) + "\"}}\n\n";
+  await callBridge({
+    storage: mtopStorage,
+    env: mtopEnv,
+    // Request omits trailing slash while rule has trailing slash; content-type is plain text (not event-stream)
+    request: { method: "POST", url: "https://trade-acs.m.taobao.com/gw/mtop.taobao.detail.data.get/1.0", headers: makeHeaders({}) },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "text/plain; charset=utf-8", "Content-Length": String(Buffer.byteLength(tbSseA + tbSseB, "utf8")) }),
+      async text() { return tbSseA + tbSseB; },
+    },
+  });
+  await callBridge(makeResponseCtx(mtopStorage, mtopEnv, {
+    // Request includes trailing slash while rule omits trailing slash
+    method: "POST",
+    url: "https://acs.m.goofish.com/gw/mtop.taobao.idle.awesome.detail.unit/1.0/",
+    body: { data: { flowData: { body: { sections: [] } } } },
+  }));
+  // Extra path segment must NOT falsely match
+  await callBridge(makeResponseCtx(mtopStorage, mtopEnv, {
+    method: "POST",
+    url: "https://acs.m.goofish.com/gw/mtop.taobao.idle.awesome.detail.unit/1.0/extra",
+    body: { data: { ignored: true } },
+  }));
+  const mtopDrain = JSON.parse((await callBridge(makeControlCtx(mtopStorage, mtopEnv, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=10", token,
+  }))).body);
+  assert.equal(mtopDrain.entries.length, 3, "Expected 2 split Taobao SSE chunks + 1 Xianyu JSON entry (extra segment excluded)");
+  assert.ok(mtopDrain.entries[0].response.content.text.includes("\"itemId\":\"1\""));
+  assert.ok(mtopDrain.entries[1].response.content.text.includes("\"itemId\":\"2\""));
+  assert.ok(mtopDrain.entries[2].request.url.includes("mtop.taobao.idle.awesome.detail.unit/1.0/"));
+
   console.log("ALL_EGERN_BRIDGE_JS_TESTS_PASSED");
 }
 
