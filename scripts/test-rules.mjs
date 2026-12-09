@@ -31,6 +31,17 @@ function collectExpressions(node, out = []) {
   return out;
 }
 
+function extractLiteralPrefixes(expr) {
+  const out = new Set();
+  if (typeof expr !== "string") return out;
+  const re = /['"]([A-Za-z0-9_-]+:)['"]\s*\+/g;
+  let m;
+  while ((m = re.exec(expr)) !== null) {
+    out.add(m[1]);
+  }
+  return out;
+}
+
 function collectEntityEmits(node, ruleId, out = []) {
   if (!node || typeof node !== "object") return out;
   if (node.type === "entity") {
@@ -103,7 +114,9 @@ for (const entry of registry.packages) {
       `Invalid JS expr in ${entry.id}: ${expr.slice(0, 80)}`);
   }
 
-  // Verify comment/entity parent integrity hygiene across all rules
+  // Verify comment/entity parent integrity hygiene & cross-rule ID prefix consistency across all rules
+  const emittedPrefixesByModel = new Map();
+  const allEntityEmits = [];
   for (const rule of pkg.rules) {
     const ruleVarsExprs = Object.entries(rule.vars || {}).map(([k, v]) => [k, v?.expr || ""]);
     for (const [varName, varExpr] of ruleVarsExprs) {
@@ -113,9 +126,15 @@ for (const entry of registry.packages) {
       );
     }
     const entityEmits = collectEntityEmits(rule, rule.id);
-    for (const { emit } of entityEmits) {
+    for (const item of entityEmits) {
+      allEntityEmits.push(item);
+      const { emit } = item;
       const modelSpec = pkg.models?.[emit.model];
       assert.ok(modelSpec, `${entry.id}/${rule.id} emits unknown model "${emit.model}"`);
+      if (!emittedPrefixesByModel.has(emit.model)) emittedPrefixesByModel.set(emit.model, new Set());
+      for (const pfx of extractLiteralPrefixes(emit.id?.expr)) {
+        emittedPrefixesByModel.get(emit.model).add(pfx);
+      }
       if (modelSpec.kind === "core.comment") {
         assert.ok(
           emit.parent && typeof emit.parent.model === "string" && typeof emit.parent.id?.expr === "string" && emit.parent.id.expr.trim().length > 0,
@@ -136,6 +155,17 @@ for (const entry of registry.packages) {
           `${entry.id}/${rule.id} parent.id.expr must not contain literal 'unknown'`
         );
       }
+    }
+  }
+  for (const { ruleId, emit } of allEntityEmits) {
+    if (!emit.parent) continue;
+    const known = emittedPrefixesByModel.get(emit.parent.model);
+    if (!known || known.size === 0) continue;
+    for (const pfx of extractLiteralPrefixes(emit.parent.id?.expr)) {
+      assert.ok(
+        known.has(pfx),
+        `${entry.id}/${ruleId} parent.id uses prefix "${pfx}" for model "${emit.parent.model}", which is never emitted by any "${emit.parent.model}" rule (emitted: ${[...known].sort().join(", ")})`
+      );
     }
   }
   packagesById.set(entry.id, pkg);
