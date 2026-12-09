@@ -20,7 +20,7 @@
       "expr": "((input.response.json.data && Array.isArray(input.response.json.data.terms) && input.response.json.data.terms[0]) || (input.request.form && input.request.form.keyword) || undefined)"
     },
     "pois": {
-      "expr": "(() => { const out = [], seen = {}; const mods = (input.response.json.data && Array.isArray(input.response.json.data.module_list)) ? input.response.json.data.module_list : []; for (const m of mods) { const wp = m && m.data && m.data.wm_poi; if (!wp || !wp.name) continue; const id = wp.name.poi_id_str || (wp.name.id > 0 ? String(wp.name.id) : ''); const name = wp.name.name; if (!id || !name || seen[id]) continue; seen[id] = 1; const bi = wp.base_info || {}; const ni = wp.normal_info || {}; const di = wp.delivery_info || {}; const img = vars._cleanUrl(wp.logo_info && wp.logo_info.pic_url); const parts = [bi.min_price_tip, bi.shipping_fee_tip, bi.average_price_tip, di.distance].filter(Boolean); out.push({ id, name, score: vars._dec(bi.wm_poi_score), address: ni.address || undefined, deliveryTip: parts.join(' · ') || undefined, img }); } return out; })()"
+      "expr": "(() => { const out = [], seen = {}; const mods = (input.response.json.data && Array.isArray(input.response.json.data.module_list)) ? input.response.json.data.module_list : []; for (const m of mods) { const wp = m && m.data && m.data.wm_poi; if (!wp || !wp.name) continue; const id = wp.name.poi_id_str || (wp.name.id > 0 ? String(wp.name.id) : ''); const name = wp.name.name; if (!id || !name || seen[id]) continue; seen[id] = 1; const bi = wp.base_info || {}; const ni = wp.normal_info || {}; const di = wp.delivery_info || {}; const img = vars._cleanUrl(wp.logo_info && wp.logo_info.pic_url); const price = vars._dec(bi.average_price_tip || (m.data && m.data.base && m.data.base.avg_price_tip)); const parts = [bi.min_price_tip, bi.shipping_fee_tip, bi.average_price_tip, di.distance].filter(Boolean); out.push({ id, name, price, score: vars._dec(bi.wm_poi_score), address: ni.address || undefined, deliveryTip: parts.join(' · ') || undefined, img }); } return out; })()"
     }
   },
   "each": [
@@ -44,8 +44,11 @@
               "expr": "[p.deliveryTip, p.address].filter(Boolean).join('\\n') || undefined",
               "completeness": "preview"
             },
-            "attribute.shopName": {
+            "attribute.shop": {
               "expr": "p.name"
+            },
+            "attribute.price": {
+              "expr": "p.price"
             },
             "attribute.score": {
               "expr": "p.score"

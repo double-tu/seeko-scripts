@@ -50,13 +50,13 @@
               "expr": "[[d.brandname, vars.price ? ('¥' + vars.price) : '', d.value ? ('门市价 ¥' + d.value) : '', d.soldsDesc].filter(Boolean).join(' · '), vars.menuText].filter(Boolean).join('\\n\\n') || undefined",
               "completeness": "complete"
             },
-            "attribute.shopName": {
+            "attribute.shop": {
               "expr": "d.brandname || undefined"
             },
             "attribute.price": {
               "expr": "vars.price"
             },
-            "attribute.salesTip": {
+            "attribute.sales": {
               "expr": "d.soldsDesc || undefined"
             },
             "attribute.category": {

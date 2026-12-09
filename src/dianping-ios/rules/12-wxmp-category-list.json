@@ -41,7 +41,7 @@
               "expr": "s.body",
               "completeness": "preview"
             },
-            "attribute.shopName": {
+            "attribute.shop": {
               "expr": "s.name"
             },
             "attribute.score": {

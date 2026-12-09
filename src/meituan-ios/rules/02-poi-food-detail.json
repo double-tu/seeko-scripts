@@ -50,7 +50,7 @@
             "attribute.score": {
               "expr": "vars.dec(n.p.wm_poi_score)"
             },
-            "attribute.shopName": {
+            "attribute.shop": {
               "expr": "n.p.name.trim()"
             },
             "attribute.address": {

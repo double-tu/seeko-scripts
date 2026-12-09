@@ -69,7 +69,7 @@
               "expr": "[s.mainCategoryName || s.shopCategoryName, s.mainRegionName || s.shopRegionName, s.avgPrice ? ('人均 ¥' + s.avgPrice) : '', s.distance, s.recommendReason || s.recReason].filter(Boolean).join(' · ') || undefined",
               "completeness": "preview"
             },
-            "attribute.shopName": {
+            "attribute.shop": {
               "expr": "s.shopName"
             },
             "attribute.price": {

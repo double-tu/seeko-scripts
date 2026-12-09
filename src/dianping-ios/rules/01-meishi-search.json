@@ -75,7 +75,7 @@
               "expr": "[s.categoryName, s.regionName, s.priceText, s.distanceText, s.address].filter(Boolean).join(' · ') || undefined",
               "completeness": "preview"
             },
-            "attribute.shopName": {
+            "attribute.shop": {
               "expr": "vars.fullName"
             },
             "attribute.price": {

@@ -50,7 +50,7 @@
               "expr": "[[s.categoryName, s.scoreText, s.priceText, s.rank && s.rank.title, s.favorCountText, s.route, vars.bizHours ? ('营业时间 ' + vars.bizHours) : ''].filter(Boolean).join(' · '), vars.dishes ? ('推荐菜：' + vars.dishes) : ''].filter(Boolean).join('\\n') || undefined",
               "completeness": "complete"
             },
-            "attribute.shopName": {
+            "attribute.shop": {
               "expr": "s.name"
             },
             "attribute.price": {

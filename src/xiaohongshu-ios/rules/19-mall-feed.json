@@ -11,7 +11,7 @@
   },
   "vars": {
     "items": {
-      "expr": "(() => { const cleanUrl = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('?')[0].split('#')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); return u.startsWith('https://') ? u : undefined; }; const mod = input.response.json && input.response.json.data && input.response.json.data.module; if (!mod || typeof mod !== 'object') return []; const out = [], seen = {}; for (const key of Object.keys(mod)) { if (key.indexOf('sku_') < 0) continue; const node = mod[key]; const c = node && node.content; if (!c || typeof c !== 'object') continue; const id = String(c.item_id || c.id || '').trim(); const title = typeof c.card_title === 'string' ? c.card_title.trim() : ''; if (!id || !title || seen[id]) continue; seen[id] = 1; const ep = c.price_info && c.price_info.expected_price && typeof c.price_info.expected_price.price === 'number' ? c.price_info.expected_price.price : undefined; const priceStr = (ep !== undefined && isFinite(ep) && ep > 0) ? ('¥' + Number((ep / 100).toFixed(2))) : ''; const sold = c.tag_strategy_map && Array.isArray(c.tag_strategy_map.after_price) && c.tag_strategy_map.after_price[0] && typeof c.tag_strategy_map.after_price[0].content === 'string' ? c.tag_strategy_map.after_price[0].content.trim() : ''; const beh = c.tag_strategy_map && Array.isArray(c.tag_strategy_map.behavior) && c.tag_strategy_map.behavior[0] && typeof c.tag_strategy_map.behavior[0].content === 'string' ? c.tag_strategy_map.behavior[0].content.trim() : ''; const body = [priceStr, sold, beh, title].filter(Boolean).join(' · '); const cover = cleanUrl(c.image || c.vision_preload_image_url); out.push({ id, title, body, cover }); } return out.slice(0, 60); })()"
+      "expr": "(() => { const cleanUrl = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('?')[0].split('#')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); return u.startsWith('https://') ? u : undefined; }; const mod = input.response.json && input.response.json.data && input.response.json.data.module; if (!mod || typeof mod !== 'object') return []; const out = [], seen = {}; for (const key of Object.keys(mod)) { if (key.indexOf('sku_') < 0) continue; const node = mod[key]; const c = node && node.content; if (!c || typeof c !== 'object') continue; const id = String(c.item_id || c.id || '').trim(); const title = typeof c.card_title === 'string' ? c.card_title.trim() : ''; if (!id || !title || seen[id]) continue; seen[id] = 1; const ep = c.price_info && c.price_info.expected_price && typeof c.price_info.expected_price.price === 'number' ? c.price_info.expected_price.price : undefined; const price = (ep !== undefined && isFinite(ep) && ep > 0) ? String(Number((ep / 100).toFixed(2))) : undefined; const priceStr = price ? ('¥' + price) : ''; const sold = c.tag_strategy_map && Array.isArray(c.tag_strategy_map.after_price) && c.tag_strategy_map.after_price[0] && typeof c.tag_strategy_map.after_price[0].content === 'string' ? c.tag_strategy_map.after_price[0].content.trim() : ''; const beh = c.tag_strategy_map && Array.isArray(c.tag_strategy_map.behavior) && c.tag_strategy_map.behavior[0] && typeof c.tag_strategy_map.behavior[0].content === 'string' ? c.tag_strategy_map.behavior[0].content.trim() : ''; const body = [priceStr, sold, beh, title].filter(Boolean).join(' · '); const cover = cleanUrl(c.image || c.vision_preload_image_url); out.push({ id, title, body, price, sales: sold || undefined, cover }); } return out.slice(0, 60); })()"
     }
   },
   "each": [
@@ -37,6 +37,12 @@
             },
             "media": {
               "expr": "it.cover ? [{ id: 'cover:mall:' + it.id, kind: 'image', role: 'cover', url: it.cover }] : undefined"
+            },
+            "attribute.price": {
+              "expr": "it.price"
+            },
+            "attribute.sales": {
+              "expr": "it.sales"
             }
           }
         },

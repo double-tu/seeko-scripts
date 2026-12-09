@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "weibo-ios",
   "name": "微博",
-  "revision": 5,
+  "revision": 6,
   "sourceNamespace": "weibo",
   "surface": "ios_app",
   "surfaces": [
@@ -28,15 +28,21 @@
     "post": {
       "kind": "core.post",
       "idPrefix": "weibo:",
-      "version": 1,
+      "version": 2,
       "fields": {
-        "attribute.region": {
+        "attribute.ipLocation": {
+          "kind": "text"
+        },
+        "attribute.authorUserID": {
+          "kind": "text"
+        },
+        "attribute.device": {
           "kind": "text"
         },
         "attribute.category": {
           "kind": "text"
         },
-        "attribute.reposts": {
+        "attribute.shares": {
           "kind": "number"
         },
         "attribute.comments": {
@@ -50,8 +56,14 @@
     "comment": {
       "kind": "core.comment",
       "idPrefix": "wb-comment:",
-      "version": 1,
+      "version": 2,
       "fields": {
+        "attribute.ipLocation": {
+          "kind": "text"
+        },
+        "attribute.authorUserID": {
+          "kind": "text"
+        },
         "attribute.likes": {
           "kind": "number"
         }

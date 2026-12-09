@@ -48,10 +48,10 @@
             "attribute.score": {
               "expr": "it.score"
             },
-            "attribute.salesTip": {
+            "attribute.sales": {
               "expr": "it.salesTip"
             },
-            "attribute.shopName": {
+            "attribute.shop": {
               "expr": "it.title"
             },
             "attribute.deliveryTip": {

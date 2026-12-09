@@ -62,10 +62,10 @@
             "attribute.score": {
               "expr": "vars.dec(n.pi.poi_score)"
             },
-            "attribute.salesTip": {
+            "attribute.sales": {
               "expr": "(typeof n.pb.month_sale_tips === 'string' && n.pb.month_sale_tips.trim()) ? n.pb.month_sale_tips.trim() : undefined"
             },
-            "attribute.shopName": {
+            "attribute.shop": {
               "expr": "(typeof n.pi.poi_name === 'string' && n.pi.poi_name.trim()) ? n.pi.poi_name.trim() : undefined"
             },
             "attribute.deliveryTip": {
@@ -128,7 +128,7 @@
                 "attribute.authorUserID": {
                   "expr": "(cm.c.wm_user_id || cm.c.user_id) ? String(cm.c.wm_user_id || cm.c.user_id) : undefined"
                 },
-                "attribute.foodSpec": {
+                "attribute.sku": {
                   "expr": "(typeof cm.c.food_spec === 'string' && cm.c.food_spec.trim()) ? cm.c.food_spec.trim() : undefined"
                 }
               },

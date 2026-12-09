@@ -50,7 +50,7 @@
             "attribute.authorUserID": {
               "expr": "c.user_id ? String(c.user_id) : undefined"
             },
-            "attribute.foodSpec": {
+            "attribute.sku": {
               "expr": "c.praise_food_tip || undefined"
             },
             "attribute.score": {

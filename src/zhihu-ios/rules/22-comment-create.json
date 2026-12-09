@@ -52,6 +52,9 @@
             },
             "attribute.authorUserID": {
               "expr": "(c.author && c.author.id) ? String(c.author.id) : undefined"
+            },
+            "attribute.ipLocation": {
+              "expr": "(() => { const tags = Array.isArray(c.comment_tag) ? c.comment_tag : []; const ip = tags.find(t => t && t.type === 'ip_info' && typeof t.text === 'string' && t.text.trim()); return ip ? ip.text.replace(/^IP\\s*属地\\s*/, '').trim().slice(0, 64) : undefined; })()"
             }
           },
           "parent": {

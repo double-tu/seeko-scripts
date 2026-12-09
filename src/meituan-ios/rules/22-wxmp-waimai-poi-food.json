@@ -50,7 +50,7 @@
             "media": {
               "expr": "(() => { const u = vars.cleanURL(n.p.pic_url || n.p.head_pic_url); return u ? [{ id: 'shop:' + n.sid, kind: 'image', role: 'cover', url: u }] : undefined; })()"
             },
-            "attribute.shopName": {
+            "attribute.shop": {
               "expr": "n.p.name.trim()"
             },
             "attribute.score": {

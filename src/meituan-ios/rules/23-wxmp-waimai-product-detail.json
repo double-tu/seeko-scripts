@@ -56,10 +56,10 @@
             "attribute.price": {
               "expr": "vars.dec(n.pb.min_sku_price ?? n.pb.min_price)"
             },
-            "attribute.salesTip": {
+            "attribute.sales": {
               "expr": "(typeof n.pb.month_sale_tips === 'string' && n.pb.month_sale_tips.trim()) ? n.pb.month_sale_tips.trim() : undefined"
             },
-            "attribute.shopName": {
+            "attribute.shop": {
               "expr": "(typeof n.pi.poi_name === 'string' && n.pi.poi_name.trim()) ? n.pi.poi_name.trim() : undefined"
             },
             "attribute.category": {

@@ -71,7 +71,7 @@
             "attribute.views": {
               "expr": "it.views"
             },
-            "attribute.seller": {
+            "attribute.shop": {
               "expr": "it.sellerNick"
             },
             "attribute.category": {
@@ -131,7 +131,7 @@
             "attribute.city": {
               "expr": "vars.parsed.main.city"
             },
-            "attribute.seller": {
+            "attribute.shop": {
               "expr": "vars.parsed.main.sellerNick"
             },
             "attribute.category": {

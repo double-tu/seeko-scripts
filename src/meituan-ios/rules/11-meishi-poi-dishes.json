@@ -47,7 +47,7 @@
             "attribute.price": {
               "expr": "d.price > 0 ? vars._dec(d.price) : undefined"
             },
-            "attribute.salesTip": {
+            "attribute.sales": {
               "expr": "d.recCount ? (d.recCount + '人推荐') : undefined"
             },
             "attribute.category": {

@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "pinduoduo-ios",
   "name": "拼多多",
-  "revision": 3,
+  "revision": 4,
   "sourceNamespace": "pinduoduo",
   "surface": "ios_app",
   "surfaces": [
@@ -43,9 +43,13 @@
     "post": {
       "kind": "core.post",
       "idPrefix": "pinduoduo:",
-      "version": 1,
+      "version": 2,
       "fields": {
         "attribute.price": {
+          "kind": "decimal",
+          "unit": "CNY"
+        },
+        "attribute.originalPrice": {
           "kind": "decimal",
           "unit": "CNY"
         },
@@ -66,13 +70,16 @@
     "comment": {
       "kind": "core.comment",
       "idPrefix": "pdd-review:",
-      "version": 1,
+      "version": 2,
       "fields": {
         "attribute.sku": {
           "kind": "text"
         },
         "attribute.score": {
           "kind": "decimal"
+        },
+        "attribute.likes": {
+          "kind": "number"
         }
       }
     },

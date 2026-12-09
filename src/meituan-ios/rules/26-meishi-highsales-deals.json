@@ -47,7 +47,7 @@
             "attribute.price": {
               "expr": "vars._dec(d.price)"
             },
-            "attribute.salesTip": {
+            "attribute.sales": {
               "expr": "(typeof d.soldsDesc === 'string' && d.soldsDesc.trim()) ? d.soldsDesc.trim() : undefined"
             },
             "attribute.category": {

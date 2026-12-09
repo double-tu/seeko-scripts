@@ -47,7 +47,7 @@
               "expr": "[b.cateName, b.areaName, b.avgPrice ? ('人均 ¥' + Math.round(b.avgPrice)) : '', b.reviewNumberDesc, b.phone ? ('电话 ' + b.phone) : '', b.address].filter(Boolean).join(' · ') || undefined",
               "completeness": "complete"
             },
-            "attribute.shopName": {
+            "attribute.shop": {
               "expr": "b.name"
             },
             "attribute.score": {
@@ -62,7 +62,7 @@
             "attribute.address": {
               "expr": "b.address || b.areaName || undefined"
             },
-            "attribute.salesTip": {
+            "attribute.sales": {
               "expr": "b.reviewNumberDesc || undefined"
             },
             "media": {
@@ -122,7 +122,7 @@
             "attribute.category": {
               "expr": "d.cat"
             },
-            "attribute.shopName": {
+            "attribute.shop": {
               "expr": "(vars.base && vars.base.name) || undefined"
             },
             "media": {

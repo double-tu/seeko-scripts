@@ -50,10 +50,10 @@
             "attribute.score": {
               "expr": "vars.dec(n.d.wm_poi_score)"
             },
-            "attribute.salesTip": {
+            "attribute.sales": {
               "expr": "(typeof n.d.month_sales_tip === 'string' && n.d.month_sales_tip.trim()) ? n.d.month_sales_tip.trim() : undefined"
             },
-            "attribute.shopName": {
+            "attribute.shop": {
               "expr": "n.name"
             },
             "attribute.deliveryTip": {

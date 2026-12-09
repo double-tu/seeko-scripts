@@ -17,7 +17,7 @@
       "expr": "(() => { const vi = input.response.json && input.response.json.video_info; if (vi && (vi.idStr || vi.id)) return String(vi.idStr || vi.id).trim(); return undefined; })()"
     },
     "comments": {
-      "expr": "(() => { const out = [], seen = {}; const toInt = (v) => (typeof v === 'number' && isFinite(v)) ? Math.trunc(v) : undefined; const vi = input.response.json && input.response.json.video_info; const arr = (vi && vi.interactive_comment && Array.isArray(vi.interactive_comment.comments)) ? vi.interactive_comment.comments : []; for (const c of arr) { if (!c || typeof c !== 'object') continue; const id = c.comment_id ? String(c.comment_id) : (c.id ? String(c.id) : ''); if (!id || seen[id]) continue; const body = String(c.content || c.text || '').replace(/<[^>]+>/g, '').trim(); if (!body) continue; seen[id] = 1; const title = Array.from(body.replace(/\\s+/g, ' ')).slice(0, 60).join(''); const author = c.user && (c.user.screen_name || c.user.name) ? String(c.user.screen_name || c.user.name).trim() : undefined; out.push({ id, title, body, author, likes: toInt(c.like_num ?? c.like_counts) }); } return out.slice(0, 60); })()"
+      "expr": "(() => { const out = [], seen = {}; const toInt = (v) => (typeof v === 'number' && isFinite(v)) ? Math.trunc(v) : undefined; const toIP = (c) => { if (typeof c.region_name === 'string' && c.region_name.trim()) return c.region_name.replace(/^发布于\\s*/, '').trim(); if (typeof c.ip_location === 'string' && c.ip_location.trim()) return c.ip_location.replace(/^发布于\\s*/, '').trim(); if (typeof c.source === 'string' && (c.source_type === 4 || (/rel=[\"']?nofollow[\"']?/i.test(c.source) && /href=[\"'][\"']/.test(c.source)))) { const s = c.source.replace(/<[^>]+>/g, '').replace(/^来自\\s*/, '').trim(); if (s) return s; } return undefined; }; const vi = input.response.json && input.response.json.video_info; const arr = (vi && vi.interactive_comment && Array.isArray(vi.interactive_comment.comments)) ? vi.interactive_comment.comments : []; for (const c of arr) { if (!c || typeof c !== 'object') continue; const id = c.comment_id ? String(c.comment_id) : (c.id ? String(c.id) : ''); if (!id || seen[id]) continue; const body = String(c.content || c.text || '').replace(/<[^>]+>/g, '').trim(); if (!body) continue; seen[id] = 1; const title = Array.from(body.replace(/\\s+/g, ' ')).slice(0, 60).join(''); const author = c.user && (c.user.screen_name || c.user.name) ? String(c.user.screen_name || c.user.name).trim() : undefined; const authorUserID = c.user && (c.user.idstr || c.user.id) ? String(c.user.idstr || c.user.id).trim() : undefined; const ipLocation = toIP(c); out.push({ id, title, body, author, authorUserID, ipLocation, likes: toInt(c.like_num ?? c.like_counts) }); } return out.slice(0, 60); })()"
     }
   },
   "each": [
@@ -43,6 +43,12 @@
             },
             "authorName": {
               "expr": "c.author"
+            },
+            "attribute.ipLocation": {
+              "expr": "c.ipLocation"
+            },
+            "attribute.authorUserID": {
+              "expr": "c.authorUserID"
             },
             "attribute.likes": {
               "expr": "c.likes"

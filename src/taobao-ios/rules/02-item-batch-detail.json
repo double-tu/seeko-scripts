@@ -59,7 +59,7 @@
             "attribute.category": {
               "expr": "'淘宝商品'"
             },
-            "attribute.favorites": {
+            "attribute.collects": {
               "expr": "it.favCount"
             }
           }

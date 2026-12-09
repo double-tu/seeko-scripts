@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "taobao-ios",
   "name": "淘宝",
-  "revision": 2,
+  "revision": 3,
   "sourceNamespace": "taobao",
   "surface": "ios_app",
   "surfaces": [
@@ -38,7 +38,7 @@
     "post": {
       "kind": "core.post",
       "idPrefix": "taobao:",
-      "version": 1,
+      "version": 2,
       "fields": {
         "attribute.price": {
           "kind": "decimal",
@@ -56,7 +56,7 @@
         "attribute.score": {
           "kind": "decimal"
         },
-        "attribute.favorites": {
+        "attribute.collects": {
           "kind": "number"
         },
         "attribute.comments": {

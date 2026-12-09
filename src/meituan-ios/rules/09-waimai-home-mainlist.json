@@ -41,13 +41,13 @@
               "expr": "p.body",
               "completeness": "preview"
             },
-            "attribute.shopName": {
+            "attribute.shop": {
               "expr": "p.name"
             },
             "attribute.score": {
               "expr": "p.score"
             },
-            "attribute.salesTip": {
+            "attribute.sales": {
               "expr": "p.salesTip"
             },
             "attribute.deliveryTip": {

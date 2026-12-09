@@ -114,6 +114,26 @@ for (const entry of registry.packages) {
       `Invalid JS expr in ${entry.id}: ${expr.slice(0, 80)}`);
   }
 
+  // Verify canonical attribute naming (prevent alias drift like attribute.region -> attribute.ipLocation)
+  const DEPRECATED_ATTR_ALIASES = {
+    "attribute.region": "attribute.ipLocation",
+    "attribute.reposts": "attribute.shares",
+    "attribute.favorites": "attribute.collects",
+    "attribute.salesTip": "attribute.sales",
+    "attribute.shopName": "attribute.shop",
+    "attribute.seller": "attribute.shop",
+    "attribute.foodSpec": "attribute.sku",
+  };
+  for (const [mName, mSpec] of Object.entries(pkg.models || {})) {
+    for (const fKey of Object.keys(mSpec?.fields || {})) {
+      if (DEPRECATED_ATTR_ALIASES[fKey]) {
+        assert.fail(
+          `${entry.id}/models.${mName} uses deprecated attribute alias "${fKey}" (use canonical "${DEPRECATED_ATTR_ALIASES[fKey]}")`
+        );
+      }
+    }
+  }
+
   // Verify comment/entity parent integrity hygiene & cross-rule ID prefix consistency across all rules
   const emittedPrefixesByModel = new Map();
   const allEntityEmits = [];

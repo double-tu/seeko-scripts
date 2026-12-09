@@ -45,7 +45,7 @@
             "attribute.price": {
               "expr": "it.price"
             },
-            "attribute.salesTip": {
+            "attribute.sales": {
               "expr": "it.salesTip"
             },
             "attribute.category": {

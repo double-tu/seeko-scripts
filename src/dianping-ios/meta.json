@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "dianping-ios",
   "name": "大众点评",
-  "revision": 4,
+  "revision": 5,
   "sourceNamespace": "dianping",
   "surface": "ios_app",
   "surfaces": [
@@ -72,9 +72,9 @@
     "post": {
       "kind": "core.post",
       "idPrefix": "dianping:",
-      "version": 1,
+      "version": 2,
       "fields": {
-        "attribute.shopName": {
+        "attribute.shop": {
           "kind": "text"
         },
         "attribute.price": {
@@ -90,7 +90,7 @@
         "attribute.address": {
           "kind": "text"
         },
-        "attribute.salesTip": {
+        "attribute.sales": {
           "kind": "text"
         },
         "attribute.likes": {
@@ -98,6 +98,10 @@
         },
         "attribute.comments": {
           "kind": "number"
+        },
+        "attribute.originalPrice": {
+          "kind": "decimal",
+          "unit": "CNY"
         }
       }
     },

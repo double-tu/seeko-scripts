@@ -64,7 +64,7 @@
               "expr": "s.body",
               "completeness": "complete"
             },
-            "attribute.shopName": {
+            "attribute.shop": {
               "expr": "s.name"
             },
             "attribute.price": {
@@ -127,7 +127,7 @@
             "attribute.price": {
               "expr": "d.price"
             },
-            "attribute.salesTip": {
+            "attribute.sales": {
               "expr": "d.salesTip"
             },
             "attribute.category": {

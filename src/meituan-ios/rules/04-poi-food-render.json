@@ -47,7 +47,7 @@
             "attribute.price": {
               "expr": "vars.dec(n.s.min_price)"
             },
-            "attribute.salesTip": {
+            "attribute.sales": {
               "expr": "(typeof n.s.month_saled_content === 'string' && n.s.month_saled_content.trim()) ? n.s.month_saled_content.trim() : undefined"
             },
             "attribute.category": {
