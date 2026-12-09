@@ -1,0 +1,37 @@
+{
+  "id": "status-like",
+  "match": {
+    "input": "http.canonical",
+    "hosts": [
+      "api.weibo.cn",
+      "mapi.weibo.cn"
+    ],
+    "method": "POST",
+    "path": "/2/like/set_like",
+    "status": [
+      200
+    ]
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "(() => { const j = input.response.json || {}; const st = j.status; const f = input.request.form || {}; const q = input.request.query || {}; const sid = (st && (st.idstr || st.mid || st.id)) || f._status_id || f.id || q._status_id || q.id; return (sid && /^\\d+$/.test(String(sid).trim())) ? [String(sid).trim()] : []; })()"
+      },
+      "as": "sid",
+      "emit": [
+        {
+          "type": "actionEvent",
+          "action": "like",
+          "polarity": "apply",
+          "outcome": "confirmed",
+          "target": {
+            "model": "post",
+            "id": {
+              "expr": "'status:' + sid"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

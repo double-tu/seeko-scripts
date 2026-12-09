@@ -1,0 +1,94 @@
+{
+  "id": "wxmp-waimai-poi-food",
+  "match": {
+    "input": "http.canonical",
+    "host": "wx.waimai.meituan.com",
+    "method": "POST",
+    "path": "/weapp/v1/poi/food",
+    "status": [
+      200
+    ],
+    "surfaces": [
+      "wechat_mp"
+    ]
+  },
+  "vars": {
+    "cleanURL": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; const s = u.split('?')[0].split('#')[0].split('@')[0].replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(s) ? s : undefined; })"
+    },
+    "dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v) && v >= 0) return String(Math.round(v * 100) / 100); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v); if (m) return m[0]; } return undefined; })"
+    },
+    "shop": {
+      "expr": "(() => { const p = input.response.json && input.response.json.data && input.response.json.data.poi_info; if (!p || typeof p.name !== 'string' || !p.name.trim()) return []; const sid = String(p.poi_id_str || p.wm_poi_id || '').trim(); if (!sid) return []; return [{ sid, p }]; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.shop"
+      },
+      "as": "n",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'shop:' + n.sid"
+          },
+          "fields": {
+            "title": {
+              "expr": "n.p.name.trim()"
+            },
+            "body": {
+              "expr": "[n.p.wm_poi_score ? ('评分 ' + n.p.wm_poi_score) : '', n.p.min_price_tip, n.p.shipping_fee_tip, n.p.delivery_time_tip, n.p.address, n.p.bulletin].filter(s => typeof s === 'string' && s.trim()).join('\\n') || undefined",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "n.p.name.trim()"
+            },
+            "media": {
+              "expr": "(() => { const u = vars.cleanURL(n.p.pic_url || n.p.head_pic_url); return u ? [{ id: 'shop:' + n.sid, kind: 'image', role: 'cover', url: u }] : undefined; })()"
+            },
+            "attribute.shopName": {
+              "expr": "n.p.name.trim()"
+            },
+            "attribute.score": {
+              "expr": "vars.dec(n.p.wm_poi_score)"
+            },
+            "attribute.address": {
+              "expr": "(typeof n.p.address === 'string' && n.p.address.trim()) ? n.p.address.trim() : undefined"
+            },
+            "attribute.deliveryTip": {
+              "expr": "[n.p.min_price_tip, n.p.shipping_fee_tip, n.p.delivery_time_tip].filter(s => typeof s === 'string' && s.trim()).join(' · ') || undefined"
+            },
+            "attribute.category": {
+              "expr": "'shop'"
+            }
+          }
+        },
+        {
+          "type": "collectionRun",
+          "collection": {
+            "model": "shop",
+            "id": {
+              "expr": "'shop:' + n.sid"
+            }
+          },
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "pageContext": {
+            "kind": "detail",
+            "subject": {
+              "model": "post",
+              "id": {
+                "expr": "'shop:' + n.sid"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

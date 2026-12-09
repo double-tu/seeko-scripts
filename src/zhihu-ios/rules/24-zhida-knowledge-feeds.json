@@ -1,0 +1,82 @@
+{
+  "id": "zhida-knowledge-feeds",
+  "match": {
+    "input": "http.canonical",
+    "host": "zhida.zhihu.com",
+    "method": "GET",
+    "path": "/ai_ingress/knowledge/square/categories/feeds",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "items": {
+      "expr": "(() => { const cleanUrl = u => { if (typeof u !== 'string') return undefined; const c = u.split('?')[0].split('#')[0].replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(c) ? c : undefined; }; const arr = (input.response.json && Array.isArray(input.response.json.data)) ? input.response.json.data : []; const out = [], seen = {}; for (const x of arr) { if (!x || typeof x !== 'object') continue; const id = String(x.id || '').trim(); const title = typeof x.name === 'string' ? x.name.trim() : ''; if (!id || !title || seen[id]) continue; seen[id] = 1; const body = typeof x.desc === 'string' && x.desc.trim() ? x.desc.trim() : title; const author = x.author && typeof x.author.name === 'string' && x.author.name.trim() ? x.author.name.trim() : undefined; out.push({ id, title, body, author, cover: cleanUrl(x.cover) }); } return out.slice(0, 50); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'zhida:' + it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "it.author"
+            },
+            "media": {
+              "expr": "it.cover ? [{ id: 'cover:zhida:' + it.id, kind: 'image', role: 'cover', url: it.cover }] : undefined"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'zhida:' + it.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "home",
+        "id": {
+          "expr": "'zhida-square'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      },
+      "pageContext": {
+        "kind": "home",
+        "title": "知乎直答知识库"
+      }
+    }
+  ]
+}

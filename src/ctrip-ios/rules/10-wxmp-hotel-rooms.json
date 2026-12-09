@@ -1,0 +1,87 @@
+{
+  "id": "wxmp-hotel-rooms",
+  "match": {
+    "input": "http.canonical",
+    "host": "m.ctrip.com",
+    "method": "POST",
+    "path": "/restapi/soa2/33278/getHotelRoomListInland",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "rooms": {
+      "expr": "(() => { const cleanUrl = u => { if (typeof u !== 'string') return undefined; const c = u.split('?')[0].split('#')[0].replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(c) ? c : undefined; }; const dec = v => { if (typeof v === 'number' && isFinite(v) && v >= 0) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; }; const d = input.response.json && input.response.json.data; if (!d || typeof d !== 'object') return []; const basic = d.hotelBasicInfo || {}; const hotelId = String(basic.masterHotelId || ''); const city = basic.cityName || undefined; const pMap = d.physicRoomMap && typeof d.physicRoomMap === 'object' ? d.physicRoomMap : {}; const sMap = d.saleRoomMap && typeof d.saleRoomMap === 'object' ? d.saleRoomMap : {}; const minPriceByPhysic = {}; for (const s of Object.values(sMap)) { if (!s || typeof s !== 'object') continue; const pid = String(s.physicalRoomId || s.baseRoomId || ''); const rawP = (s.priceInfo && (s.priceInfo.displayPrice ?? s.priceInfo.price)) ?? s.price ?? (s.money && s.money.price); const p = typeof rawP === 'number' ? rawP : (typeof rawP === 'string' ? parseFloat(rawP) : NaN); if (pid && isFinite(p) && p > 0 && (minPriceByPhysic[pid] === undefined || p < minPriceByPhysic[pid])) minPriceByPhysic[pid] = p; } const out = [], seen = {}; for (const r of Object.values(pMap)) { if (!r || typeof r !== 'object') continue; const rid = String(r.id || r.baseRoomId || ''); const name = typeof r.name === 'string' ? r.name.trim() : ''; if (!rid || !name || seen[rid]) continue; seen[rid] = 1; const price = dec(minPriceByPhysic[rid]); const pic = Array.isArray(r.pictureInfo) && r.pictureInfo[0] ? cleanUrl(r.pictureInfo[0].url) : undefined; const baseInfos = Array.isArray(r.baseFacilityTextList) ? r.baseFacilityTextList : []; const body = [price ? ('参考价 ¥' + price) : '', city ? ('城市：' + city) : '', ...baseInfos.filter(s => typeof s === 'string' && s.trim()).slice(0, 6)].filter(Boolean).join(' · ') || name; out.push({ id: (hotelId ? (hotelId + '-') : '') + rid, name, body, price, city, cover: pic }); } return out.slice(0, 50); })()"
+    },
+    "hotelId": {
+      "expr": "(() => { const b = input.response.json && input.response.json.data && input.response.json.data.hotelBasicInfo; return b && b.masterHotelId ? String(b.masterHotelId) : undefined; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.rooms"
+      },
+      "as": "r",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'room:' + r.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "r.name"
+            },
+            "body": {
+              "expr": "r.body",
+              "completeness": "complete"
+            },
+            "attribute.price": {
+              "expr": "r.price"
+            },
+            "attribute.category": {
+              "expr": "'酒店房型'"
+            },
+            "attribute.destination": {
+              "expr": "r.city"
+            },
+            "media": {
+              "expr": "r.cover ? [{ id: 'cover:room:' + r.id, kind: 'image', role: 'cover', url: r.cover }] : undefined"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'room:' + r.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "detail",
+        "id": {
+          "expr": "vars.hotelId ? ('hotel-rooms:' + vars.hotelId) : input.context.sourceRecordId"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      }
+    }
+  ]
+}

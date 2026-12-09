@@ -1,0 +1,144 @@
+{
+  "id": "food-shop-detail",
+  "match": {
+    "input": "http.canonical",
+    "host": "mapi.dianping.com",
+    "method": "GET",
+    "path": "/mapi/mshop/foodshopagg.bin",
+    "status": [
+      200
+    ],
+    "responseCodec": {
+      "byteStages": [
+        {
+          "id": "crypto.aes.cbc",
+          "config": {
+            "profile": "dp-mapi-v1",
+            "padding": "nopad"
+          }
+        },
+        {
+          "id": "compression.gzip"
+        }
+      ],
+      "structuredDecoder": {
+        "id": "dianping.nvobject",
+        "config": {
+          "parseEmbeddedJSON": "true"
+        }
+      }
+    }
+  },
+  "vars": {
+    "_cleanUrl": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/\\/w\\.h\\//, '/').replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(c) ? c : undefined; })"
+    },
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v) && v >= 0) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+    },
+    "shop": {
+      "expr": "(() => { const m = (input.response.json && input.response.json['0xef84']) || {}; const sb = m.shopbase && m.shopbase.data; if (!sb || typeof sb !== 'object' || typeof sb.name !== 'string' || !sb.name.trim()) return []; const q = input.request.query || {}; const serveUrl = typeof sb.shopServeInfoUrl === 'string' ? sb.shopServeInfoUrl : ''; const uMatch = /shopuuid=([A-Za-z0-9]+)/i.exec(serveUrl); const sid = String(q.shopuuid || (uMatch && uMatch[1]) || sb.shopuuid || sb.shopIdLong || sb.shopId || '').trim(); if (!sid) return []; const fullName = sb.branchName ? (sb.name.trim() + '(' + String(sb.branchName).trim() + ')') : sb.name.trim(); const body = [sb.categoryName, sb.regionName || sb.districtName, sb.priceText, sb.address, sb.aceDish && sb.aceDish.spuDishText].filter(s => typeof s === 'string' && s.trim()).join(' · ') || fullName; return [{ sid, name: fullName, body, price: vars._dec(sb.priceText), category: sb.categoryName || undefined, addr: sb.address || sb.regionName || undefined, cover: vars._cleanUrl(sb.defaultPic) }]; })()"
+    },
+    "deals": {
+      "expr": "(() => { const m = (input.response.json && input.response.json['0xef84']) || {}; const dlRaw = m.deallist && m.deallist.data; let dl = null; if (typeof dlRaw === 'string') { try { dl = JSON.parse(dlRaw); } catch(e) {} } else if (dlRaw && typeof dlRaw === 'object') { dl = dlRaw; } const arr = (dl && Array.isArray(dl.data)) ? dl.data : []; const out = [], seen = {}; for (const d of arr) { if (!d || typeof d !== 'object') continue; const did = String(d.mtDealId || d.id || '').trim(); const title = typeof d.title === 'string' ? d.title.trim() : ''; if (!did || !title || seen[did]) continue; seen[did] = 1; const price = vars._dec(d.price ?? d.priceStr); const body = [price ? ('¥' + price) : '', d.value ? ('原价 ¥' + d.value) : '', d.priceOffTag || d.priceOffDesc, d.salesDesc].filter(Boolean).join(' · ') || title; out.push({ did, title, body, price, salesTip: d.salesDesc || undefined, cover: vars._cleanUrl(d.imgUrl || d.squareImgUrl) }); } return out.slice(0, 30); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.shop"
+      },
+      "as": "s",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'shop:' + s.sid"
+          },
+          "fields": {
+            "title": {
+              "expr": "s.name"
+            },
+            "body": {
+              "expr": "s.body",
+              "completeness": "complete"
+            },
+            "attribute.shopName": {
+              "expr": "s.name"
+            },
+            "attribute.price": {
+              "expr": "s.price"
+            },
+            "attribute.category": {
+              "expr": "s.category"
+            },
+            "attribute.address": {
+              "expr": "s.addr"
+            },
+            "media": {
+              "expr": "s.cover ? [{ id: 'cover:shop:' + s.sid, kind: 'image', role: 'cover', url: s.cover }] : undefined"
+            }
+          }
+        },
+        {
+          "type": "collectionRun",
+          "collection": {
+            "model": "shop",
+            "id": {
+              "expr": "'shop:' + s.sid"
+            }
+          },
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "pageContext": {
+            "kind": "detail",
+            "subject": {
+              "model": "post",
+              "id": {
+                "expr": "'shop:' + s.sid"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "from": {
+        "expr": "vars.deals"
+      },
+      "as": "d",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'deal:' + d.did"
+          },
+          "fields": {
+            "title": {
+              "expr": "d.title"
+            },
+            "body": {
+              "expr": "d.body",
+              "completeness": "preview"
+            },
+            "attribute.price": {
+              "expr": "d.price"
+            },
+            "attribute.salesTip": {
+              "expr": "d.salesTip"
+            },
+            "attribute.category": {
+              "expr": "'团购套餐'"
+            },
+            "media": {
+              "expr": "d.cover ? [{ id: 'cover:deal:' + d.did, kind: 'image', role: 'cover', url: d.cover }] : undefined"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

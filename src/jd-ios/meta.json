@@ -1,0 +1,87 @@
+{
+  "format": "seeko.mapping/2",
+  "id": "jd-ios",
+  "name": "京东",
+  "revision": 1,
+  "sourceNamespace": "jd",
+  "surface": "ios_app",
+  "surfaces": [
+    "ios_app",
+    "wechat_mp",
+    "web_h5"
+  ],
+  "media": {
+    "hosts": [
+      "m.360buyimg.com",
+      "img*.360buyimg.com",
+      "storage.360buyimg.com"
+    ]
+  },
+  "captureDowngrade": {
+    "blockQUIC": true,
+    "stripAltSvc": true
+  },
+  "models": {
+    "post": {
+      "kind": "core.post",
+      "idPrefix": "jd:",
+      "version": 1,
+      "fields": {
+        "attribute.price": {
+          "kind": "decimal",
+          "unit": "CNY"
+        },
+        "attribute.sales": {
+          "kind": "text"
+        },
+        "attribute.shop": {
+          "kind": "text"
+        },
+        "attribute.category": {
+          "kind": "text"
+        },
+        "attribute.comments": {
+          "kind": "number"
+        }
+      }
+    },
+    "comment": {
+      "kind": "core.comment",
+      "idPrefix": "jd-rate:",
+      "version": 1,
+      "fields": {
+        "attribute.sku": {
+          "kind": "text"
+        },
+        "attribute.score": {
+          "kind": "decimal"
+        },
+        "attribute.likes": {
+          "kind": "number"
+        }
+      }
+    },
+    "search": {
+      "kind": "jd.search",
+      "idPrefix": "search:"
+    },
+    "feed": {
+      "kind": "jd.feed",
+      "idPrefix": "feed:"
+    },
+    "detail": {
+      "kind": "jd.detail",
+      "idPrefix": "detail:"
+    }
+  },
+  "registry": {
+    "category": "shopping",
+    "summary": "京东（v1 轻量版）：猜你喜欢推荐商品流、店铺商品搜索与商品买家评价",
+    "capabilities": [
+      "post",
+      "comment",
+      "media"
+    ],
+    "status": "active"
+  }
+}

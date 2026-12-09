@@ -1,0 +1,116 @@
+{
+  "id": "meishi-review-module",
+  "match": {
+    "input": "http.canonical",
+    "host": "reviewapi.meituan.com",
+    "method": "GET",
+    "path": "/api/ugc/review/query/review_module",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+    },
+    "poiID": {
+      "expr": "(() => { const q = input.request.query || {}; const direct = q.referid || q.poiId || q.poiid; if (direct) return String(direct).trim(); const j = input.response.json && input.response.json.data; const urls = [j && j.jumpUrl, ...((j && Array.isArray(j.reviews) ? j.reviews : []).map(r => r && r.jumpUrl))]; for (const u of urls) { if (typeof u !== 'string') continue; const m = /(?:poiId|referid)(?:=|%3D)(\\d+)/i.exec(u); if (m) return m[1]; } return undefined; })()"
+    },
+    "reviews": {
+      "expr": "(((input.response.json && input.response.json.data && input.response.json.data.reviews) || [])).filter(r => r && r.reviewId && r.contentInfo && typeof r.contentInfo.content === 'string' && r.contentInfo.content.trim())"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.poiID ? [0] : []"
+      },
+      "as": "row",
+      "emit": [
+        {
+          "type": "collectionRun",
+          "collection": {
+            "model": "thread",
+            "id": {
+              "expr": "'poi:' + vars.poiID"
+            }
+          },
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "pageContext": {
+            "kind": "comments",
+            "subject": {
+              "model": "post",
+              "id": {
+                "expr": "'poi:' + vars.poiID"
+              }
+            }
+          }
+        }
+      ],
+      "each": [
+        {
+          "from": {
+            "expr": "vars.reviews"
+          },
+          "as": "r",
+          "emit": [
+            {
+              "type": "entity",
+              "model": "comment",
+              "id": {
+                "expr": "String(r.reviewId)"
+              },
+              "fields": {
+                "title": {
+                  "expr": "Array.from(r.contentInfo.content.trim().replace(/\\s+/g, ' ')).slice(0, 80).join('')"
+                },
+                "body": {
+                  "expr": "r.contentInfo.content.trim()",
+                  "completeness": "complete"
+                },
+                "authorName": {
+                  "expr": "(r.user && r.user.userName) || undefined"
+                },
+                "publishedAt": {
+                  "expr": "typeof r.modDate === 'number' && r.modDate > 0 ? (r.modDate > 1e12 ? Math.floor(r.modDate / 1000) : r.modDate) : undefined"
+                },
+                "attribute.authorUserID": {
+                  "expr": "(r.user && r.user.userId) ? String(r.user.userId) : undefined"
+                },
+                "attribute.score": {
+                  "expr": "typeof r.userStar === 'number' && r.userStar > 0 ? vars._dec(r.userStar > 5 ? r.userStar / 10 : r.userStar) : undefined"
+                },
+                "attribute.likes": {
+                  "expr": "(r.likeInfo && typeof r.likeInfo.likeCount === 'number') ? Math.round(r.likeInfo.likeCount) : undefined"
+                }
+              },
+              "parent": {
+                "model": "post",
+                "id": {
+                  "expr": "'poi:' + vars.poiID"
+                }
+              }
+            },
+            {
+              "type": "memberOccurrence",
+              "runID": {
+                "expr": "input.context.sourceRecordId"
+              },
+              "member": {
+                "model": "comment",
+                "id": {
+                  "expr": "String(r.reviewId)"
+                }
+              },
+              "position": {
+                "expr": "index"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

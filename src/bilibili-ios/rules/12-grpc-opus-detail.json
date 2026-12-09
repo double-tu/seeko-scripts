@@ -1,0 +1,86 @@
+{
+  "id": "grpc-opus-detail",
+  "match": {
+    "input": "http.canonical",
+    "host": "grpc.biliapi.net",
+    "method": "POST",
+    "path": "/bilibili.app.dynamic.v2.Opus/OpusDetail",
+    "status": [
+      200
+    ],
+    "responseCodec": {
+      "byteStages": [
+        {
+          "id": "framing.grpc"
+        }
+      ],
+      "structuredDecoder": {
+        "id": "protobuf.wire"
+      }
+    }
+  },
+  "vars": {
+    "item": {
+      "expr": "(() => { const item = input.response.json && input.response.json['1']; if (!item || typeof item !== 'object') return []; const id = item['1'] ? String(item['1']) : ''; const ext = item['5'] || {}; if (!id || !/^\\d+$/.test(id)) return []; const toMedia = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('?')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); if (!u.startsWith('https://')) return undefined; const mid = u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || 'cover'; return [{ id: mid, kind: 'image', role: 'cover', url: u }]; }; const parts = []; const descArr = Array.isArray(ext['6']) ? ext['6'] : (ext['6'] ? [ext['6']] : []); for (const d of descArr) { if (d && typeof d['1'] === 'string' && d['1'].trim()) parts.push(d['1'].trim()); } const body = parts.join('\\n').trim(); if (!body) return []; const title = Array.from(body.replace(/\\s+/g, ' ')).slice(0, 80).join(''); const author = typeof ext['4'] === 'string' && ext['4'].trim() ? ext['4'].trim() : undefined; return [{ id, title, body, author, media: toMedia(ext['5']), url: 'https://www.bilibili.com/opus/' + id }]; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.item"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'dyn:' + it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "it.author"
+            },
+            "canonicalURL": {
+              "expr": "it.url"
+            },
+            "media": {
+              "expr": "it.media"
+            },
+            "attribute.category": {
+              "expr": "'B站图文动态'"
+            }
+          }
+        },
+        {
+          "type": "collectionRun",
+          "collection": {
+            "model": "detail",
+            "id": {
+              "expr": "'dyn:' + it.id"
+            }
+          },
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "pageContext": {
+            "kind": "detail",
+            "subject": {
+              "model": "post",
+              "id": {
+                "expr": "'dyn:' + it.id"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "id": "wxmp-home-aggregate",
+  "match": {
+    "input": "http.canonical",
+    "host": "web.meituan.com",
+    "method": "POST",
+    "path": "/api/miniprogram/index/aggregate",
+    "status": [
+      200
+    ],
+    "surfaces": [
+      "wechat_mp"
+    ]
+  },
+  "vars": {
+    "items": {
+      "expr": "(() => { const out = [], seen = {}; const cleanURL = (u) => { if (typeof u !== 'string') return undefined; const s = u.split('?')[0].split('#')[0].split('@')[0].replace(/\\/w\\.h\\//, '/').replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(s) ? s : undefined; }; const dec = (v) => { if (typeof v === 'number' && isFinite(v) && v >= 0) return String(Math.round(v * 100) / 100); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; }; const pushItem = (it) => { if (!it || typeof it !== 'object' || it.adCard) return; const rawId = String(it.id || it.dealId || it.poiId || '').trim(); const title = typeof it.title === 'string' ? it.title.trim() : (typeof it.name === 'string' ? it.name.trim() : ''); if (!rawId || !title || title === '特价团') return; const isDeal = it.type === 'deal' || it.from === 'DEAL_GROUP'; const eid = (isDeal ? 'deal:' : 'poi:') + rawId; if (seen[eid]) return; seen[eid] = 1; const price = dec(it.price ?? it.finalPrice ?? (it.priceInfo && it.priceInfo.price)); const score = dec(it.score ?? it.poiScore); const body = [it.subTitle, it.poiName, it.distance, price ? ('¥' + price) : '', it.salesDesc].filter(s => typeof s === 'string' && s.trim()).join(' · ') || title; const img = cleanURL(it.imageUrl || it.imgUrl || it.picUrl); out.push({ eid, title, body, price, score, category: isDeal ? 'deal' : (it.type || 'poi'), media: img ? [{ id: 'cover:' + rawId, kind: 'image', role: 'cover', url: img }] : undefined }); }; const raw = input.response.json && input.response.json.data && input.response.json.data.feed && Array.isArray(input.response.json.data.feed.items) ? input.response.json.data.feed.items : []; for (const it of raw) { pushItem(it); if (it && Array.isArray(it.subItems)) { for (const sub of it.subItems) pushItem(sub); } } return out.slice(0, 50); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "it.eid"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "preview"
+            },
+            "media": {
+              "expr": "it.media"
+            },
+            "attribute.price": {
+              "expr": "it.price"
+            },
+            "attribute.score": {
+              "expr": "it.score"
+            },
+            "attribute.category": {
+              "expr": "it.category"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "it.eid"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "home",
+        "id": {
+          "expr": "'wxmp-home-aggregate'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      },
+      "pageContext": {
+        "kind": "home",
+        "title": "美团小程序首页推荐"
+      }
+    }
+  ]
+}

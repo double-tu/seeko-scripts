@@ -1,0 +1,90 @@
+{
+  "id": "video-comments",
+  "match": {
+    "input": "http.canonical",
+    "hosts": [
+      "api.weibo.cn",
+      "mapi.weibo.cn"
+    ],
+    "method": "POST",
+    "path": "/2/video/tiny_video_info_show",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "statusId": {
+      "expr": "(() => { const vi = input.response.json && input.response.json.video_info; if (vi && (vi.idStr || vi.id)) return String(vi.idStr || vi.id).trim(); return undefined; })()"
+    },
+    "comments": {
+      "expr": "(() => { const out = [], seen = {}; const toInt = (v) => (typeof v === 'number' && isFinite(v)) ? Math.trunc(v) : undefined; const vi = input.response.json && input.response.json.video_info; const arr = (vi && vi.interactive_comment && Array.isArray(vi.interactive_comment.comments)) ? vi.interactive_comment.comments : []; for (const c of arr) { if (!c || typeof c !== 'object') continue; const id = c.comment_id ? String(c.comment_id) : (c.id ? String(c.id) : ''); if (!id || seen[id]) continue; const body = String(c.content || c.text || '').replace(/<[^>]+>/g, '').trim(); if (!body) continue; seen[id] = 1; const title = Array.from(body.replace(/\\s+/g, ' ')).slice(0, 60).join(''); const author = c.user && (c.user.screen_name || c.user.name) ? String(c.user.screen_name || c.user.name).trim() : undefined; out.push({ id, title, body, author, likes: toInt(c.like_num ?? c.like_counts) }); } return out.slice(0, 60); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.statusId ? vars.comments : []"
+      },
+      "as": "c",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "comment",
+          "id": {
+            "expr": "c.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "c.title"
+            },
+            "body": {
+              "expr": "c.body",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "c.author"
+            },
+            "attribute.likes": {
+              "expr": "c.likes"
+            }
+          },
+          "parent": {
+            "model": "post",
+            "id": {
+              "expr": "'status:' + vars.statusId"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "comment",
+            "id": {
+              "expr": "c.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "detail",
+        "id": {
+          "expr": "vars.statusId ? ('video-comments:' + vars.statusId) : input.context.sourceRecordId"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      }
+    }
+  ]
+}

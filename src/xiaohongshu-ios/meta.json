@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "xiaohongshu-ios",
   "name": "小红书",
-  "revision": 19,
+  "revision": 20,
   "sourceNamespace": "xiaohongshu",
   "surface": "ios_app",
   "surfaces": [
@@ -13,7 +13,8 @@
   "media": {
     "hosts": [
       "fe-platform.xhscdn.com",
-      "sns-*.xhscdn.com"
+      "sns-*.xhscdn.com",
+      "mall-i*.xhscdn.com"
     ],
     "pathEquivalentHosts": [
       [

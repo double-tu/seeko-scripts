@@ -1,0 +1,61 @@
+{
+  "id": "question-detail-web",
+  "match": {
+    "input": "http.canonical",
+    "host": "www.zhihu.com",
+    "method": "GET",
+    "status": [
+      200
+    ],
+    "pathTemplate": "/api/v4/questions/{questionID}"
+  },
+  "vars": {
+    "items": {
+      "expr": "(/^\\/api\\/v4\\/questions\\/(\\d+)$/.test(input.endpoint.path) && input.response.json && input.response.json.id && input.response.json.title) ? [input.response.json] : []"
+    },
+    "strip": {
+      "expr": "(s => typeof s === 'string' ? s.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|div|li|h[1-6]|blockquote)>/gi, '\\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#39;/g, \"'\").replace(/\\n{3,}/g, '\\n\\n').trim() : '')"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "n",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'question:' + String(n.id)"
+          },
+          "fields": {
+            "title": {
+              "expr": "n.title"
+            },
+            "body": {
+              "expr": "vars.strip(n.detail || n.excerpt || n.except) || undefined",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "(n.author && n.author.name) || undefined"
+            },
+            "publishedAt": {
+              "expr": "typeof n.created === 'number' && n.created > 0 ? n.created : undefined"
+            },
+            "canonicalURL": {
+              "expr": "'https://www.zhihu.com/question/' + String(n.id)"
+            },
+            "attribute.comments": {
+              "expr": "typeof n.answer_count === 'number' && n.answer_count >= 0 ? Math.round(n.answer_count) : undefined"
+            },
+            "attribute.collects": {
+              "expr": "typeof n.follower_count === 'number' && n.follower_count >= 0 ? Math.round(n.follower_count) : undefined"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

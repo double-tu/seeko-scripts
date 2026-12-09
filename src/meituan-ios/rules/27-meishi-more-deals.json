@@ -1,0 +1,87 @@
+{
+  "id": "meishi-more-deals",
+  "match": {
+    "input": "http.canonical",
+    "host": "apimobile.meituan.com",
+    "method": "GET",
+    "pathTemplate": "/meishi/deal/v4/moredeals/{dealID}",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_cleanUrl": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/\\/w\\.h\\//, '/').replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(c) ? c : undefined; })"
+    },
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+    },
+    "deals": {
+      "expr": "((input.response.json && input.response.json.data && Array.isArray(input.response.json.data.list)) ? input.response.json.data.list : []).filter(d => d && (d.did || d.id) && typeof (d.title || d.name) === 'string' && (d.title || d.name).trim()).slice(0, 40)"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.deals"
+      },
+      "as": "d",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'deal:' + String(d.did || d.id)"
+          },
+          "fields": {
+            "title": {
+              "expr": "(d.title || d.name).trim()"
+            },
+            "body": {
+              "expr": "[d.finalPrice ? ('¥' + d.finalPrice) : '', d.retailPrice ? ('原价 ¥' + d.retailPrice) : '', d.discountDesc, d.name].filter(Boolean).join(' · ') || (d.title || d.name).trim()",
+              "completeness": "preview"
+            },
+            "media": {
+              "expr": "(() => { const u = vars._cleanUrl(d.pic || d.imgUrl); return u ? [{ id: 'deal:' + String(d.did || d.id), kind: 'image', role: 'cover', url: u }] : undefined; })()"
+            },
+            "attribute.price": {
+              "expr": "vars._dec(d.finalPrice ?? d.retailPrice)"
+            },
+            "attribute.category": {
+              "expr": "'deal'"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'deal:' + String(d.did || d.id)"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "detail",
+        "id": {
+          "expr": "(() => { const m = /moredeals\\/(\\d+)/.exec((input.endpoint && input.endpoint.path) || ''); return 'moredeals:' + (m ? m[1] : input.context.sourceRecordId); })()"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      }
+    }
+  ]
+}

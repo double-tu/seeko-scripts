@@ -1,0 +1,90 @@
+{
+  "id": "meishi-highsales-deals",
+  "match": {
+    "input": "http.canonical",
+    "host": "apimobile.meituan.com",
+    "method": "GET",
+    "pathTemplate": "/meishi/deal/v3/highsalesdeal/{dealID}",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_cleanUrl": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/\\/w\\.h\\//, '/').replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(c) ? c : undefined; })"
+    },
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+    },
+    "deals": {
+      "expr": "((input.response.json && Array.isArray(input.response.json.data)) ? input.response.json.data : []).filter(d => d && d.id && typeof d.title === 'string' && d.title.trim()).slice(0, 40)"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.deals"
+      },
+      "as": "d",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'deal:' + String(d.id)"
+          },
+          "fields": {
+            "title": {
+              "expr": "d.title.trim()"
+            },
+            "body": {
+              "expr": "[d.price ? ('¥' + d.price) : '', d.value ? ('原价 ¥' + d.value) : '', d.discount, d.soldsDesc].filter(Boolean).join(' · ') || d.title.trim()",
+              "completeness": "preview"
+            },
+            "media": {
+              "expr": "(() => { const u = vars._cleanUrl(d.imgUrl); return u ? [{ id: 'deal:' + String(d.id), kind: 'image', role: 'cover', url: u }] : undefined; })()"
+            },
+            "attribute.price": {
+              "expr": "vars._dec(d.price)"
+            },
+            "attribute.salesTip": {
+              "expr": "(typeof d.soldsDesc === 'string' && d.soldsDesc.trim()) ? d.soldsDesc.trim() : undefined"
+            },
+            "attribute.category": {
+              "expr": "'deal'"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'deal:' + String(d.id)"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "detail",
+        "id": {
+          "expr": "(() => { const m = /highsalesdeal\\/(\\d+)/.exec((input.endpoint && input.endpoint.path) || ''); return 'highsales:' + (m ? m[1] : input.context.sourceRecordId); })()"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      }
+    }
+  ]
+}

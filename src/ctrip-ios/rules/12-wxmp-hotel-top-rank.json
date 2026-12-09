@@ -1,0 +1,85 @@
+{
+  "id": "wxmp-hotel-top-rank",
+  "match": {
+    "input": "http.canonical",
+    "host": "m.ctrip.com",
+    "method": "POST",
+    "path": "/restapi/soa2/31454/getTopRank",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "hotels": {
+      "expr": "(() => { const cleanUrl = u => { if (typeof u !== 'string') return undefined; const c = u.split('?')[0].split('#')[0].replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(c) ? c : undefined; }; const dec = v => { if (typeof v === 'string') { const m = /(\\d+(?:\\.\\d+)?)分/.exec(v); if (m) return m[1]; } return undefined; }; const models = input.response.json && input.response.json.data && Array.isArray(input.response.json.data.hotelRankingModel) ? input.response.json.data.hotelRankingModel : []; const out = [], seen = {}; for (const rm of models) { if (!rm || typeof rm !== 'object') continue; const rankTitle = typeof rm.title === 'string' ? rm.title.trim() : ''; const list = Array.isArray(rm.rankHotels) ? rm.rankHotels : []; for (const h of list) { if (!h || typeof h !== 'object') continue; const id = String(h.hotelId || '').trim(); const name = typeof h.hotelName === 'string' ? h.hotelName.trim() : ''; if (!id || !name || seen[id]) continue; seen[id] = 1; const rec = typeof h.recommend === 'string' ? h.recommend.trim() : ''; const body = [rankTitle ? ('榜单：' + rankTitle) : '', rec].filter(Boolean).join(' · ') || name; out.push({ id, name, body, score: dec(rec), category: rankTitle || '酒店榜单', cover: cleanUrl(h.hotelImage) }); } } return out.slice(0, 60); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.hotels"
+      },
+      "as": "h",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'hotel:' + h.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "h.name"
+            },
+            "body": {
+              "expr": "h.body",
+              "completeness": "preview"
+            },
+            "attribute.score": {
+              "expr": "h.score"
+            },
+            "attribute.category": {
+              "expr": "h.category"
+            },
+            "media": {
+              "expr": "h.cover ? [{ id: 'cover:hotel:' + h.id, kind: 'image', role: 'cover', url: h.cover }] : undefined"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'hotel:' + h.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "home",
+        "id": {
+          "expr": "'hotel-top-rank'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      },
+      "pageContext": {
+        "kind": "home",
+        "title": "携程酒店口碑榜"
+      }
+    }
+  ]
+}

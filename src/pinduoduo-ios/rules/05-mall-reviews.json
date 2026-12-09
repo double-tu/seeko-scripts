@@ -1,0 +1,129 @@
+{
+  "id": "mall-reviews",
+  "match": {
+    "input": "http.canonical",
+    "host": "api.pinduoduo.com",
+    "method": "GET",
+    "path": "/api/selene/mall/review/label/list",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "reviews": {
+      "expr": "(() => { const out = [], seen = {}; const toISO = (sec) => { if (typeof sec !== 'number' || !isFinite(sec) || sec < 1000000000) return undefined; const s = Math.floor(sec); const z = Math.floor(s / 86400) + 719468; const era = Math.floor((z >= 0 ? z : z - 146096) / 146097); const doe = z - era * 146097; const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365); const y0 = yoe + era * 400; const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100)); const mp = Math.floor((5 * doy + 2) / 153); const d = doy - Math.floor((153 * mp + 2) / 5) + 1; const m = mp + (mp < 10 ? 3 : -9); const y = y0 + (m <= 2 ? 1 : 0); const rem = ((s % 86400) + 86400) % 86400; const hh = Math.floor(rem / 3600); const mm = Math.floor((rem % 3600) / 60); const ss = rem % 60; const p2 = n => (n < 10 ? '0' : '') + n; return y + '-' + p2(m) + '-' + p2(d) + 'T' + p2(hh) + ':' + p2(mm) + ':' + p2(ss) + 'Z'; }; const cleanUrl = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('?')[0].split('#')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); return u.startsWith('https://') ? u : undefined; }; const cr = input.response.json && input.response.json.comment_result; const mallName = cr && typeof cr.mall_name === 'string' && cr.mall_name.trim() ? cr.mall_name.trim() : undefined; const list = cr && Array.isArray(cr.data) ? cr.data : []; for (const r of list) { if (!r || !r.review_id) continue; const id = String(r.review_id); if (seen[id]) continue; const body = String(r.comment || '').trim(); const gi = r.goods_info && typeof r.goods_info === 'object' ? r.goods_info : null; const gid = gi && gi.goods_id ? String(gi.goods_id) : ''; if (!body || !gid) continue; seen[id] = 1; const title = Array.from(body.replace(/\\s+/g, ' ')).slice(0, 60).join(''); const author = r.name ? String(r.name).trim() : undefined; const sku = typeof r.specs === 'string' && r.specs.trim() ? r.specs.trim() : undefined; const score = (typeof r.desc_score === 'number' && r.desc_score > 0) ? String(r.desc_score) : undefined; const gname = gi && typeof gi.goods_name === 'string' ? gi.goods_name.trim() : undefined; const gprice = gi && gi.price ? String(gi.price).replace(/[^0-9.]/g, '') : undefined; const gcover = gi ? cleanUrl(gi.pic_url) : undefined; out.push({ id, gid, gname, gprice: gprice || undefined, gsales: gi && gi.sales_tip ? String(gi.sales_tip) : undefined, gcover, mallName, title, body, author, sku, score, createdAt: toISO(r.time) }); } return out.slice(0, 50); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "(() => { const out = [], seen = {}; for (const r of (vars.reviews || [])) { if (!r.gid || !r.gname || seen[r.gid]) continue; seen[r.gid] = 1; out.push(r); } return out; })()"
+      },
+      "as": "g",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'goods:' + g.gid"
+          },
+          "fields": {
+            "title": {
+              "expr": "g.gname"
+            },
+            "body": {
+              "expr": "[g.gprice ? ('¥' + g.gprice) : '', g.gsales, g.mallName].filter(Boolean).join(' · ') || g.gname",
+              "completeness": "preview"
+            },
+            "media": {
+              "expr": "g.gcover ? [{ id: 'cover:goods:' + g.gid, kind: 'image', role: 'cover', url: g.gcover }] : undefined"
+            },
+            "attribute.price": {
+              "expr": "g.gprice"
+            },
+            "attribute.sales": {
+              "expr": "g.gsales"
+            },
+            "attribute.shop": {
+              "expr": "g.mallName"
+            },
+            "attribute.category": {
+              "expr": "'拼多多商品'"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "from": {
+        "expr": "vars.reviews"
+      },
+      "as": "r",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "comment",
+          "id": {
+            "expr": "r.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "r.title"
+            },
+            "body": {
+              "expr": "r.body",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "r.author"
+            },
+            "publishedAt": {
+              "expr": "r.createdAt"
+            },
+            "attribute.sku": {
+              "expr": "r.sku"
+            },
+            "attribute.score": {
+              "expr": "r.score"
+            }
+          },
+          "parent": {
+            "model": "post",
+            "id": {
+              "expr": "'goods:' + r.gid"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "comment",
+            "id": {
+              "expr": "r.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "detail",
+        "id": {
+          "expr": "input.request.query.mall_id ? ('mall-reviews:' + String(input.request.query.mall_id)) : input.context.sourceRecordId"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      }
+    }
+  ]
+}

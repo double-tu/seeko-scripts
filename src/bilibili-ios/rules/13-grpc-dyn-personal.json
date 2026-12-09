@@ -1,0 +1,94 @@
+{
+  "id": "grpc-dyn-personal",
+  "match": {
+    "input": "http.canonical",
+    "host": "grpc.biliapi.net",
+    "method": "POST",
+    "path": "/bilibili.app.dynamic.v2.Dynamic/DynAllPersonal",
+    "status": [
+      200
+    ],
+    "responseCodec": {
+      "byteStages": [
+        {
+          "id": "framing.grpc"
+        }
+      ],
+      "structuredDecoder": {
+        "id": "protobuf.wire"
+      }
+    }
+  },
+  "vars": {
+    "items": {
+      "expr": "(() => { const out = [], seen = {}; const toMedia = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('?')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); if (!u.startsWith('https://')) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || 'cover'; return [{ id, kind: 'image', role: 'cover', url: u }]; }; const rawList = input.response.json && input.response.json['1']; const list = Array.isArray(rawList) ? rawList : (rawList ? [rawList] : []); for (const d of list) { if (!d || typeof d !== 'object') continue; const ext = d['4']; if (!ext || typeof ext !== 'object') continue; const bizId = ext['2'] ? String(ext['2']) : (ext['1'] ? String(ext['1']) : ''); const descObj = ext['6']; let body = ''; if (Array.isArray(descObj)) { body = descObj.map(x => (x && typeof x['1'] === 'string') ? x['1'] : '').join('').trim(); } else if (descObj && typeof descObj['1'] === 'string') { body = descObj['1'].trim(); } if (!body && typeof ext['15'] === 'string') body = ext['15'].trim(); if (!bizId || !body || seen[bizId]) continue; seen[bizId] = 1; const author = typeof ext['4'] === 'string' && ext['4'].trim() ? ext['4'].trim() : undefined; const title = Array.from(body.replace(/\\s+/g, ' ')).slice(0, 80).join(''); const isVideo = d['1'] === 2 && /^\\d+$/.test(bizId); const id = isVideo ? ('av:' + bizId) : ('dyn:' + bizId); const url = isVideo ? ('https://www.bilibili.com/video/av' + bizId) : ('https://t.bilibili.com/' + bizId); out.push({ id, title, body, author, media: toMedia(ext['5']), url }); } return out.slice(0, 60); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "it.author"
+            },
+            "canonicalURL": {
+              "expr": "it.url"
+            },
+            "media": {
+              "expr": "it.media"
+            },
+            "attribute.category": {
+              "expr": "'B站UP主动态'"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "it.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "feed",
+        "id": {
+          "expr": "'dyn-personal'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      }
+    }
+  ]
+}

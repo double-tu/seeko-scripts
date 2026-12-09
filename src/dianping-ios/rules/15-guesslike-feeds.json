@@ -1,0 +1,108 @@
+{
+  "id": "guesslike-feeds",
+  "match": {
+    "input": "http.canonical",
+    "host": "mapi.dianping.com",
+    "method": "GET",
+    "path": "/mapi/guesslike/indexfeeds.bin",
+    "status": [
+      200
+    ],
+    "responseCodec": {
+      "byteStages": [
+        {
+          "id": "crypto.aes.cbc",
+          "config": {
+            "profile": "dp-mapi-v1",
+            "padding": "nopad"
+          }
+        },
+        {
+          "id": "compression.gzip"
+        }
+      ],
+      "structuredDecoder": {
+        "id": "dianping.nvobject",
+        "config": {
+          "parseEmbeddedJSON": "true"
+        }
+      }
+    }
+  },
+  "vars": {
+    "items": {
+      "expr": "(() => { const cleanUrl = u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(c) ? c : undefined; }; const arr = (input.response.json && Array.isArray(input.response.json['0x90a7'])) ? input.response.json['0x90a7'] : []; const out = [], seen = {}; for (const x of arr) { if (!x || typeof x !== 'object') continue; const id = String(x['0x38d0'] || x['0xf912'] || (x['0x0c77'] && x['0x0c77']['0x7c7a']) || '').trim(); const rt = x['0x36e9'] && Array.isArray(x['0x36e9'].richtextlist) ? x['0x36e9'].richtextlist.map(t => t && typeof t.text === 'string' ? t.text : '').join('').trim() : ''; if (!id || !rt || seen[id]) continue; seen[id] = 1; const author = typeof x['0x92e3'] === 'string' && x['0x92e3'].trim() ? x['0x92e3'].trim() : undefined; const likes = (x['0x0c77'] && typeof x['0x0c77']['0xb704'] === 'number' && isFinite(x['0x0c77']['0xb704'])) ? Math.trunc(x['0x0c77']['0xb704']) : undefined; const cover = cleanUrl(x['0xb0bb']); out.push({ id, title: Array.from(rt.replace(/\\s+/g, ' ')).slice(0, 80).join(''), body: rt, author, likes, cover }); } return out.slice(0, 40); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'note:' + it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "preview"
+            },
+            "authorName": {
+              "expr": "it.author"
+            },
+            "attribute.likes": {
+              "expr": "it.likes"
+            },
+            "attribute.category": {
+              "expr": "'点评猜你喜欢'"
+            },
+            "media": {
+              "expr": "it.cover ? [{ id: 'cover:note:' + it.id, kind: 'image', role: 'cover', url: it.cover }] : undefined"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'note:' + it.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "home",
+        "id": {
+          "expr": "'guesslike-feeds'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      },
+      "pageContext": {
+        "kind": "home",
+        "title": "大众点评首页推荐"
+      }
+    }
+  ]
+}

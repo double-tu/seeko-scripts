@@ -1,0 +1,93 @@
+{
+  "id": "client-action-wares",
+  "match": {
+    "input": "http.canonical",
+    "host": "api.m.jd.com",
+    "method": "POST",
+    "path": "/client.action",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "items": {
+      "expr": "(() => { const cleanUrl = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('?')[0].split('#')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); return u.startsWith('https://') ? u : undefined; }; const dec = (v) => { if (typeof v === 'number' && isFinite(v) && v >= 0) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; }; const toInt = (v) => (typeof v === 'number' && isFinite(v) && v >= 0) ? Math.trunc(v) : undefined; const j = input.response.json || {}; const rawList = (j.result && Array.isArray(j.result.wareInfo)) ? j.result.wareInfo : (Array.isArray(j.wareInfoList) ? j.wareInfoList : []); const category = (j.result && Array.isArray(j.result.wareInfo)) ? '京东店内搜索' : '京东推荐商品'; const out = [], seen = {}; for (const w of rawList) { if (!w || typeof w !== 'object') continue; const id = String(w.wareId || w.skuId || '').trim(); const title = typeof w.wname === 'string' ? w.wname.trim() : ''; if (!id || !/^\\d+$/.test(id) || !title || seen[id]) continue; seen[id] = 1; const price = dec(w.jdPrice ?? w.price); const shop = typeof w.shopName === 'string' && w.shopName.trim() ? w.shopName.trim() : undefined; const comments = toInt(w.totalCount ?? w.commentCount); const good = typeof w.good === 'string' && w.good.trim() ? ('好评率 ' + w.good.trim()) : (typeof w.goodRate === 'string' && w.goodRate.trim() ? ('好评率 ' + w.goodRate.trim()) : ''); const sales = typeof w.commentCountText === 'string' && w.commentCountText.trim() ? w.commentCountText.trim() : (comments !== undefined ? (comments + '条评价') : undefined); const body = [price ? ('¥' + price) : '', shop || '', good, sales || ''].filter(Boolean).join(' · ') || title; const img = cleanUrl(w.squareImageUrl || w.imageurl || (Array.isArray(w.imgList) && w.imgList[0])); out.push({ id, title, body, price, shop, sales, comments, category, cover: img, url: 'https://item.m.jd.com/product/' + id + '.html' }); } return out.slice(0, 60); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "w",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'ware:' + w.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "w.title"
+            },
+            "body": {
+              "expr": "w.body",
+              "completeness": "preview"
+            },
+            "canonicalURL": {
+              "expr": "w.url"
+            },
+            "media": {
+              "expr": "w.cover ? [{ id: 'cover:ware:' + w.id, kind: 'image', role: 'cover', url: w.cover }] : undefined"
+            },
+            "attribute.price": {
+              "expr": "w.price"
+            },
+            "attribute.shop": {
+              "expr": "w.shop"
+            },
+            "attribute.sales": {
+              "expr": "w.sales"
+            },
+            "attribute.comments": {
+              "expr": "w.comments"
+            },
+            "attribute.category": {
+              "expr": "w.category"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'ware:' + w.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "feed",
+        "id": {
+          "expr": "(input.response.json && input.response.json.result && Array.isArray(input.response.json.result.wareInfo)) ? 'jd-search-ware' : 'jd-recommend'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      }
+    }
+  ]
+}
