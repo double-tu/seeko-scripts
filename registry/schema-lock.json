@@ -5,6 +5,7 @@
     "bilibili-ios@2": "0018e4481ac91eca70c62aab25251633c66973f72f8b1c5b1e002d1dcd9d6f1d",
     "bilibili-ios@3": "3f39f2f1ad14bf9eeb890676ae2de8c3f411640a6bdda4e163390c3492bd3c34",
     "bilibili-ios@4": "4d80a62d403e105dbccb81b62d4c5cd1c8f59031bcd5868a6047f82c446f3faf",
+    "bilibili-ios@5": "0d450f865df492642df783e971bde33ad429b6e3543c21a80a887414238c84f4",
     "ctrip-ios@1": "84011c42a7ec1fbbe1fcd6a3287ca1d5b76a38bc086a63fbe1cc2b8f3ea64085",
     "ctrip-ios@2": "d49c53598a4f1770beb16cef59ca115f2902a3dcd53983e4d14de7bde088b604",
     "ctrip-ios@3": "ebdcc076445bbd1d947dfe5cb0c24937e6d89ff9af3b1f8696ba85a74bc82b95",
@@ -64,6 +65,14 @@
         "attribute.likes"
       ]
     },
+    "mapping.bilibili.comment@v2": {
+      "sha256": "2dbe7a3e6215c5a0f686c8016304b3a20530e6ff01a93a9326aa5a5cf9825b7f",
+      "fields": [
+        "attribute.authorUserID",
+        "attribute.ipLocation",
+        "attribute.likes"
+      ]
+    },
     "mapping.bilibili.detail@v1": {
       "sha256": "087591e9688995d2b6f6a73f292645a2bcb648c81f8ad24c5fd40301f22adfbb",
       "fields": []
@@ -78,6 +87,17 @@
         "attribute.category",
         "attribute.danmaku",
         "attribute.duration",
+        "attribute.views",
+        "attribute.viewsTip"
+      ]
+    },
+    "mapping.bilibili.post@v2": {
+      "sha256": "bbbcadc160bae29696771f264a51dcceaca3a7fee36f8505b42fed4f7d3b4e0b",
+      "fields": [
+        "attribute.category",
+        "attribute.danmaku",
+        "attribute.duration",
+        "attribute.ipLocation",
         "attribute.views",
         "attribute.viewsTip"
       ]

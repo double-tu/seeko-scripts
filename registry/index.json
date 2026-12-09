@@ -7,7 +7,7 @@
       "id": "bilibili-ios",
       "name": "哔哩哔哩",
       "sourceNamespace": "bilibili",
-      "revision": 4,
+      "revision": 5,
       "category": "video",
       "summary": "哔哩哔哩原生 App 无损采集（JSON + gRPC/Protobuf）：首页推荐、全站搜索、UP 主主页与动态流、视频相关推荐与评论区（含楼中楼）",
       "capabilities": [
@@ -26,8 +26,8 @@
         "archive.biliimg.com",
         "i*.hdslb.com"
       ],
-      "byteSize": 39693,
-      "sha256": "4d80a62d403e105dbccb81b62d4c5cd1c8f59031bcd5868a6047f82c446f3faf",
+      "byteSize": 41385,
+      "sha256": "0d450f865df492642df783e971bde33ad429b6e3543c21a80a887414238c84f4",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/bilibili-ios.json"
     },
     {

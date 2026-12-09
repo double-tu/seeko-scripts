@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "bilibili-ios",
   "name": "哔哩哔哩",
-  "revision": 4,
+  "revision": 5,
   "sourceNamespace": "bilibili",
   "surface": "ios_app",
   "surfaces": [
@@ -25,7 +25,7 @@
     "post": {
       "kind": "core.post",
       "idPrefix": "bilibili:",
-      "version": 1,
+      "version": 2,
       "fields": {
         "attribute.category": {
           "kind": "text"
@@ -41,16 +41,25 @@
         },
         "attribute.danmaku": {
           "kind": "number"
+        },
+        "attribute.ipLocation": {
+          "kind": "text"
         }
       }
     },
     "comment": {
       "kind": "core.comment",
       "idPrefix": "bili-reply:",
-      "version": 1,
+      "version": 2,
       "fields": {
         "attribute.likes": {
           "kind": "number"
+        },
+        "attribute.ipLocation": {
+          "kind": "text"
+        },
+        "attribute.authorUserID": {
+          "kind": "text"
         }
       }
     },
