@@ -30,12 +30,17 @@ assert.deepEqual(yaml.rules, [
     },
   })),
 ], "Only the bridge host uses DIRECT and captured MITM hosts reject UDP/443 (QUIC)");
-assert.equal(yaml.header_rewrites?.length, 1);
+assert.equal(yaml.header_rewrites?.length, 2);
 assert.equal(yaml.header_rewrites[0].delete?.name, "Alt-Svc");
 assert.equal(yaml.header_rewrites[0].delete?.type, "response");
 assert.ok(new RegExp(yaml.header_rewrites[0].delete.match).test("https://edith.xiaohongshu.com/api/sns/v5/note/comment/list"));
 assert.ok(new RegExp(yaml.header_rewrites[0].delete.match).test("https://api.zhihu.com/topstory/recommend"));
 assert.ok(!new RegExp(yaml.header_rewrites[0].delete.match).test("https://example.com/api/sns/v5/note/comment/list"));
+assert.equal(yaml.header_rewrites[1].replace?.name, "Accept-Encoding");
+assert.equal(yaml.header_rewrites[1].replace?.value, "gzip, deflate");
+assert.equal(yaml.header_rewrites[1].replace?.type, "request");
+assert.ok(new RegExp(yaml.header_rewrites[1].replace.match).test("https://edith.xiaohongshu.com/api/sns/v5/note/comment/list"));
+assert.ok(!new RegExp(yaml.header_rewrites[1].replace.match).test("https://example.com/api/sns/v5/note/comment/list"));
 const request = yaml.scriptings.find(x => x.http_request).http_request;
 const response = yaml.scriptings.find(x => x.http_response).http_response;
 assert.equal(request.env.BRIDGE_TOKEN, "");

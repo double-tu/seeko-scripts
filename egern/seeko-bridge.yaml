@@ -84,12 +84,18 @@ mitm:
     - "api.zhihu.com"
     - "page-info.zhihu.com"
 
-# Strip Alt-Svc on captured hosts so apps do not cache HTTP/3 (QUIC) upgrade hints.
+# Strip Alt-Svc so apps do not cache HTTP/3 (QUIC) upgrade hints, and downgrade
+# Accept-Encoding away from zstd/zstd-d so Egern MITM always negotiates decodable bodies.
 header_rewrites:
   - delete:
       match: "^https://(rec\\.xiaohongshu\\.com|edith\\.xiaohongshu\\.com|so\\.xiaohongshu\\.com|api\\.zhihu\\.com|page-info\\.zhihu\\.com)(?::443)?/.*"
       name: Alt-Svc
       type: response
+  - replace:
+      match: "^https://(rec\\.xiaohongshu\\.com|edith\\.xiaohongshu\\.com|so\\.xiaohongshu\\.com|api\\.zhihu\\.com|page-info\\.zhihu\\.com)(?::443)?/.*"
+      name: Accept-Encoding
+      value: "gzip, deflate"
+      type: request
 
 scriptings:
   - http_request:

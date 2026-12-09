@@ -34,7 +34,7 @@
       "id": "ctrip-ios",
       "name": "携程旅行",
       "sourceNamespace": "ctrip",
-      "revision": 9,
+      "revision": 10,
       "category": "travel",
       "summary": "携程旅行（原生 App + 微信小程序）：机票实时报价流（SSE）、酒店列表/聚合详情/住客点评、游船与汽车票推荐及首页推荐流",
       "capabilities": [
@@ -52,8 +52,8 @@
         "images*.c-ctrip.com",
         "pages.c-ctrip.com"
       ],
-      "byteSize": 34059,
-      "sha256": "d1352bbe4ba7864b3bbc54b95563746f19e6163c82587988589bbf7e49f3a7aa",
+      "byteSize": 34122,
+      "sha256": "328c19014287a3324e20b0c68ac489d90a80d3d6f511471e580b973b7a1d2307",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/ctrip-ios.json"
     },
     {
@@ -177,7 +177,7 @@
       "id": "taobao-ios",
       "name": "淘宝",
       "sourceNamespace": "taobao",
-      "revision": 5,
+      "revision": 6,
       "category": "shopping",
       "summary": "淘宝无损采集：商品详情实时流（SSE）、批量商品详情、商品评价（含规格与买家图）及淘宝闪购外卖商家推荐",
       "capabilities": [
@@ -197,8 +197,8 @@
         "img.alicdn.com",
         "picasso.alicdn.com"
       ],
-      "byteSize": 14104,
-      "sha256": "8b0491d5fce5e08a68d0e8f1c0a3c806dde1a8505ce28ca2223c3d86e3a80456",
+      "byteSize": 14885,
+      "sha256": "701805c7d10094cbdac3371510a90ba4d1046da316efebcaf75952e7adb96bae",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/taobao-ios.json"
     },
     {
@@ -256,7 +256,7 @@
       "id": "xianyu-ios",
       "name": "闲鱼",
       "sourceNamespace": "xianyu",
-      "revision": 5,
+      "revision": 6,
       "category": "shopping",
       "summary": "闲鱼无损采集：商品详情（正文、价格、想要/浏览数、配图）、卖家在售商品、历史买家评价及聊天页商品卡片与卖家档案",
       "capabilities": [
@@ -277,8 +277,8 @@
         "gw.alicdn.com",
         "img.alicdn.com"
       ],
-      "byteSize": 12457,
-      "sha256": "1e4391600b00e715ea445fb2ab68ffdf83b15ed8c14a83e218219aa827fc7cc5",
+      "byteSize": 13238,
+      "sha256": "0e17643ab96674c945b13c21df89b6ae15c0d7f330991af0ef938d77585fca59",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/xianyu-ios.json"
     },
     {
