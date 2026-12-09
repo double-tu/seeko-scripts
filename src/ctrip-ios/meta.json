@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "ctrip-ios",
   "name": "携程旅行",
-  "revision": 8,
+  "revision": 9,
   "sourceNamespace": "ctrip",
   "surface": "ios_app",
   "surfaces": [
@@ -39,9 +39,13 @@
     "post": {
       "kind": "core.post",
       "idPrefix": "ctrip:",
-      "version": 2,
+      "version": 3,
       "fields": {
         "attribute.price": {
+          "kind": "decimal",
+          "unit": "CNY"
+        },
+        "attribute.originalPrice": {
           "kind": "decimal",
           "unit": "CNY"
         },
@@ -58,6 +62,9 @@
           "kind": "text"
         },
         "attribute.schedule": {
+          "kind": "text"
+        },
+        "attribute.duration": {
           "kind": "text"
         },
         "attribute.carrier": {

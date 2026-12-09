@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "weibo-ios",
   "name": "微博",
-  "revision": 8,
+  "revision": 9,
   "sourceNamespace": "weibo",
   "surface": "ios_app",
   "surfaces": [
@@ -28,7 +28,7 @@
     "post": {
       "kind": "core.post",
       "idPrefix": "weibo:",
-      "version": 2,
+      "version": 3,
       "fields": {
         "attribute.ipLocation": {
           "kind": "text"
@@ -50,6 +50,9 @@
         },
         "attribute.likes": {
           "kind": "number"
+        },
+        "attribute.duration": {
+          "kind": "text"
         }
       }
     },

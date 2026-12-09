@@ -20,7 +20,7 @@
       "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
     },
     "pois": {
-      "expr": "(() => { const out = [], seen = {}; const gs = Array.isArray(input.response.json.gathers) ? input.response.json.gathers : []; const pushPoi = (d) => { if (!d || typeof d !== 'object') return; const id = d.id || d.poiId || d.poiid; const title = vars._strip((d.title && (d.title.richText || d.title.text)) || (typeof d.title === 'string' ? d.title : '')); if (!id || !title || seen[String(id)]) return; seen[String(id)] = 1; const img = vars._cleanUrl((d.headerImage && (d.headerImage.url || d.headerImage.imageUrl)) || (d.newHeaderImage && d.newHeaderImage.url) || d.imageUrl || d.frontImg); const tags = Array.isArray(d.merchantTags) ? d.merchantTags.map(t => vars._strip(typeof t === 'string' ? t : (t && (t.text || t.richText)))).filter(Boolean).slice(0, 6) : []; const address = typeof d.location === 'string' && d.location.trim() ? d.location.trim() : undefined; const price = vars._dec(d.price); const category = typeof d.typeSummary === 'string' && d.typeSummary.trim() ? d.typeSummary.trim() : undefined; const body = [d.price, d.typeSummary, d.commentCount, d.distance ? ('距离 ' + d.distance) : '', address, tags.join(' · ')].filter(Boolean).join(' | ') || undefined; out.push({ id: String(id), title, distance: typeof d.distance === 'string' ? d.distance : undefined, address, price, category, img, body }); }; for (const g of gs) { for (const b of (g && Array.isArray(g.bffItems) ? g.bffItems : [])) { if (b && b.data) pushPoi(b.data); } for (const it of (g && Array.isArray(g.items) ? g.items : [])) { if (it && it.type === 'poi') pushPoi(it); } } return out; })()"
+      "expr": "(() => { const out = [], seen = {}; const gs = Array.isArray(input.response.json.gathers) ? input.response.json.gathers : []; const pushPoi = (d) => { if (!d || typeof d !== 'object') return; const id = d.id || d.poiId || d.poiid; const title = vars._strip((d.title && (d.title.richText || d.title.text)) || (typeof d.title === 'string' ? d.title : '')); if (!id || !title || seen[String(id)]) return; seen[String(id)] = 1; const img = vars._cleanUrl((d.headerImage && (d.headerImage.url || d.headerImage.imageUrl)) || (d.newHeaderImage && d.newHeaderImage.url) || d.imageUrl || d.frontImg); const tags = Array.isArray(d.merchantTags) ? d.merchantTags.map(t => vars._strip(typeof t === 'string' ? t : (t && (t.text || t.richText)))).filter(Boolean).slice(0, 6) : []; const address = typeof d.location === 'string' && d.location.trim() ? d.location.trim() : undefined; const price = vars._dec(d.price); const score = vars._dec(d.reviewScore && d.reviewScore.score); const duration = typeof d.duration === 'string' && d.duration.trim() ? d.duration.trim().slice(0, 40) : undefined; const cm = typeof d.commentCount === 'string' ? /(\\d+)/.exec(d.commentCount.replace(/,/g, '')) : null; const comments = cm ? parseInt(cm[1], 10) : (typeof d.commentCount === 'number' && isFinite(d.commentCount) && d.commentCount >= 0 ? Math.round(d.commentCount) : undefined); const category = typeof d.typeSummary === 'string' && d.typeSummary.trim() ? d.typeSummary.trim() : undefined; const body = [d.price, score ? ('评分 ' + score) : '', d.typeSummary, d.commentCount, d.distance ? ('距离 ' + d.distance) : '', duration || '', address, tags.join(' · ')].filter(Boolean).join(' | ') || undefined; out.push({ id: String(id), title, distance: typeof d.distance === 'string' ? d.distance : undefined, address, price, score, comments, duration, category, img, body }); }; for (const g of gs) { for (const b of (g && Array.isArray(g.bffItems) ? g.bffItems : [])) { if (b && b.data) pushPoi(b.data); } for (const it of (g && Array.isArray(g.items) ? g.items : [])) { if (it && it.type === 'poi') pushPoi(it); } } return out; })()"
     }
   },
   "each": [
@@ -61,6 +61,15 @@
             },
             "media": {
               "expr": "p.img ? [{ id: 'cover:poi:' + p.id, kind: 'image', role: 'cover', url: p.img }] : undefined"
+            },
+            "attribute.score": {
+              "expr": "p.score"
+            },
+            "attribute.comments": {
+              "expr": "p.comments"
+            },
+            "attribute.duration": {
+              "expr": "p.duration"
             }
           }
         },

@@ -10,6 +10,9 @@
     "pathTemplate": "/answers/v2/{answerID}"
   },
   "vars": {
+    "_strip": {
+      "expr": "(s => typeof s === 'string' ? s.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|div|li|h[1-6]|blockquote)>/gi, '\\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#39;/g, \"'\").replace(/\\n{3,}/g, '\\n\\n').trim() : '')"
+    },
     "item": {
       "expr": "(input.response.json && input.response.json.id && (input.response.json.structured_content || input.response.json.excerpt)) ? [input.response.json] : []"
     },
@@ -72,6 +75,65 @@
               "expr": "(() => { const t = n.created_time ?? n.created ?? n.updated_time; if (typeof t === 'number' && isFinite(t) && t > 1000000000) return t > 1e12 ? Math.floor(t / 1000) : Math.floor(t); const txt = n.content_end_info && (n.content_end_info.create_time_text || n.content_end_info.update_time_text); if (typeof txt === 'string') { const m = /(\\d{4})-(\\d{2})-(\\d{2})\\s+(\\d{2}):(\\d{2})(?::(\\d{2}))?/.exec(txt); if (m) return m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':' + (m[6] || '00') + '+08:00'; } return undefined; })()"
             }
           }
+        }
+      ],
+      "each": [
+        {
+          "from": {
+            "expr": "((n.third_business && n.third_business.comment && Array.isArray(n.third_business.comment.result)) ? n.third_business.comment.result : []).filter(c => c && c.id && !c.is_delete && vars._strip(c.content)).slice(0, 20)"
+          },
+          "as": "c",
+          "emit": [
+            {
+              "type": "entity",
+              "model": "comment",
+              "id": {
+                "expr": "String(c.id)"
+              },
+              "fields": {
+                "title": {
+                  "expr": "Array.from(vars._strip(c.content)).slice(0, 80).join('')"
+                },
+                "body": {
+                  "expr": "vars._strip(c.content)",
+                  "completeness": "complete"
+                },
+                "authorName": {
+                  "expr": "(c.author && c.author.name) || undefined"
+                },
+                "publishedAt": {
+                  "expr": "typeof c.created_time === 'number' && c.created_time > 0 ? c.created_time : undefined"
+                },
+                "attribute.authorUserID": {
+                  "expr": "(c.author && c.author.id) ? String(c.author.id) : undefined"
+                },
+                "attribute.likes": {
+                  "expr": "vars.num(c.like_count)"
+                },
+                "attribute.comments": {
+                  "expr": "vars.num(c.child_comment_count)"
+                },
+                "attribute.ipLocation": {
+                  "expr": "(() => { const tag = Array.isArray(c.comment_tag) ? c.comment_tag.find(t => t && t.type === 'ip_info' && typeof t.text === 'string' && t.text.trim()) : undefined; return tag ? tag.text.replace(/^IP\\s*属地\\s*/, '').trim().slice(0, 64) : undefined; })()"
+                },
+                "attribute.isAuthor": {
+                  "expr": "c.is_author === true ? true : undefined"
+                },
+                "attribute.isPinned": {
+                  "expr": "(c.is_author_top === true || c.top === true) ? true : undefined"
+                },
+                "attribute.isHot": {
+                  "expr": "(c.hot === true || (Array.isArray(c.comment_tag) && c.comment_tag.some(t => t && t.type === 'hot'))) ? true : undefined"
+                }
+              },
+              "parent": {
+                "model": "post",
+                "id": {
+                  "expr": "'answer:' + String(n.id)"
+                }
+              }
+            }
+          ]
         }
       ]
     }

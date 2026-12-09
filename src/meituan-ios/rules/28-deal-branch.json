@@ -1,0 +1,70 @@
+{
+  "id": "deal-branch",
+  "match": {
+    "input": "http.canonical",
+    "host": "apimobile.meituan.com",
+    "method": "GET",
+    "pathTemplate": "/group/v3/deal/{dealID}/branch",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_cleanUrl": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/\\/w\\.h\\//, '/').replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(c) ? c : undefined; })"
+    },
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v) && v > 0) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m && Number(m[0]) > 0) return m[0]; } return undefined; })"
+    },
+    "branch": {
+      "expr": "(() => { const d = input.response.json && input.response.json.data; if (!d || typeof d !== 'object') return null; const pid = d.poiIdLong || d.poiid; const title = typeof d.title === 'string' ? d.title.trim() : ''; if (!pid || !title) return null; const score = vars._dec(d.rating); const price = vars._dec(d.avgPrice); const address = [d.area, d.address].filter(s => typeof s === 'string' && s.trim()).join(' · ') || undefined; const category = typeof d.category === 'string' && d.category.trim() ? d.category.trim() : '团购门店'; const distance = typeof d.distance === 'string' && d.distance.trim() ? d.distance.trim() : undefined; const body = [score ? ('评分 ' + score) : '', price ? ('人均 ¥' + price) : '', category, distance ? ('距离 ' + distance) : '', address || ''].filter(Boolean).join(' · ') || title; const img = vars._cleanUrl(d.image); return { id: String(pid), title, body, score, price, address, category, distance, img }; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.branch ? [vars.branch] : []"
+      },
+      "as": "b",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'poi:' + b.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "b.title"
+            },
+            "body": {
+              "expr": "b.body",
+              "completeness": "complete"
+            },
+            "media": {
+              "expr": "b.img ? [{ id: 'cover:poi:' + b.id, kind: 'image', role: 'cover', url: b.img }] : undefined"
+            },
+            "attribute.shop": {
+              "expr": "b.title"
+            },
+            "attribute.score": {
+              "expr": "b.score"
+            },
+            "attribute.price": {
+              "expr": "b.price"
+            },
+            "attribute.address": {
+              "expr": "b.address"
+            },
+            "attribute.category": {
+              "expr": "b.category"
+            },
+            "attribute.deliveryTip": {
+              "expr": "b.distance"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

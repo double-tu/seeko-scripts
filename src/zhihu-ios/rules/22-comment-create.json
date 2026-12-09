@@ -55,6 +55,15 @@
             },
             "attribute.ipLocation": {
               "expr": "(() => { const tags = Array.isArray(c.comment_tag) ? c.comment_tag : []; const ip = tags.find(t => t && t.type === 'ip_info' && typeof t.text === 'string' && t.text.trim()); return ip ? ip.text.replace(/^IP\\s*属地\\s*/, '').trim().slice(0, 64) : undefined; })()"
+            },
+            "attribute.isAuthor": {
+              "expr": "c.is_author === true ? true : undefined"
+            },
+            "attribute.isPinned": {
+              "expr": "(c.is_author_top === true || c.top === true) ? true : undefined"
+            },
+            "attribute.isHot": {
+              "expr": "(c.hot === true || (Array.isArray(c.comment_tag) && c.comment_tag.some(t => t && t.type === 'hot'))) ? true : undefined"
             }
           },
           "parent": {

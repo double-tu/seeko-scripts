@@ -52,6 +52,12 @@
             },
             "attribute.schedule": {
               "expr": "[d.fromDate, d.fromTime].filter(Boolean).join(' ') || undefined"
+            },
+            "attribute.duration": {
+              "expr": "(typeof d.costTime === 'string' && d.costTime.trim()) ? d.costTime.trim() : undefined"
+            },
+            "attribute.address": {
+              "expr": "((d.fromStationInfo && typeof d.fromStationInfo.address === 'string' && d.fromStationInfo.address.trim()) || (d.pointDetailExtraInfo && Array.isArray(d.pointDetailExtraInfo.fromStations) && d.pointDetailExtraInfo.fromStations[0] && typeof d.pointDetailExtraInfo.fromStations[0].address === 'string' && d.pointDetailExtraInfo.fromStations[0].address.trim())) || undefined"
             }
           }
         }

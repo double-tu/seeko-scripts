@@ -1,0 +1,58 @@
+{
+  "id": "poi-fresh-news",
+  "match": {
+    "input": "http.canonical",
+    "host": "apimeishi.meituan.com",
+    "method": "GET",
+    "path": "/meishi/poi/v1/dppoi/freshNews",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_cleanUrl": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/\\/w\\.h\\//, '/').replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(c) ? c : undefined; })"
+    },
+    "items": {
+      "expr": "(() => { const list = (input.response.json && input.response.json.data && Array.isArray(input.response.json.data.momentFeedDetail)) ? input.response.json.data.momentFeedDetail : []; const out = [], seen = {}; for (const it of list) { if (!it || typeof it !== 'object') continue; const body = typeof it.content === 'string' ? it.content.trim() : ''; if (!body) continue; const m = typeof it.detailUrl === 'string' ? /mainid=(\\d+)/i.exec(it.detailUrl) : null; const id = m ? m[1] : (it.mainId ? String(it.mainId) : ''); if (!id || seen[id]) continue; seen[id] = 1; const shop = (it.feedUser && typeof it.feedUser.userName === 'string' && it.feedUser.userName.trim()) ? it.feedUser.userName.trim() : undefined; const title = Array.from(body.replace(/\\s+/g, ' ')).slice(0, 80).join(''); const pics = Array.isArray(it.pictures) ? it.pictures : []; const media = []; const pSeen = {}; pics.slice(0, 6).forEach((p, i) => { const u = vars._cleanUrl(p && (p.bigUrl || p.smallUrl)); if (!u) return; const pid = 'fn:' + id + ':' + i; if (pSeen[pid]) return; pSeen[pid] = 1; media.push({ id: pid, kind: 'image', role: i === 0 ? 'cover' : 'inline', url: u }); }); out.push({ id, title, body, shop, media: media.length ? media : undefined }); } return out.slice(0, 40); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'freshnews:' + it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "it.shop"
+            },
+            "media": {
+              "expr": "it.media"
+            },
+            "attribute.shop": {
+              "expr": "it.shop"
+            },
+            "attribute.category": {
+              "expr": "'商家新鲜事'"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

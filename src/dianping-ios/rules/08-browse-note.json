@@ -84,6 +84,18 @@
             },
             "attribute.comments": {
               "expr": "typeof d.commentCount === 'number' && d.commentCount >= 0 ? Math.round(d.commentCount) : undefined"
+            },
+            "attribute.collects": {
+              "expr": "typeof d.collectedCount === 'number' && d.collectedCount >= 0 ? Math.round(d.collectedCount) : undefined"
+            },
+            "attribute.authorUserID": {
+              "expr": "(d.feedUser && (d.feedUser.lUserId || d.feedUser.userId)) ? String(d.feedUser.lUserId || d.feedUser.userId) : undefined"
+            },
+            "attribute.ipLocation": {
+              "expr": "(typeof d.ipLocation === 'string' && d.ipLocation.trim()) ? d.ipLocation.replace(/^(?:IP\\s*属地|发布于|来自)[：:\\s]*/i, '').trim().slice(0, 64) : undefined"
+            },
+            "attribute.shop": {
+              "expr": "((d.share && typeof d.share.shopName === 'string' && d.share.shopName.trim()) ? d.share.shopName.trim() : (Array.isArray(d.relevantSpuDoList) && d.relevantSpuDoList[0] && typeof d.relevantSpuDoList[0].shopName === 'string' ? d.relevantSpuDoList[0].shopName.trim() : '')) || undefined"
             }
           }
         }

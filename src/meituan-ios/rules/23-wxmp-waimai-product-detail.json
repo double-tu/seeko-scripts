@@ -65,6 +65,15 @@
             },
             "attribute.category": {
               "expr": "'product'"
+            },
+            "attribute.originalPrice": {
+              "expr": "vars.dec((Array.isArray(n.pb.sku_list) && n.pb.sku_list[0] && n.pb.sku_list[0].origin_price) ?? n.pb.origin_price)"
+            },
+            "attribute.sku": {
+              "expr": "(Array.isArray(n.pb.sku_list) && n.pb.sku_list[0] && typeof n.pb.sku_list[0].spec === 'string' && n.pb.sku_list[0].spec.trim()) ? n.pb.sku_list[0].spec.trim().slice(0, 80) : undefined"
+            },
+            "attribute.comments": {
+              "expr": "(n.pc && typeof n.pc.comment_count === 'number' && isFinite(n.pc.comment_count) && n.pc.comment_count >= 0) ? Math.round(n.pc.comment_count) : undefined"
             }
           }
         },
@@ -113,6 +122,12 @@
                 },
                 "authorName": {
                   "expr": "(typeof cm.c.user_name === 'string' && cm.c.user_name.trim()) ? cm.c.user_name.trim() : undefined"
+                },
+                "attribute.authorUserID": {
+                  "expr": "(cm.c.wm_user_id || cm.c.user_id) ? String(cm.c.wm_user_id || cm.c.user_id) : undefined"
+                },
+                "attribute.sku": {
+                  "expr": "(typeof cm.c.food_spec === 'string' && cm.c.food_spec.trim()) ? cm.c.food_spec.trim() : undefined"
                 }
               },
               "parent": {

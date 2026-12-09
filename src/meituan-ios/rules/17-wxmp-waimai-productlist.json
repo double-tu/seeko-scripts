@@ -15,7 +15,7 @@
   },
   "vars": {
     "items": {
-      "expr": "(() => { const out = [], seen = {}; const toDec = (v) => (typeof v === 'number' && isFinite(v) && v > 0) ? String(Number(v.toFixed(2))) : undefined; const toMedia = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('@')[0].split('?')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); if (!u.startsWith('https://')) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || 'cover'; return [{ id, kind: 'image', role: 'cover', url: u }]; }; const tags = (input.response.json && input.response.json.data && Array.isArray(input.response.json.data.food_spu_tags)) ? input.response.json.data.food_spu_tags : []; for (const tag of tags) { if (!tag || typeof tag !== 'object') continue; const cat = typeof tag.name === 'string' ? tag.name.trim() : '外卖菜品'; const arr = (Array.isArray(tag.dynamic_spus) && tag.dynamic_spus.length ? tag.dynamic_spus : tag.spus) || []; for (const spu of arr) { if (!spu || typeof spu !== 'object') continue; const id = spu.id ? String(spu.id) : ''; const name = typeof spu.name === 'string' ? spu.name.trim() : ''; if (!id || !name || seen[id]) continue; seen[id] = 1; const price = toDec(spu.min_price); const salesTip = spu.month_saled_content ? String(spu.month_saled_content).trim() : undefined; const body = [price ? ('¥' + price) : '', spu.unit || '', salesTip || '', spu.praise_content || '', spu.description || '', cat].filter(Boolean).join(' · ') || name; out.push({ id, title: name, body, price, salesTip, category: cat, media: toMedia(spu.picture) }); } } return out.slice(0, 80); })()"
+      "expr": "(() => { const out = [], seen = {}; const toDec = (v) => (typeof v === 'number' && isFinite(v) && v > 0) ? String(Number(v.toFixed(2))) : undefined; const toMedia = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('@')[0].split('?')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); if (!u.startsWith('https://')) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || 'cover'; return [{ id, kind: 'image', role: 'cover', url: u }]; }; const tags = (input.response.json && input.response.json.data && Array.isArray(input.response.json.data.food_spu_tags)) ? input.response.json.data.food_spu_tags : []; for (const tag of tags) { if (!tag || typeof tag !== 'object') continue; const cat = typeof tag.name === 'string' ? tag.name.trim() : '外卖菜品'; const arr = (Array.isArray(tag.dynamic_spus) && tag.dynamic_spus.length ? tag.dynamic_spus : tag.spus) || []; for (const spu of arr) { if (!spu || typeof spu !== 'object') continue; const id = spu.id ? String(spu.id) : ''; const name = typeof spu.name === 'string' ? spu.name.trim() : ''; if (!id || !name || seen[id]) continue; seen[id] = 1; const price = toDec(spu.min_price); const salesTip = spu.month_saled_content ? String(spu.month_saled_content).trim() : undefined; const body = [price ? ('¥' + price) : '', spu.unit || '', salesTip || '', spu.praise_content || '', spu.description || '', cat].filter(Boolean).join(' · ') || name; const sku0 = Array.isArray(spu.skus) && spu.skus[0] ? spu.skus[0] : null; const originalPrice = toDec((sku0 && sku0.origin_price) ?? (spu.render_info && spu.render_info.price_info && spu.render_info.price_info.origin_price)); const spec = sku0 && typeof sku0.spec === 'string' && sku0.spec.trim() ? sku0.spec.trim().slice(0, 80) : undefined; out.push({ id, title: name, body, price, originalPrice, spec, salesTip, category: cat, media: toMedia(spu.picture) }); } } return out.slice(0, 80); })()"
     }
   },
   "each": [
@@ -50,6 +50,12 @@
             },
             "attribute.category": {
               "expr": "it.category"
+            },
+            "attribute.originalPrice": {
+              "expr": "it.originalPrice"
+            },
+            "attribute.sku": {
+              "expr": "it.spec"
             }
           }
         },

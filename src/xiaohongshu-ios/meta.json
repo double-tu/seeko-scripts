@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "xiaohongshu-ios",
   "name": "小红书",
-  "revision": 24,
+  "revision": 25,
   "sourceNamespace": "xiaohongshu",
   "surface": "ios_app",
   "surfaces": [
@@ -31,7 +31,7 @@
     "post": {
       "kind": "core.post",
       "idPrefix": "note:",
-      "version": 5,
+      "version": 6,
       "fields": {
         "attribute.viewerLiked": {
           "kind": "flag"
@@ -65,6 +65,9 @@
           "kind": "text"
         },
         "attribute.authorUserID": {
+          "kind": "text"
+        },
+        "attribute.duration": {
           "kind": "text"
         }
       }

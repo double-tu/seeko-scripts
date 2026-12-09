@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "dianping-ios",
   "name": "大众点评",
-  "revision": 8,
+  "revision": 9,
   "sourceNamespace": "dianping",
   "surface": "ios_app",
   "surfaces": [
@@ -72,7 +72,7 @@
     "post": {
       "kind": "core.post",
       "idPrefix": "dianping:",
-      "version": 4,
+      "version": 5,
       "fields": {
         "attribute.shop": {
           "kind": "text"
@@ -108,13 +108,16 @@
         },
         "attribute.authorUserID": {
           "kind": "text"
+        },
+        "attribute.ipLocation": {
+          "kind": "text"
         }
       }
     },
     "comment": {
       "kind": "core.comment",
       "idPrefix": "comment:",
-      "version": 1,
+      "version": 2,
       "fields": {
         "attribute.authorUserID": {
           "kind": "text"
@@ -127,6 +130,13 @@
         },
         "attribute.comments": {
           "kind": "number"
+        },
+        "attribute.shop": {
+          "kind": "text"
+        },
+        "attribute.price": {
+          "kind": "decimal",
+          "unit": "CNY"
         }
       }
     },

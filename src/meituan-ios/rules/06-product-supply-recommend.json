@@ -52,6 +52,12 @@
             },
             "attribute.category": {
               "expr": "'product'"
+            },
+            "attribute.originalPrice": {
+              "expr": "vars.dec((Array.isArray(n.p.sku_list) && n.p.sku_list[0] && n.p.sku_list[0].origin_price) ?? n.p.origin_price)"
+            },
+            "attribute.sku": {
+              "expr": "(Array.isArray(n.p.sku_list) && n.p.sku_list[0] && typeof n.p.sku_list[0].spec === 'string' && n.p.sku_list[0].spec.trim()) ? n.p.sku_list[0].spec.trim().slice(0, 80) : undefined"
             }
           }
         }

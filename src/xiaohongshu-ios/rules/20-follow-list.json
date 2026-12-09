@@ -1,0 +1,94 @@
+{
+  "id": "follow-list",
+  "match": {
+    "input": "http.canonical",
+    "host": "edith.xiaohongshu.com",
+    "method": "GET",
+    "path": "/api/sns/user_cache/follow/cache",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "users": {
+      "expr": "(() => { const list = input.response.json && input.response.json.data && Array.isArray(input.response.json.data.users) ? input.response.json.data.users : []; const out = [], seen = {}; const toAvatar = (raw, uid) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('?')[0].split('#')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); if (!u.startsWith('https://')) return undefined; return [{ id: 'avatar:' + uid, kind: 'image', role: 'avatar', url: u }]; }; for (const it of list) { if (!it || typeof it !== 'object' || !it.id) continue; const id = String(it.id).trim(); if (!id || seen[id]) continue; const name = typeof it.nickname === 'string' ? it.nickname.trim() : ''; if (!name) continue; seen[id] = 1; const desc = typeof it.desc === 'string' ? it.desc.trim() : ''; const remark = typeof it.remark === 'string' && it.remark.trim() ? ('备注：' + it.remark.trim()) : ''; const body = [remark, desc].filter(Boolean).join('\\n') || name; const ft = typeof it.follow_time === 'number' && isFinite(it.follow_time) && it.follow_time > 1000000000 ? (it.follow_time > 1e12 ? Math.floor(it.follow_time / 1000) : Math.floor(it.follow_time)) : undefined; out.push({ id, name, body, ft, media: toAvatar(it.avatar, id), url: 'https://www.xiaohongshu.com/user/profile/' + id }); } return out.slice(0, 80); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.users"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "user",
+          "id": {
+            "expr": "it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.name"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "it.name"
+            },
+            "canonicalURL": {
+              "expr": "it.url"
+            },
+            "media": {
+              "expr": "it.media"
+            },
+            "publishedAt": {
+              "expr": "it.ft"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "user",
+            "id": {
+              "expr": "it.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "profile",
+        "id": {
+          "expr": "'following:me'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      },
+      "pageContext": {
+        "kind": "profile",
+        "subject": {
+          "model": "user",
+          "id": {
+            "expr": "'me'"
+          }
+        },
+        "title": "关注列表"
+      }
+    }
+  ]
+}

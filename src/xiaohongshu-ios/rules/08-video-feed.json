@@ -93,6 +93,12 @@
                 },
                 "attribute.ipLocation": {
                   "expr": "typeof n.ip_location==='string'&&n.ip_location.trim()?n.ip_location.trim().slice(0,64):undefined"
+                },
+                "attribute.authorUserID": {
+                  "expr": "(n.user && (n.user.userid || n.user.user_id)) ? String(n.user.userid || n.user.user_id) : undefined"
+                },
+                "attribute.duration": {
+                  "expr": "(() => { let sec = (n.video_info_v2 && n.video_info_v2.capa && n.video_info_v2.capa.duration) ?? (n.video_info_v2 && n.video_info_v2.media && n.video_info_v2.media.video && n.video_info_v2.media.video.duration) ?? (n.video && n.video.capa && n.video.capa.duration); if (sec === undefined && typeof n.widgets_context === 'string') { try { const w = JSON.parse(n.widgets_context); if (w && w.video_duration) sec = w.video_duration; } catch (_) {} } else if (sec === undefined && n.widgets_context && typeof n.widgets_context === 'object') { sec = n.widgets_context.video_duration; } const s = Math.round(Number(sec)); if (!isFinite(s) || s <= 0) return undefined; const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60; const p2 = x => (x < 10 ? '0' : '') + x; return h > 0 ? (h + ':' + p2(m) + ':' + p2(r)) : (p2(m) + ':' + p2(r)); })()"
                 }
               }
             },

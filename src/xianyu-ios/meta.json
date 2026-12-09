@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "xianyu-ios",
   "name": "闲鱼",
-  "revision": 4,
+  "revision": 5,
   "sourceNamespace": "xianyu",
   "surface": "ios_app",
   "surfaces": [
@@ -39,7 +39,7 @@
     "post": {
       "kind": "core.post",
       "idPrefix": "xianyu:",
-      "version": 2,
+      "version": 3,
       "fields": {
         "attribute.price": {
           "kind": "decimal",
@@ -58,6 +58,9 @@
           "kind": "text"
         },
         "attribute.shop": {
+          "kind": "text"
+        },
+        "attribute.authorUserID": {
           "kind": "text"
         }
       }

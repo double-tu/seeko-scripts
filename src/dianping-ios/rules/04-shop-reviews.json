@@ -87,6 +87,12 @@
             },
             "attribute.comments": {
               "expr": "typeof r.commentCount === 'number' && r.commentCount >= 0 ? Math.round(r.commentCount) : undefined"
+            },
+            "attribute.shop": {
+              "expr": "(r.share && typeof r.share.shopName === 'string' && r.share.shopName.trim()) ? r.share.shopName.trim().slice(0, 120) : undefined"
+            },
+            "attribute.price": {
+              "expr": "vars._dec(r.price)"
             }
           },
           "parent": {

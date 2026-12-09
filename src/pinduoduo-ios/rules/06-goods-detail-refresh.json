@@ -11,7 +11,7 @@
   },
   "vars": {
     "item": {
-      "expr": "(() => { const j = input.response.json || {}; const g = j.goods; if (!g || !g.goods_id || typeof g.goods_name !== 'string' || !g.goods_name.trim()) return []; const id = String(g.goods_id); const name = g.goods_name.trim(); const pr = j.price || {}; const fen = pr.min_on_sale_group_price ?? pr.min_group_price ?? pr.min_on_sale_normal_price; const price = (typeof fen === 'number' && isFinite(fen) && fen > 0) ? String(Number((fen / 100).toFixed(2))) : undefined; const sales = typeof g.side_sales_tip === 'string' && g.side_sales_tip.trim() ? g.side_sales_tip.trim() : undefined; const rawImg = g.hd_thumb_url || g.thumb_url; const cover = (typeof rawImg === 'string' && /^https?:\\/\\//.test(rawImg)) ? rawImg.split('?')[0] : undefined; const body = [price ? ('¥' + price) : '', sales].filter(Boolean).join(' · ') || name; return [{ id, name, body, price, sales, cover }]; })()"
+      "expr": "(() => { const j = input.response.json || {}; const g = j.goods; if (!g || !g.goods_id || typeof g.goods_name !== 'string' || !g.goods_name.trim()) return []; const id = String(g.goods_id); const name = g.goods_name.trim(); const pr = j.price || {}; const fen = pr.min_on_sale_group_price ?? pr.min_group_price ?? pr.min_on_sale_normal_price; const price = (typeof fen === 'number' && isFinite(fen) && fen > 0) ? String(Number((fen / 100).toFixed(2))) : undefined; const origFen = pr.line_price ?? g.market_price; const originalPrice = (typeof origFen === 'number' && isFinite(origFen) && origFen > 0) ? String(Number((origFen / 100).toFixed(2))) : undefined; const rev = j.review || {}; const comments = (typeof rev.review_num === 'number' && isFinite(rev.review_num) && rev.review_num >= 0) ? Math.round(rev.review_num) : undefined; const sales = typeof g.side_sales_tip === 'string' && g.side_sales_tip.trim() ? g.side_sales_tip.trim() : undefined; const rawImg = g.hd_thumb_url || g.thumb_url; const cover = (typeof rawImg === 'string' && /^https?:\\/\\//.test(rawImg)) ? rawImg.split('?')[0] : undefined; const body = [price ? ('¥' + price) : '', sales].filter(Boolean).join(' · ') || name; return [{ id, name, body, price, originalPrice, comments, sales, cover }]; })()"
     }
   },
   "each": [
@@ -40,6 +40,12 @@
             },
             "attribute.price": {
               "expr": "g.price"
+            },
+            "attribute.originalPrice": {
+              "expr": "g.originalPrice"
+            },
+            "attribute.comments": {
+              "expr": "g.comments"
             },
             "attribute.sales": {
               "expr": "g.sales"

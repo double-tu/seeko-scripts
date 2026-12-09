@@ -83,10 +83,22 @@
                   "expr": "(r.user && r.user.userId) ? String(r.user.userId) : undefined"
                 },
                 "attribute.score": {
-                  "expr": "typeof r.userStar === 'number' && r.userStar > 0 ? vars._dec(r.userStar > 5 ? r.userStar / 10 : r.userStar) : undefined"
+                  "expr": "(() => { const us = r.userStar; const raw = (typeof us === 'number') ? us : (us && typeof us === 'object' ? (us.starValue ?? us.star ?? us.accurateValue) : undefined); return typeof raw === 'number' && isFinite(raw) && raw > 0 ? vars._dec(raw > 5 ? raw / 10 : raw) : undefined; })()"
                 },
                 "attribute.likes": {
                   "expr": "(r.likeInfo && typeof r.likeInfo.likeCount === 'number') ? Math.round(r.likeInfo.likeCount) : undefined"
+                },
+                "attribute.views": {
+                  "expr": "typeof r.viewCount === 'number' && isFinite(r.viewCount) && r.viewCount >= 0 ? Math.round(r.viewCount) : undefined"
+                },
+                "attribute.comments": {
+                  "expr": "(r.commentInfo && typeof r.commentInfo.commentCount === 'number' && isFinite(r.commentInfo.commentCount) && r.commentInfo.commentCount >= 0) ? Math.round(r.commentInfo.commentCount) : undefined"
+                },
+                "attribute.price": {
+                  "expr": "vars._dec((r.consumeInfo && r.consumeInfo.price) ?? (r.dealInfo && r.dealInfo.price))"
+                },
+                "attribute.originalPrice": {
+                  "expr": "vars._dec((r.consumeInfo && r.consumeInfo.originPrice) ?? (r.dealInfo && r.dealInfo.originPrice))"
                 }
               },
               "parent": {

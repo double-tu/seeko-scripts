@@ -1,0 +1,94 @@
+{
+  "id": "relation-following",
+  "match": {
+    "input": "http.canonical",
+    "host": "api.bilibili.com",
+    "method": "GET",
+    "path": "/x/relation/tag",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "items": {
+      "expr": "(() => { const list = input.response.json && Array.isArray(input.response.json.data) ? input.response.json.data : []; const out = [], seen = {}; const toAvatar = (raw, mid) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('?')[0].split('#')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); if (!u.startsWith('https://')) return undefined; return [{ id: 'avatar:' + mid, kind: 'image', role: 'avatar', url: u }]; }; for (const it of list) { if (!it || typeof it !== 'object' || !it.mid) continue; const mid = String(it.mid); if (seen[mid]) continue; const name = typeof it.uname === 'string' ? it.uname.trim() : ''; if (!name) continue; seen[mid] = 1; const sign = typeof it.sign === 'string' ? it.sign.trim() : ''; const verify = it.official_verify && typeof it.official_verify.desc === 'string' ? it.official_verify.desc.trim() : ''; const body = [verify, sign].filter(Boolean).join('\\n') || name; const ts = typeof it.mtime === 'number' && it.mtime > 1000000000 ? it.mtime : (typeof it.follow_time === 'number' && it.follow_time > 1000000000 ? it.follow_time : undefined); out.push({ id: mid, name, body, ts, media: toAvatar(it.face, mid), url: 'https://space.bilibili.com/' + mid }); } return out.slice(0, 80); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "user",
+          "id": {
+            "expr": "it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.name"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "it.name"
+            },
+            "canonicalURL": {
+              "expr": "it.url"
+            },
+            "media": {
+              "expr": "it.media"
+            },
+            "publishedAt": {
+              "expr": "it.ts"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "user",
+            "id": {
+              "expr": "it.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ],
+  "emit": [
+    {
+      "type": "collectionRun",
+      "collection": {
+        "model": "space",
+        "id": {
+          "expr": "(input.request.query && input.request.query.mid) ? ('following:' + input.request.query.mid) : 'following:me'"
+        }
+      },
+      "runID": {
+        "expr": "input.context.sourceRecordId"
+      },
+      "pageContext": {
+        "kind": "profile",
+        "subject": {
+          "model": "user",
+          "id": {
+            "expr": "(input.request.query && input.request.query.mid) ? String(input.request.query.mid) : 'me'"
+          }
+        },
+        "title": "关注列表"
+      }
+    }
+  ]
+}
