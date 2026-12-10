@@ -30,6 +30,9 @@
     }
   },
   "vars": {
+    "_cleanId": {
+      "expr": "(v => { if (typeof v !== 'string' && !(typeof v === 'number' && isFinite(v))) return undefined; const s = String(v).trim(); if (!s || s === '0' || s.startsWith('-')) return undefined; return s; })"
+    },
     "_cleanUrl": {
       "expr": "(u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/\\/w\\.h\\//, '/'); if (!/^https?:\\/\\//.test(c)) return undefined; return c; })"
     },
@@ -37,7 +40,7 @@
       "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
     },
     "shopID": {
-      "expr": "input.request.query.shopuuid || input.request.query.shopUuid || input.request.query.shopid || undefined"
+      "expr": "vars._cleanId(input.request.query && input.request.query.shopuuid) || vars._cleanId(input.request.query && input.request.query.shopUuid) || vars._cleanId(input.request.query && input.request.query.shopid)"
     },
     "dishes": {
       "expr": "(((input.response.json['0xef84'] || {}).recommendTagList) || []).filter(d => d && d.tagId && d.tagName).slice(0, 80)"
@@ -46,7 +49,7 @@
   "each": [
     {
       "from": {
-        "expr": "vars.dishes"
+        "expr": "vars.shopID ? vars.dishes : []"
       },
       "as": "d",
       "vars": {

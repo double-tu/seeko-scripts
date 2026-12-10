@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "meituan-ios",
   "name": "美团",
-  "revision": 15,
+  "revision": 16,
   "sourceNamespace": "meituan",
   "surface": "ios_app",
   "media": {
