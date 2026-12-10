@@ -62,7 +62,7 @@
             },
             "body": {
               "expr": "[d.cat, d.price ? ('¥' + d.price) : '', d.tags].filter(Boolean).join(' · ') || undefined",
-              "completeness": "preview"
+              "completeness": "complete"
             },
             "attribute.price": {
               "expr": "d.price"

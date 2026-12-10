@@ -67,7 +67,7 @@
             },
             "body": {
               "expr": "[d.recommendCount ? (d.recommendCount + '人推荐') : '', d.price ? ('¥' + d.price) : '', Array.isArray(d.reviewTag) ? d.reviewTag.join(' · ') : ''].filter(Boolean).join(' · ') || '网友推荐菜'",
-              "completeness": "preview"
+              "completeness": "complete"
             },
             "attribute.price": {
               "expr": "vars._dec(d.price)"

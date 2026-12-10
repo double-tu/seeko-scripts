@@ -15,6 +15,7 @@
     "ctrip-ios@10": "328c19014287a3324e20b0c68ac489d90a80d3d6f511471e580b973b7a1d2307",
     "ctrip-ios@11": "0c7ef53dc91fd35cc7e70a3edf51db9f8051812de39caade9f1abe12066545b9",
     "ctrip-ios@12": "287c67001c1bef45cc60f4e8693c176499484323f21201eb3f0f1875e5dba071",
+    "ctrip-ios@13": "e3d1876baac9c69b32aacb75e7b1006b7f0eee48f453929d6fb7aab544c4e8c9",
     "ctrip-ios@2": "d49c53598a4f1770beb16cef59ca115f2902a3dcd53983e4d14de7bde088b604",
     "ctrip-ios@3": "ebdcc076445bbd1d947dfe5cb0c24937e6d89ff9af3b1f8696ba85a74bc82b95",
     "ctrip-ios@4": "c5ffb80db48b6ce8636bf5f95812e6a2589287d58cfa7f22b230118ef4ac8750",
@@ -25,6 +26,7 @@
     "ctrip-ios@9": "d1352bbe4ba7864b3bbc54b95563746f19e6163c82587988589bbf7e49f3a7aa",
     "dianping-ios@1": "e6646d0cccf6c30396a609e4707fd48ce2dd7bf82097977f99fa9ced9336eb0e",
     "dianping-ios@10": "ba48f5f5f0ec34d36db8e28d5f4ee257fe46ab0757dd48bddfbe16226c5cce76",
+    "dianping-ios@11": "dcf295212d80eeefca806bb73f0fda3738ff61fc2a04603a030770d8c02c7f74",
     "dianping-ios@2": "961db2f088a09b68b35b16b2121178bd6be6d313fb461fdb0ca500fce17c6c3b",
     "dianping-ios@3": "c859c34edf1449750263e9622d461cdb18ecc6ccee2d78929ac4a86ba67a5e8c",
     "dianping-ios@4": "5625310c4c79f0fbdef88d0013fc9ab4d82137ddfcb320507ba065f792e3e4d7",
@@ -42,6 +44,7 @@
     "meituan-ios@12": "8a614e2fd349f46b9b9e4fa503ed9c969eb37d2b09b8a327ca1d723e9e4cb545",
     "meituan-ios@13": "0f863024c29815a5791fb54cb5f606a0bb04699eb1327808b41101557076b4eb",
     "meituan-ios@14": "d2452418fb6efbd24fb3d67f058f87932a6964d722f333f51aa809e62b2f0776",
+    "meituan-ios@15": "5d1c4c02eff9a336cd25eba8333864ca65960683d96e8f0364206d089d044c4a",
     "meituan-ios@2": "8fa884fa731db32f9e418f390f7510adc341362d5373d0325d591f56c14c1a77",
     "meituan-ios@3": "c5865533170cc3ce40321d047a363a3fd92dbd11a6772f8b837e4ede3d3e7ac1",
     "meituan-ios@4": "9c03e1a3a97f9c334c9d02c69bafb7f14b59be93bbe6db2bbc78332d775c52e4",
@@ -222,6 +225,15 @@
     "mapping.ctrip.comment@v3": {
       "sha256": "9b54e7ec4f97ef9930c142d060b52a62ff44ca00afa74957cc2f82b3d2f1c443",
       "fields": [
+        "attribute.ipLocation",
+        "attribute.score",
+        "attribute.sku"
+      ]
+    },
+    "mapping.ctrip.comment@v4": {
+      "sha256": "03c768fdd068a147d41e37129a55532f3353269d889d28128e5e61d9c4f37821",
+      "fields": [
+        "attribute.category",
         "attribute.ipLocation",
         "attribute.score",
         "attribute.sku"

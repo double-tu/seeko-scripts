@@ -17,7 +17,7 @@
       "expr": "(s => { const t = String(s || '').trim(); if (/^\\d{8}$/.test(t)) return t.slice(0, 4) + '-' + t.slice(4, 6) + '-' + t.slice(6, 8); return /^\\d{4}-\\d{2}-\\d{2}/.test(t) ? t.slice(0, 10) : ''; })"
     },
     "_hotelId": {
-      "expr": "(() => { const d = input.response.json && input.response.json.data; const qi = input.request.json && input.request.json.queryInfo; if (qi && (qi.hotelId || qi.masterHotelId)) return String(qi.hotelId || qi.masterHotelId).trim(); const urls = [d && d.hotelIntroduction && d.hotelIntroduction.toHighlightUrl, d && d.hotelFacility && d.hotelFacility.commonInfo && Array.isArray(d.hotelFacility.commonInfo.buttonItems) && d.hotelFacility.commonInfo.buttonItems[0] && d.hotelFacility.commonInfo.buttonItems[0].url]; for (const u of urls) { if (typeof u !== 'string') continue; const m = /hotelId=(\\d+)/i.exec(u); if (m) return m[1]; } return undefined; })()"
+      "expr": "(() => { const d = input.response.json && input.response.json.data; const qi = input.request.json && input.request.json.queryInfo; const raw = qi && (qi.masterHotelId || qi.hotelId); if (raw && String(raw).trim() && String(raw).trim() !== '0') return String(raw).trim(); const urls = [d && d.hotelIntroduction && d.hotelIntroduction.toHighlightUrl, d && d.hotelFacility && d.hotelFacility.commonInfo && Array.isArray(d.hotelFacility.commonInfo.buttonItems) && d.hotelFacility.commonInfo.buttonItems[0] && d.hotelFacility.commonInfo.buttonItems[0].url]; for (const u of urls) { if (typeof u !== 'string') continue; const m = /hotelId=(\\d+)/i.exec(u); if (m && m[1] !== '0') return m[1]; } return undefined; })()"
     },
     "_policyAndFac": {
       "expr": "(() => { const d = input.response.json && input.response.json.data; if (!d) return []; const sec = []; const pols = []; for (const pi of (d.hotelPolicy && Array.isArray(d.hotelPolicy.policyItems) ? d.hotelPolicy.policyItems : [])) { if (!pi || !pi.title) continue; const vals = []; for (const g of (Array.isArray(pi.groups) ? pi.groups : [])) { for (const inf of (Array.isArray(g && g.info) ? g.info : [])) { for (const it of (Array.isArray(inf && inf.items) ? inf.items : [])) { const txt = [it && it.title, it && it.desc].filter(Boolean).join('').trim(); if (txt && vals.indexOf(txt) < 0) vals.push(txt); } } } if (vals.length) pols.push(pi.title + '：' + vals.slice(0, 4).join('；')); } if (pols.length) sec.push('【酒店政策】\\n' + pols.slice(0, 12).join('\\n')); const facs = []; for (const cat of (d.hotelFacility && Array.isArray(d.hotelFacility.category) ? d.hotelFacility.category : [])) { if (!cat || !cat.categoryName) continue; const ns = (Array.isArray(cat.facilityList) ? cat.facilityList : []).map(f => f && f.facilityName).filter(Boolean); if (ns.length) facs.push(cat.categoryName + '：' + ns.join('、')); } if (facs.length) sec.push('【设施服务】\\n' + facs.join('\\n')); return sec; })()"
@@ -75,6 +75,9 @@
             "body": {
               "expr": "x.body",
               "completeness": "complete"
+            },
+            "attribute.category": {
+              "expr": "'酒店政策'"
             }
           },
           "parent": {

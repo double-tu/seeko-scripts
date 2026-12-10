@@ -42,7 +42,7 @@
             },
             "body": {
               "expr": "[d.recCount ? (d.recCount + '人推荐') : '', d.price > 0 ? ('¥' + d.price) : ''].filter(Boolean).join(' · ') || '网友推荐菜'",
-              "completeness": "preview"
+              "completeness": "complete"
             },
             "attribute.price": {
               "expr": "d.price > 0 ? vars._dec(d.price) : undefined"

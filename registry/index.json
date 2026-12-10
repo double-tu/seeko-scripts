@@ -34,7 +34,7 @@
       "id": "ctrip-ios",
       "name": "携程旅行",
       "sourceNamespace": "ctrip",
-      "revision": 12,
+      "revision": 13,
       "category": "travel",
       "summary": "携程旅行（原生 App + 微信小程序）：机票实时报价流（SSE）、酒店列表/聚合详情/住客点评、游船与汽车票推荐及首页推荐流",
       "capabilities": [
@@ -52,15 +52,15 @@
         "images*.c-ctrip.com",
         "pages.c-ctrip.com"
       ],
-      "byteSize": 54903,
-      "sha256": "287c67001c1bef45cc60f4e8693c176499484323f21201eb3f0f1875e5dba071",
+      "byteSize": 56466,
+      "sha256": "e3d1876baac9c69b32aacb75e7b1006b7f0eee48f453929d6fb7aab544c4e8c9",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/ctrip-ios.json"
     },
     {
       "id": "dianping-ios",
       "name": "大众点评",
       "sourceNamespace": "dianping",
-      "revision": 10,
+      "revision": 11,
       "category": "local_life",
       "summary": "大众点评（原生 App + 微信小程序）美食搜索、附近推荐、排行榜、门店聚合详情、分类列表、门店/团购评价、推荐菜与菜单、探店笔记及团购套餐",
       "capabilities": [
@@ -81,8 +81,8 @@
         "p1.meituan.net",
         "qcloud.dpfile.com"
       ],
-      "byteSize": 58384,
-      "sha256": "ba48f5f5f0ec34d36db8e28d5f4ee257fe46ab0757dd48bddfbe16226c5cce76",
+      "byteSize": 58386,
+      "sha256": "dcf295212d80eeefca806bb73f0fda3738ff61fc2a04603a030770d8c02c7f74",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/dianping-ios.json"
     },
     {
@@ -114,7 +114,7 @@
       "id": "meituan-ios",
       "name": "美团",
       "sourceNamespace": "meituan",
-      "revision": 14,
+      "revision": 15,
       "category": "local_life",
       "summary": "美团（原生 App + 微信小程序）：主搜索与猜你喜欢、外卖首页/搜索/店铺菜单/评价、到店美食门店与点餐菜单、酒店列表与推荐",
       "capabilities": [
@@ -140,8 +140,8 @@
         "p0.meituan.net",
         "p1.meituan.net"
       ],
-      "byteSize": 87409,
-      "sha256": "d2452418fb6efbd24fb3d67f058f87932a6964d722f333f51aa809e62b2f0776",
+      "byteSize": 87410,
+      "sha256": "5d1c4c02eff9a336cd25eba8333864ca65960683d96e8f0364206d089d044c4a",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/meituan-ios.json"
     },
     {
