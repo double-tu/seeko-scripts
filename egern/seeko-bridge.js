@@ -15,10 +15,12 @@
 
 const PROTOCOL = "seeko.bridge/1";
 const PROVIDER = "egern";
-const SCRIPT_VERSION = "2026-12-10.1";
+const SCRIPT_VERSION = "2026-12-10.2";
 const BRIDGE_HOST = "bridge.seeko.internal";
 const META_KEY = "seeko_bridge_meta_v1";
 const ITEM_KEY_PREFIX = "seeko_bridge_item_v1_";
+const CONFIG_KEY = "seeko_bridge_dynamic_config_v1";
+const MAX_DYNAMIC_ENDPOINTS = 500;
 
 const DEFAULT_MAX_ITEMS = 500;
 const DEFAULT_MAX_TOTAL_BYTES = 12_000_000; // ~12 MB sharded in ctx.storage; only the compact META_KEY index lives in memory
@@ -212,17 +214,25 @@ async function handleBridgeRequest(ctx, parsed) {
 
   if (method === "GET" && path === "/v1/status") {
     const meta = loadMeta(ctx.storage);
+    const dynamicConfig = loadDynamicConfig(ctx.storage);
+    const moduleHosts = readModuleHosts(env);
     const configuredCount = parsePositiveInt(env?.ENDPOINTS_COUNT, 0);
-    const liveEndpointCount = configuredCount > 0
-      ? configuredCount
-      : (typeof env?.ENDPOINTS_JSON === "string" && env.ENDPOINTS_JSON.trim().length > 0
-        ? readEndpoints(env).length
-        : meta.endpointCount);
+    const liveEndpointCount = dynamicConfig
+      ? dynamicConfig.endpoints.length
+      : (configuredCount > 0
+        ? configuredCount
+        : (typeof env?.ENDPOINTS_JSON === "string" && env.ENDPOINTS_JSON.trim().length > 0
+          ? readEndpoints(env).length
+          : meta.endpointCount));
     return jsonResponse(200, {
       protocol: PROTOCOL,
       provider: PROVIDER,
       scriptVersion: SCRIPT_VERSION,
       ready: true,
+      supportsDynamicConfig: true,
+      dynamicConfigVersion: dynamicConfig ? dynamicConfig.configVersion : null,
+      dynamicConfigUpdatedAt: dynamicConfig ? dynamicConfig.updatedAt : null,
+      moduleHosts,
       queuedCount: meta.items.length,
       totalBytes: meta.totalBytes,
       droppedCount: meta.droppedCount,
@@ -237,6 +247,66 @@ async function handleBridgeRequest(ctx, parsed) {
       oldestSeq: meta.items.length > 0 ? meta.items[0].seq : null,
       newestSeq: meta.items.length > 0 ? meta.items[meta.items.length - 1].seq : null,
       updatedAt: meta.updatedAt,
+    });
+  }
+
+  if (method === "POST" && path === "/v1/config") {
+    let payload = null;
+    try {
+      payload = await readRequestJSON(ctx.request);
+    } catch (_err) {
+      return jsonResponse(400, {
+        protocol: PROTOCOL,
+        provider: PROVIDER,
+        error: "invalid_json",
+      });
+    }
+    if (!payload || !Array.isArray(payload.endpoints)) {
+      return jsonResponse(400, {
+        protocol: PROTOCOL,
+        provider: PROVIDER,
+        error: "invalid_endpoints",
+      });
+    }
+    if (payload.endpoints.length > MAX_DYNAMIC_ENDPOINTS) {
+      return jsonResponse(400, {
+        protocol: PROTOCOL,
+        provider: PROVIDER,
+        error: "too_many_endpoints",
+      });
+    }
+    const sanitized = [];
+    for (const rawRule of payload.endpoints) {
+      const rule = sanitizeEndpointRule(rawRule);
+      if (!rule) {
+        return jsonResponse(400, {
+          protocol: PROTOCOL,
+          provider: PROVIDER,
+          error: "invalid_endpoint_rule",
+        });
+      }
+      sanitized.push(rule);
+    }
+    const configVersion = typeof payload.configVersion === "string" && payload.configVersion.trim().length > 0
+      ? payload.configVersion.trim().slice(0, 128)
+      : null;
+    const updatedAt = new Date().toISOString();
+    saveDynamicConfig(ctx.storage, {
+      endpoints: sanitized,
+      configVersion,
+      updatedAt,
+    });
+    const moduleHosts = readModuleHosts(env);
+    const missingHosts = computeMissingHosts(sanitized, moduleHosts);
+    return jsonResponse(200, {
+      protocol: PROTOCOL,
+      provider: PROVIDER,
+      scriptVersion: SCRIPT_VERSION,
+      appliedEndpoints: sanitized.length,
+      configVersion,
+      updatedAt,
+      moduleHosts,
+      missingHosts,
     });
   }
 
@@ -354,7 +424,7 @@ async function handleCaptureResponse(ctx, parsed) {
   const env = ctx?.env || {};
   const method = String(ctx.request.method || "GET").toUpperCase();
   const status = Number(ctx.response.status || 0);
-  const endpoints = readEndpoints(env);
+  const endpoints = readEffectiveEndpoints(ctx.storage, env);
 
   const matchedRule = findMatchingEndpoint(endpoints, method, parsed.host, parsed.path, status, parsed.query);
   if (!matchedRule) {
@@ -633,6 +703,109 @@ function readEndpoints(env) {
     }
   }
   return DEFAULT_ENDPOINTS;
+}
+
+function loadDynamicConfig(storage) {
+  const raw = storageGetJSON(storage, CONFIG_KEY);
+  if (!raw || !Array.isArray(raw.endpoints)) return null;
+  return {
+    endpoints: raw.endpoints,
+    configVersion: typeof raw.configVersion === "string" ? raw.configVersion : null,
+    updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : null,
+  };
+}
+
+function saveDynamicConfig(storage, config) {
+  storageSetString(storage, CONFIG_KEY, JSON.stringify(config));
+}
+
+function readEffectiveEndpoints(storage, env) {
+  const dynamicConfig = loadDynamicConfig(storage);
+  if (dynamicConfig) {
+    return dynamicConfig.endpoints;
+  }
+  return readEndpoints(env);
+}
+
+function sanitizeEndpointRule(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const host = String(raw.host || "").trim().toLowerCase();
+  if (!host || host === BRIDGE_HOST || host.length > 253) return null;
+  const method = String(raw.method || "*").trim().toUpperCase() || "*";
+  const path = typeof raw.path === "string" && raw.path.length > 0 ? raw.path : undefined;
+  const pathPrefix = typeof raw.pathPrefix === "string" && raw.pathPrefix.length > 0 ? raw.pathPrefix : undefined;
+  const pathTemplate = typeof raw.pathTemplate === "string" && raw.pathTemplate.length > 0 ? raw.pathTemplate : undefined;
+  if (!path && !pathPrefix && !pathTemplate) return null;
+  const statuses = Array.isArray(raw.statuses) && raw.statuses.length > 0
+    ? raw.statuses.map((s) => Number(s)).filter((n) => Number.isInteger(n) && n >= 100 && n <= 599)
+    : [200];
+  if (statuses.length === 0) return null;
+  const out = { host, method, statuses };
+  if (path) out.path = path;
+  if (pathPrefix) out.pathPrefix = pathPrefix;
+  if (pathTemplate) out.pathTemplate = pathTemplate;
+  if (raw.queryEquals && typeof raw.queryEquals === "object" && !Array.isArray(raw.queryEquals)) {
+    const qe = {};
+    for (const [k, v] of Object.entries(raw.queryEquals)) {
+      if (k && (typeof v === "string" || typeof v === "number" || typeof v === "boolean")) {
+        qe[String(k)] = String(v);
+      }
+    }
+    if (Object.keys(qe).length > 0) out.queryEquals = qe;
+  }
+  if (Array.isArray(raw.queryExists)) {
+    const qx = raw.queryExists.map((k) => String(k || "").trim()).filter(Boolean);
+    if (qx.length > 0) out.queryExists = qx;
+  }
+  if (typeof raw.responseMode === "string" && raw.responseMode.trim().length > 0) {
+    out.responseMode = raw.responseMode.trim().toLowerCase();
+  }
+  return out;
+}
+
+function readModuleHosts(env) {
+  const raw = env?.MODULE_HOSTS;
+  if (typeof raw !== "string" || raw.trim().length === 0) return null;
+  let list = null;
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) list = parsed;
+    } catch (_err) {
+      return null;
+    }
+  } else {
+    list = trimmed.split(",");
+  }
+  if (!Array.isArray(list)) return null;
+  const normalized = new Set();
+  for (const item of list) {
+    const h = String(item || "").trim().toLowerCase();
+    if (h && h !== BRIDGE_HOST) normalized.add(h);
+  }
+  return Array.from(normalized).sort();
+}
+
+function hostCoveredByModuleHosts(requiredHost, moduleHosts) {
+  const req = String(requiredHost || "").trim().toLowerCase();
+  if (!req) return true;
+  for (const mh of moduleHosts) {
+    if (mh === req) return true;
+    if (mh.includes("*") && !req.includes("*") && matchesHostPattern(mh, req)) return true;
+  }
+  return false;
+}
+
+function computeMissingHosts(endpoints, moduleHosts) {
+  if (!Array.isArray(moduleHosts)) return [];
+  const missing = new Set();
+  for (const rule of endpoints) {
+    const h = String(rule?.host || "").trim().toLowerCase();
+    if (!h || h === BRIDGE_HOST) continue;
+    if (!hostCoveredByModuleHosts(h, moduleHosts)) missing.add(h);
+  }
+  return Array.from(missing).sort();
 }
 
 function matchesHostPattern(pattern, host) {

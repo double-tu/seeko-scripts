@@ -627,14 +627,89 @@ async function runTests() {
   assert.ok(mtopDrain.entries[1].response.content.text.includes("\"itemId\":\"2\""));
   assert.ok(mtopDrain.entries[2].request.url.includes("mtop.taobao.idle.awesome.detail.unit/1.0/"));
 
-  // /v1/status must prefer live ENDPOINTS_COUNT from module YAML env over stale meta.endpointCount
-  const statusLiveCount = JSON.parse((await callBridge(makeControlCtx(mtopStorage, {
+  // Dynamic `/v1/config` hot-push + `MODULE_HOSTS` diff detection
+  const dynStorage = createMockStorage();
+  const dynEnv = {
     BRIDGE_TOKEN: token,
-    ENDPOINTS_COUNT: "168",
-  }, {
+    MODULE_HOSTS: JSON.stringify(["mp.weixin.qq.com", "api.m.jd.com", "*.m.goofish.com"]),
+  };
+  const preStatus = JSON.parse((await callBridge(makeControlCtx(dynStorage, dynEnv, {
     url: "https://bridge.seeko.internal/v1/status", token,
   }))).body);
-  assert.equal(statusLiveCount.endpointCount, 168, "Status must report live ENDPOINTS_COUNT rather than stale meta.endpointCount");
+  assert.equal(preStatus.supportsDynamicConfig, true);
+  assert.deepEqual(preStatus.moduleHosts, ["*.m.goofish.com", "api.m.jd.com", "mp.weixin.qq.com"]);
+  assert.equal(preStatus.dynamicConfigVersion, null);
+
+  // Push new endpoints including one covered by wildcard (`acs.m.goofish.com`), one exact (`mp.weixin.qq.com`), and one missing (`api.douban.com`)
+  const pushResp = await callBridge(makeControlCtx(dynStorage, dynEnv, {
+    method: "POST",
+    url: "https://bridge.seeko.internal/v1/config",
+    token,
+    body: {
+      configVersion: "cfg-v20261210",
+      endpoints: [
+        { host: "mp.weixin.qq.com", method: "POST", path: "/mp/getainfo", statuses: [200] },
+        { host: "acs.m.goofish.com", method: "POST", path: "/gw/mtop.test/1.0/", statuses: [200] },
+        { host: "api.douban.com", method: "GET", path: "/v2/movie", statuses: [200] },
+      ],
+    },
+  }));
+  assert.equal(pushResp.status, 200);
+  const pushBody = JSON.parse(pushResp.body);
+  assert.equal(pushBody.appliedEndpoints, 3);
+  assert.equal(pushBody.configVersion, "cfg-v20261210");
+  assert.deepEqual(pushBody.missingHosts, ["api.douban.com"]);
+
+  const postStatus = JSON.parse((await callBridge(makeControlCtx(dynStorage, dynEnv, {
+    url: "https://bridge.seeko.internal/v1/status", token,
+  }))).body);
+  assert.equal(postStatus.endpointCount, 3);
+  assert.equal(postStatus.dynamicConfigVersion, "cfg-v20261210");
+
+  // Newly pushed `/mp/getainfo` is captured immediately; non-whitelisted `/mp/jsmonitor` is ignored
+  await callBridge(makeResponseCtx(dynStorage, dynEnv, {
+    method: "POST",
+    url: "https://mp.weixin.qq.com/mp/getainfo?fasttmplajax=1",
+    body: { ainfos: [{ title: "测试文章" }] },
+  }));
+  await callBridge(makeResponseCtx(dynStorage, dynEnv, {
+    method: "POST",
+    url: "https://mp.weixin.qq.com/mp/jsmonitor?idkey=1",
+    body: { ret: 0 },
+  }));
+  const dynDrain = JSON.parse((await callBridge(makeControlCtx(dynStorage, dynEnv, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=10", token,
+  }))).body);
+  assert.equal(dynDrain.entries.length, 1);
+  assert.ok(dynDrain.entries[0].request.url.includes("/mp/getainfo"));
+
+  // Empty endpoints array cleanly pauses capture without falling back to DEFAULT_ENDPOINTS
+  const pauseResp = await callBridge(makeControlCtx(dynStorage, dynEnv, {
+    method: "POST",
+    url: "https://bridge.seeko.internal/v1/config",
+    token,
+    body: { configVersion: "cfg-empty", endpoints: [] },
+  }));
+  assert.equal(pauseResp.status, 200);
+  await callBridge(makeResponseCtx(dynStorage, dynEnv, {
+    method: "GET",
+    url: "https://rec.xiaohongshu.com/api/sns/v6/homefeed",
+    body: { data: { items: [] } },
+  }));
+  const afterPause = JSON.parse((await callBridge(makeControlCtx(dynStorage, dynEnv, {
+    url: "https://bridge.seeko.internal/v1/status", token,
+  }))).body);
+  assert.equal(afterPause.endpointCount, 0);
+  assert.equal(afterPause.queuedCount, 1, "Paused dynamic config must not buffer default XHS endpoint");
+
+  // Invalid config payload fails closed with 400
+  const badPush = await callBridge(makeControlCtx(dynStorage, dynEnv, {
+    method: "POST",
+    url: "https://bridge.seeko.internal/v1/config",
+    token,
+    body: { endpoints: [{ host: "bridge.seeko.internal", path: "/v1/status" }] },
+  }));
+  assert.equal(badPush.status, 400);
 
   console.log("ALL_EGERN_BRIDGE_JS_TESTS_PASSED");
 }

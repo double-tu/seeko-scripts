@@ -18,6 +18,7 @@ const srcRoot = path.join(repoRoot, "src");
 const rulesOutRoot = path.join(repoRoot, "rules");
 const registryOutPath = path.join(repoRoot, "registry", "index.json");
 const schemaLockPath = path.join(repoRoot, "registry", "schema-lock.json");
+const egernModuleOutPath = path.join(repoRoot, "egern", "seeko-bridge.yaml");
 
 function canonicalModel(model) {
   const fields = model?.fields || {};
@@ -118,6 +119,299 @@ async function loadPackageSource(dirPath) {
   return { meta, artifact };
 }
 
+function yamlEscape(s) {
+  return String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+}
+
+function regexEscape(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function regexForHostSelector(host) {
+  return String(host)
+    .split("*")
+    .map(regexEscape)
+    .join("[a-zA-Z0-9-]*");
+}
+
+function derivedResponseMode(match) {
+  const codec = match?.responseCodec;
+  if (!codec || typeof codec !== "object") return undefined;
+  const pipeline = Array.isArray(codec.pipeline) ? codec.pipeline : [];
+  if (pipeline.length === 0) return undefined;
+  const types = pipeline.map((s) => String(s?.type || "").toLowerCase());
+  const hasBinary = types.some((t) =>
+    t.startsWith("grpc.") || t.startsWith("protobuf.") || t.startsWith("crypto.") || t.startsWith("dianping.") || t === "compression.gzip"
+  );
+  if (hasBinary) return "binary";
+  const hasText = types.some((t) => t.startsWith("sse.") || t.startsWith("html.") || t === "text");
+  return hasText ? "text" : undefined;
+}
+
+function extractEndpoints(artifacts) {
+  const out = [];
+  const seen = new Set();
+  for (const pkg of artifacts) {
+    for (const r of pkg.rules || []) {
+      const m = r?.match || {};
+      const hosts = [];
+      if (typeof m.host === "string" && m.host.trim()) hosts.push(m.host.trim().toLowerCase());
+      if (Array.isArray(m.hosts)) {
+        for (const h of m.hosts) {
+          if (typeof h === "string" && h.trim()) hosts.push(h.trim().toLowerCase());
+        }
+      }
+      if (hosts.length === 0) continue;
+      const method = String(m.method || "*").toUpperCase();
+      const p = typeof m.path === "string" && m.path.length > 0 ? m.path : undefined;
+      const pathTemplate = typeof m.pathTemplate === "string" && m.pathTemplate.length > 0 ? m.pathTemplate : undefined;
+      const pathPrefix = typeof m.pathPrefix === "string" && m.pathPrefix.length > 0 ? m.pathPrefix : undefined;
+      if (!p && !pathTemplate && !pathPrefix) continue;
+      const statuses = Array.isArray(m.status) && m.status.length > 0
+        ? m.status.map(Number).filter(Number.isInteger)
+        : [200];
+      let queryEquals;
+      if (m.queryEquals && typeof m.queryEquals === "object") {
+        const qe = {};
+        for (const [k, v] of Object.entries(m.queryEquals)) {
+          if (typeof v === "string") qe[k] = v;
+        }
+        if (Object.keys(qe).length > 0) queryEquals = qe;
+      }
+      const queryExists = Array.isArray(m.queryExists) && m.queryExists.length > 0
+        ? m.queryExists.filter((x) => typeof x === "string" && x.length > 0)
+        : undefined;
+      const responseMode = derivedResponseMode(m);
+      const qeKey = queryEquals
+        ? Object.keys(queryEquals).sort().map((k) => `${k}=${queryEquals[k]}`).join("&")
+        : "";
+      const qxKey = queryExists ? [...queryExists].sort().join(",") : "";
+      for (const host of hosts) {
+        const key = `${method}|${host}|${p || ""}|${pathTemplate || ""}|${pathPrefix || ""}|${statuses.join(",")}|${qeKey}|${qxKey}|${responseMode || "json"}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const ep = { host, method, statuses };
+        if (p) ep.path = p;
+        if (pathPrefix) ep.pathPrefix = pathPrefix;
+        if (pathTemplate) ep.pathTemplate = pathTemplate;
+        if (queryEquals) ep.queryEquals = queryEquals;
+        if (queryExists) ep.queryExists = queryExists;
+        if (responseMode) ep.responseMode = responseMode;
+        out.push(ep);
+      }
+    }
+  }
+  return out;
+}
+
+function buildEgernModuleYAML(artifacts, rawBase) {
+  const endpoints = extractEndpoints(artifacts);
+  const captureHosts = [];
+  const seenHosts = new Set();
+  for (const ep of endpoints) {
+    if (!seenHosts.has(ep.host)) {
+      seenHosts.add(ep.host);
+      captureHosts.push(ep.host);
+    }
+  }
+  const hostnames = ["bridge.seeko.internal", ...captureHosts];
+  const yamlHosts = hostnames.map((h) => `    - "${yamlEscape(h)}"`).join("\n");
+
+  const blockRawIPQUIC = artifacts.some((p) => p?.captureDowngrade?.blockQUIC === true);
+  const quicRules = captureHosts.map((host) => {
+    const field = host.includes("*") ? "domain_regex" : "domain";
+    const value = host.includes("*") ? `^${regexForHostSelector(host)}$` : host;
+    return [
+      "  - and:",
+      "      match:",
+      `        - ${field}:`,
+      `            match: "${yamlEscape(value)}"`,
+      "        - protocol:",
+      "            match: udp",
+      "        - dest_port:",
+      '            match: "443"',
+      "      policy: REJECT",
+    ].join("\n");
+  });
+  if (blockRawIPQUIC) {
+    quicRules.push([
+      "  - and:",
+      "      match:",
+      "        - protocol:",
+      "            match: udp",
+      "        - dest_port:",
+      '            match: "443"',
+      "        - not:",
+      "            match:",
+      "              domain_regex:",
+      '                match: "[a-zA-Z]"',
+      "      policy: REJECT",
+    ].join("\n"));
+  }
+
+  const rejectedHosts = [];
+  const seenRejectedHosts = new Set();
+  const rejectedOpaqueCIDRs = [];
+  const seenCIDRs = new Set();
+  const rejectedURLSubstrings = [];
+  const seenURLSubs = new Set();
+  for (const pkg of artifacts) {
+    const dg = pkg?.captureDowngrade;
+    if (!dg) continue;
+    for (const h of dg.rejectedHosts || []) {
+      const n = String(h || "").trim().toLowerCase();
+      if (n && !seenRejectedHosts.has(n)) { seenRejectedHosts.add(n); rejectedHosts.push(n); }
+    }
+    for (const c of dg.rejectedOpaqueCIDRs || []) {
+      const n = String(c || "").trim();
+      if (n && !seenCIDRs.has(n)) { seenCIDRs.add(n); rejectedOpaqueCIDRs.push(n); }
+    }
+    for (const s of dg.rejectedURLSubstrings || []) {
+      const n = String(s || "").trim();
+      if (n && !seenURLSubs.has(n)) { seenURLSubs.add(n); rejectedURLSubstrings.push(n); }
+    }
+  }
+
+  const downgradeHostRules = rejectedHosts.map((host) => {
+    if (host.includes("*")) {
+      return `  - domain_regex:\n      match: "${yamlEscape(`^${regexForHostSelector(host)}$`)}"\n      policy: REJECT`;
+    }
+    return `  - domain:\n      match: "${yamlEscape(host)}"\n      policy: REJECT`;
+  });
+
+  const downgradeOpaqueRule = rejectedOpaqueCIDRs.length > 0
+    ? [
+      "  - and:",
+      "      match:",
+      "        - or:",
+      "            match:",
+      ...rejectedOpaqueCIDRs.map((c) => `                - ip_cidr:\n                    match: "${yamlEscape(c)}"\n                    no_resolve: true`),
+      "        - protocol:",
+      "            match: tcp",
+      "        - not:",
+      "            match:",
+      "              protocol:",
+      "                match: https",
+      "        - not:",
+      "            match:",
+      "              domain_regex:",
+      '                match: "[a-zA-Z]"',
+      "      policy: REJECT",
+    ].join("\n")
+    : "";
+
+  const downgradeURLRules = rejectedURLSubstrings.map((sub) =>
+    `  - url_regex:\n      match: "${yamlEscape(`(?i)${regexEscape(sub)}`)}"\n      policy: REJECT`
+  );
+
+  const rulesSection = [
+    '  - domain:\n      match: "bridge.seeko.internal"\n      policy: DIRECT',
+    ...quicRules,
+    ...downgradeHostRules,
+    downgradeOpaqueRule,
+    ...downgradeURLRules,
+  ].filter(Boolean).join("\n");
+
+  const escapedCaptureHosts = captureHosts.map(regexForHostSelector).join("|");
+  const altSvcMatchRegex = `^https://(${escapedCaptureHosts})(?::443)?/.*`;
+  const dianpingMapiHosts = captureHosts.filter((h) => h === "mapi.dianping.com" || h.endsWith(".dianping.com") || h === "*.dianping.com");
+  const rewriteLines = [
+    `  - delete:\n      match: "${yamlEscape(altSvcMatchRegex)}"\n      name: Alt-Svc\n      type: response`,
+    `  - replace:\n      match: "${yamlEscape(altSvcMatchRegex)}"\n      name: Accept-Encoding\n      value: "gzip, deflate"\n      type: request`,
+  ];
+  if (dianpingMapiHosts.length > 0) {
+    const dpRegex = `^https://(${dianpingMapiHosts.map(regexForHostSelector).join("|")})(?::443)?/.*`;
+    rewriteLines.push(
+      `  - delete:\n      match: "${yamlEscape(dpRegex)}"\n      name: zstd-v\n      type: request`,
+      `  - replace:\n      match: "${yamlEscape(dpRegex)}"\n      name: pragma-compress\n      value: gzip\n      type: request`,
+    );
+  }
+
+  const responseHostAlternatives = captureHosts.map((host) => {
+    const pat = `${regexForHostSelector(host)}(?::443)?`;
+    if (host === "mp.weixin.qq.com") return `${pat}/mp/.*`;
+    return `${pat}/.*`;
+  });
+  const responseMatchRegex = `^https://(${responseHostAlternatives.join("|")})$`;
+  const scriptURL = `${rawBase}/egern/seeko-bridge.js`;
+  const moduleHostsJSON = JSON.stringify([...captureHosts].sort());
+  const endpointsJSON = JSON.stringify(endpoints);
+
+  return [
+    "# Auto-generated by scripts/build-rules.mjs from all active rules/*.json.",
+    "# Remote subscription module: pairing token is saved in Egern's local module env",
+    "# and preserved automatically across remote updates (no need to delete old modules).",
+    'name: "Seeko Bridge"',
+    'description: "无感滑动缓存窗口，保持 Egern 正常代理并按需向 Seeko 热同步规则与已读内容（seeko.bridge/1）。"',
+    'icon: "arrow.triangle.branch"',
+    "",
+    "env_schema:",
+    "  BRIDGE_TOKEN:",
+    '    name: "Seeko 配对密钥"',
+    '    description: "从 Seeko 外部代理协同页复制一次即可；后续远程更新会自动保留，留空时无法访问桥接数据。"',
+    '    default_value: ""',
+    "  MAX_ITEMS:",
+    '    name: "最多暂存条数"',
+    '    default_value: "500"',
+    "  MAX_TOTAL_BYTES:",
+    '    name: "暂存总字节上限"',
+    '    default_value: "12000000"',
+    "  MAX_ENTRY_BYTES:",
+    '    name: "单条字节上限"',
+    '    default_value: "850000"',
+    "",
+    "# Use TEST-NET instead of loopback so TUN clients can reach the request script.",
+    "dns:",
+    "  hosts:",
+    '    "bridge.seeko.internal": "192.0.2.1"',
+    "",
+    "rules:",
+    rulesSection,
+    "",
+    "mitm:",
+    "  hostnames:",
+    yamlHosts,
+    "",
+    "# Strip Alt-Svc so apps do not cache HTTP/3 (QUIC) upgrade hints, and downgrade",
+    "# Accept-Encoding away from zstd/zstd-d so Egern MITM always negotiates decodable bodies.",
+    "header_rewrites:",
+    rewriteLines.join("\n"),
+    "",
+    "scriptings:",
+    "  - http_request:",
+    '      name: "Seeko Bridge Control API"',
+    '      match: "^https?://bridge\\\\.seeko\\\\.internal/v1/(status|drain|ack|clear|config)(\\\\?.*)?$"',
+    `      script_url: "${yamlEscape(scriptURL)}"`,
+    "      body_required: true",
+    "      timeout: 10",
+    "      update_interval: 300",
+    "      env:",
+    '        BRIDGE_TOKEN: ""',
+    '        MAX_ITEMS: "500"',
+    '        MAX_TOTAL_BYTES: "12000000"',
+    '        MAX_ENTRY_BYTES: "850000"',
+    `        ENDPOINTS_COUNT: "${endpoints.length}"`,
+    `        MODULE_HOSTS: "${yamlEscape(moduleHostsJSON)}"`,
+    "",
+    "  - http_response:",
+    '      name: "Seeko Passive Buffer Capture"',
+    `      match: "${yamlEscape(responseMatchRegex)}"`,
+    `      script_url: "${yamlEscape(scriptURL)}"`,
+    "      body_required: true",
+    "      max_size: 2097152",
+    "      timeout: 10",
+    "      update_interval: 300",
+    "      env:",
+    '        BRIDGE_TOKEN: ""',
+    '        MAX_ITEMS: "500"',
+    '        MAX_TOTAL_BYTES: "12000000"',
+    '        MAX_ENTRY_BYTES: "850000"',
+    `        MODULE_HOSTS: "${yamlEscape(moduleHostsJSON)}"`,
+    `        ENDPOINTS_JSON: "${yamlEscape(endpointsJSON)}"`,
+    "",
+  ].join("\n");
+}
+
 async function main() {
   if (!fs.existsSync(srcRoot)) {
     throw new Error(`Missing source directory: ${srcRoot}`);
@@ -131,6 +425,7 @@ async function main() {
 
   const expectedFiles = new Map();
   const registryPackages = [];
+  const activeArtifacts = [];
   const existingLock = loadSchemaLock();
   const nextLock = {
     format: "seeko.schema-lock/1",
@@ -141,6 +436,9 @@ async function main() {
 
   for (const appDir of appDirs) {
     const { meta, artifact } = await loadPackageSource(path.join(srcRoot, appDir));
+    if ((meta.registry?.status || "active") === "active") {
+      activeArtifacts.push(artifact);
+    }
     const jsonText = JSON.stringify(artifact) + "\n";
     const jsonBuffer = Buffer.from(jsonText, "utf8");
     const relPath = `rules/${artifact.id}.json`;
@@ -209,6 +507,7 @@ async function main() {
   };
   const registryText = JSON.stringify(registryDoc, null, 2) + "\n";
   expectedFiles.set(registryOutPath, registryText);
+  expectedFiles.set(egernModuleOutPath, buildEgernModuleYAML(activeArtifacts, baseRawURL));
 
   if (checkOnly) {
     const mismatches = [];
