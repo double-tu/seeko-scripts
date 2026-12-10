@@ -34,7 +34,7 @@
       "id": "ctrip-ios",
       "name": "携程旅行",
       "sourceNamespace": "ctrip",
-      "revision": 10,
+      "revision": 11,
       "category": "travel",
       "summary": "携程旅行（原生 App + 微信小程序）：机票实时报价流（SSE）、酒店列表/聚合详情/住客点评、游船与汽车票推荐及首页推荐流",
       "capabilities": [
@@ -52,8 +52,8 @@
         "images*.c-ctrip.com",
         "pages.c-ctrip.com"
       ],
-      "byteSize": 34122,
-      "sha256": "328c19014287a3324e20b0c68ac489d90a80d3d6f511471e580b973b7a1d2307",
+      "byteSize": 54626,
+      "sha256": "0c7ef53dc91fd35cc7e70a3edf51db9f8051812de39caade9f1abe12066545b9",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/ctrip-ios.json"
     },
     {

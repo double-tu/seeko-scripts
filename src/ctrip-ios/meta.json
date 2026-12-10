@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "ctrip-ios",
   "name": "携程旅行",
-  "revision": 10,
+  "revision": 11,
   "sourceNamespace": "ctrip",
   "surface": "ios_app",
   "surfaces": [
@@ -43,7 +43,7 @@
     "post": {
       "kind": "core.post",
       "idPrefix": "ctrip:",
-      "version": 3,
+      "version": 4,
       "fields": {
         "attribute.price": {
           "kind": "decimal",
@@ -76,18 +76,39 @@
         },
         "attribute.address": {
           "kind": "text"
+        },
+        "attribute.openYear": {
+          "kind": "number",
+          "label": "开业年份"
+        },
+        "attribute.hotelGrade": {
+          "kind": "text",
+          "label": "酒店档次"
+        },
+        "attribute.brand": {
+          "kind": "text",
+          "label": "品牌"
+        },
+        "attribute.comments": {
+          "kind": "number"
+        },
+        "attribute.collects": {
+          "kind": "number"
         }
       }
     },
     "comment": {
       "kind": "core.comment",
       "idPrefix": "comment:",
-      "version": 2,
+      "version": 3,
       "fields": {
         "attribute.score": {
           "kind": "decimal"
         },
         "attribute.ipLocation": {
+          "kind": "text"
+        },
+        "attribute.sku": {
           "kind": "text"
         }
       }

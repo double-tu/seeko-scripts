@@ -13,6 +13,7 @@
     "bilibili-ios@9": "4b070c17b5a496ea76d9b38be1b51aef38d1584477e8a61e1b7cab22650f4473",
     "ctrip-ios@1": "84011c42a7ec1fbbe1fcd6a3287ca1d5b76a38bc086a63fbe1cc2b8f3ea64085",
     "ctrip-ios@10": "328c19014287a3324e20b0c68ac489d90a80d3d6f511471e580b973b7a1d2307",
+    "ctrip-ios@11": "0c7ef53dc91fd35cc7e70a3edf51db9f8051812de39caade9f1abe12066545b9",
     "ctrip-ios@2": "d49c53598a4f1770beb16cef59ca115f2902a3dcd53983e4d14de7bde088b604",
     "ctrip-ios@3": "ebdcc076445bbd1d947dfe5cb0c24937e6d89ff9af3b1f8696ba85a74bc82b95",
     "ctrip-ios@4": "c5ffb80db48b6ce8636bf5f95812e6a2589287d58cfa7f22b230118ef4ac8750",
@@ -215,6 +216,14 @@
         "attribute.score"
       ]
     },
+    "mapping.ctrip.comment@v3": {
+      "sha256": "9b54e7ec4f97ef9930c142d060b52a62ff44ca00afa74957cc2f82b3d2f1c443",
+      "fields": [
+        "attribute.ipLocation",
+        "attribute.score",
+        "attribute.sku"
+      ]
+    },
     "mapping.ctrip.detail@v1": {
       "sha256": "42f3d739a2b7589a828ec49dc6346c6045ac3751676b5c07e29f2610e03ce496",
       "fields": []
@@ -256,6 +265,26 @@
         "attribute.category",
         "attribute.destination",
         "attribute.duration",
+        "attribute.origin",
+        "attribute.originalPrice",
+        "attribute.price",
+        "attribute.schedule",
+        "attribute.score"
+      ]
+    },
+    "mapping.ctrip.post@v4": {
+      "sha256": "7d7f60d53badd98a6ba35219fc85e63b2fcea71ffc8f0573c90ae5462fd5aa81",
+      "fields": [
+        "attribute.address",
+        "attribute.brand",
+        "attribute.carrier",
+        "attribute.category",
+        "attribute.collects",
+        "attribute.comments",
+        "attribute.destination",
+        "attribute.duration",
+        "attribute.hotelGrade",
+        "attribute.openYear",
         "attribute.origin",
         "attribute.originalPrice",
         "attribute.price",

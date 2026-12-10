@@ -1,0 +1,90 @@
+{
+  "id": "wxmp-hotel-detail-additional",
+  "match": {
+    "input": "http.canonical",
+    "host": "m.ctrip.com",
+    "method": "POST",
+    "path": "/restapi/soa2/33278/getDetailAdditionalInfo",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "_dec": {
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+    },
+    "_fmtDate": {
+      "expr": "(s => { const t = String(s || '').trim(); if (/^\\d{8}$/.test(t)) return t.slice(0, 4) + '-' + t.slice(4, 6) + '-' + t.slice(6, 8); return /^\\d{4}-\\d{2}-\\d{2}/.test(t) ? t.slice(0, 10) : ''; })"
+    },
+    "_hotelId": {
+      "expr": "(() => { const d = input.response.json && input.response.json.data; const qi = input.request.json && input.request.json.queryInfo; if (qi && (qi.hotelId || qi.masterHotelId)) return String(qi.hotelId || qi.masterHotelId).trim(); const urls = [d && d.hotelIntroduction && d.hotelIntroduction.toHighlightUrl, d && d.hotelFacility && d.hotelFacility.commonInfo && Array.isArray(d.hotelFacility.commonInfo.buttonItems) && d.hotelFacility.commonInfo.buttonItems[0] && d.hotelFacility.commonInfo.buttonItems[0].url]; for (const u of urls) { if (typeof u !== 'string') continue; const m = /hotelId=(\\d+)/i.exec(u); if (m) return m[1]; } return undefined; })()"
+    },
+    "_policyAndFac": {
+      "expr": "(() => { const d = input.response.json && input.response.json.data; if (!d) return []; const sec = []; const pols = []; for (const pi of (d.hotelPolicy && Array.isArray(d.hotelPolicy.policyItems) ? d.hotelPolicy.policyItems : [])) { if (!pi || !pi.title) continue; const vals = []; for (const g of (Array.isArray(pi.groups) ? pi.groups : [])) { for (const inf of (Array.isArray(g && g.info) ? g.info : [])) { for (const it of (Array.isArray(inf && inf.items) ? inf.items : [])) { const txt = [it && it.title, it && it.desc].filter(Boolean).join('').trim(); if (txt && vals.indexOf(txt) < 0) vals.push(txt); } } } if (vals.length) pols.push(pi.title + '：' + vals.slice(0, 4).join('；')); } if (pols.length) sec.push('【酒店政策】\\n' + pols.slice(0, 12).join('\\n')); const facs = []; for (const cat of (d.hotelFacility && Array.isArray(d.hotelFacility.category) ? d.hotelFacility.category : [])) { if (!cat || !cat.categoryName) continue; const ns = (Array.isArray(cat.facilityList) ? cat.facilityList : []).map(f => f && f.facilityName).filter(Boolean); if (ns.length) facs.push(cat.categoryName + '：' + ns.join('、')); } if (facs.length) sec.push('【设施服务】\\n' + facs.join('\\n')); return sec; })()"
+    },
+    "info": {
+      "expr": "(() => { const d = input.response.json && input.response.json.data; if (!d || !vars._hotelId) return null; const qi = input.request.json && input.request.json.queryInfo; const ci = vars._fmtDate(qi && qi.checkInDate), co = vars._fmtDate(qi && qi.checkOutDate); const schedule = (ci && co) ? (ci + ' → ' + co) : (ci || undefined); const brand = d.flagship && typeof d.flagship.title === 'string' && d.flagship.title.trim() ? d.flagship.title.trim() : undefined; let score, comments; try { const pre = d.comment && typeof d.comment.preRenderInfo === 'string' ? JSON.parse(d.comment.preRenderInfo) : null; const cr = pre && pre.commentRating; if (cr) { score = vars._dec(cr.ratingAll); if (typeof cr.showCommentNum === 'number' && cr.showCommentNum >= 0) comments = Math.round(cr.showCommentNum); } } catch (_) {} const sec = []; if (brand) { const tag = d.flagship && Array.isArray(d.flagship.tagList) && d.flagship.tagList[0] && d.flagship.tagList[0].title; sec.push('所属品牌：' + brand + (tag ? ('（' + tag + '）') : '')); } const hls = (d.hotelIntroduction && Array.isArray(d.hotelIntroduction.highLightCardList) ? d.hotelIntroduction.highLightCardList : []).map(h => h && [h.tagName, h.tagDesc].filter(Boolean).join('：')).filter(Boolean).slice(0, 6); if (hls.length) sec.push('【酒店亮点】\\n' + hls.join('\\n')); for (const s of vars._policyAndFac) sec.push(s); const pois = []; for (const grp of (d.hotelPoiInfo && Array.isArray(d.hotelPoiInfo.aroundItemList) ? d.hotelPoiInfo.aroundItemList : [])) { if (!grp || !grp.typeName) continue; const ps = (Array.isArray(grp.poiInfoList) ? grp.poiInfoList : []).map(p => p && p.name ? (p.name + (p.distance ? ('（' + p.distance + '）') : '')) : '').filter(Boolean).slice(0, 6); if (ps.length) pois.push(grp.typeName + '：' + ps.join('、')); } if (pois.length) sec.push('【周边位置与交通】\\n' + pois.join('\\n')); const tips = []; for (const tip of (d.hotelReservationTips && Array.isArray(d.hotelReservationTips.tipList) ? d.hotelReservationTips.tipList : [])) { if (!tip || !tip.title) continue; const ds = (Array.isArray(tip.details) ? tip.details : []).map(x => x && typeof x.content === 'string' ? x.content.trim() : '').filter(Boolean); if (ds.length) tips.push(tip.title + '：' + ds.join(' ').slice(0, 200)); } if (tips.length) sec.push('【订房必读】\\n' + tips.slice(0, 5).join('\\n')); const body = sec.join('\\n\\n'); if (!body && !brand && !schedule) return null; return { hotelId: vars._hotelId, brand, schedule, score, comments, body: body || undefined }; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.info && (vars.info.brand || vars.info.schedule || vars.info.score || vars.info.comments !== undefined) ? [vars.info] : []"
+      },
+      "as": "x",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'hotel:' + x.hotelId"
+          },
+          "fields": {
+            "attribute.brand": {
+              "expr": "x.brand"
+            },
+            "attribute.schedule": {
+              "expr": "x.schedule"
+            },
+            "attribute.score": {
+              "expr": "x.score"
+            },
+            "attribute.comments": {
+              "expr": "x.comments"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "from": {
+        "expr": "vars.info && vars.info.body ? [vars.info] : []"
+      },
+      "as": "x",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "comment",
+          "id": {
+            "expr": "'hotel-policy:' + x.hotelId + ':policy'"
+          },
+          "fields": {
+            "title": {
+              "expr": "'酒店政策、设施与周边交通'"
+            },
+            "body": {
+              "expr": "x.body",
+              "completeness": "complete"
+            }
+          },
+          "parent": {
+            "model": "post",
+            "id": {
+              "expr": "'hotel:' + x.hotelId"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

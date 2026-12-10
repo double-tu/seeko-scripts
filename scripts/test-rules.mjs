@@ -121,10 +121,15 @@ for (const entry of registry.packages) {
   assert.equal(pkg.revision, entry.revision);
   assert.ok(Array.isArray(pkg.rules) && pkg.rules.length > 0 && pkg.rules.length <= 64);
 
-  // Verify every JS expression parses cleanly
+  // Verify every JS expression parses cleanly and stays within Swift SourceMappingEngine's 4096-byte UTF-8 limit
   const exprs = collectExpressions(pkg.rules);
   assert.ok(exprs.length > 0, `${entry.id} has no expressions`);
   for (const expr of exprs) {
+    const utf8Bytes = Buffer.byteLength(expr, "utf8");
+    assert.ok(
+      utf8Bytes <= 4096,
+      `${entry.id} expression exceeds 4096 UTF-8 bytes (${utf8Bytes}): ${expr.slice(0, 80)}`
+    );
     assert.doesNotThrow(() => new Function("input", "vars", "index", "n", "g", "c", "r", "a", "ref", "x", "p", "s", "d", "f", "it", "o", "b", "row", "noteID", "pageContextRow", `return (${expr});`),
       `Invalid JS expr in ${entry.id}: ${expr.slice(0, 80)}`);
   }

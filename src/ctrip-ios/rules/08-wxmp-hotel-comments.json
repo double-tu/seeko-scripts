@@ -10,17 +10,23 @@
     ]
   },
   "vars": {
+    "_cleanUrl": {
+      "expr": "(u => { if (typeof u !== 'string') return undefined; const c = u.split('?')[0].split('#')[0].replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(c) ? c : undefined; })"
+    },
     "_dec": {
       "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
     },
     "_hotelId": {
-      "expr": "((input.response.json && input.response.json.data && input.response.json.data.hotelId) || (input.request.json && input.request.json.hotelId) || (input.request.query && input.request.query.hotelId)) ? String((input.response.json && input.response.json.data && input.response.json.data.hotelId) || (input.request.json && input.request.json.hotelId) || (input.request.query && input.request.query.hotelId)) : undefined"
+      "expr": "(() => { const d = input.response.json && input.response.json.data; const groups = d && Array.isArray(d.groupList) ? d.groupList : []; let gid; for (const g of groups) { for (const c of (Array.isArray(g && g.commentList) ? g.commentList : [])) { if (c && c.hotelId) { gid = c.hotelId; break; } } if (gid) break; } const raw = (d && d.hotelId) || gid || (input.request.json && (input.request.json.hotelId || input.request.json.masterHotelId)) || (input.request.query && input.request.query.hotelId); return raw ? String(raw) : undefined; })()"
     },
     "_hotelName": {
       "expr": "(input.response.json && input.response.json.data && input.response.json.data.hotelName) || undefined"
     },
     "comments": {
-      "expr": "(() => { const out = [], seen = {}; const groups = (input.response.json && input.response.json.data && Array.isArray(input.response.json.data.groupList)) ? input.response.json.data.groupList : []; for (const g of groups) { for (const c of (Array.isArray(g && g.commentList) ? g.commentList : [])) { if (!c || !c.id || !c.content) continue; const id = String(c.id); if (seen[id]) continue; seen[id] = 1; const raw = String(c.content).trim(); if (!raw) continue; const title = Array.from(raw.replace(/\\s+/g, ' ')).slice(0, 80).join(''); const score = vars._dec(c.rating ?? (c.ratingInfo && c.ratingInfo.ratingAll)); const ipLocation = typeof c.ipLocation === 'string' && c.ipLocation.trim() ? c.ipLocation.replace(/^发布于\\s*/, '').trim() : undefined; const meta = [vars._hotelName, score ? (score + '分') : '', c.travelTypeText, c.createDate].filter(Boolean).join(' · '); const body = [raw, meta].filter(Boolean).join('\\n'); const hotelId = c.hotelId ? String(c.hotelId) : vars._hotelId; out.push({ id, hotelId, title, author: (c.userInfo && c.userInfo.nickName) || undefined, score, ipLocation, body }); } } return out.slice(0, 60); })()"
+      "expr": "(() => { const out = [], seen = {}; const groups = (input.response.json && input.response.json.data && Array.isArray(input.response.json.data.groupList)) ? input.response.json.data.groupList : []; for (const g of groups) { for (const c of (Array.isArray(g && g.commentList) ? g.commentList : [])) { if (!c || !c.id || !c.content) continue; const id = String(c.id); if (seen[id]) continue; seen[id] = 1; const raw = String(c.content).trim(); if (!raw) continue; const title = Array.from(raw.replace(/\\s+/g, ' ')).slice(0, 80).join(''); const ri = c.ratingInfo || {}; const score = vars._dec(c.rating ?? ri.ratingAll); const subScores = [ri.ratingLocation ? ('环境' + ri.ratingLocation) : '', ri.ratingFacility ? ('设施' + ri.ratingFacility) : '', ri.ratingService ? ('服务' + ri.ratingService) : '', ri.ratingRoom ? ('卫生' + ri.ratingRoom) : ''].filter(Boolean).join('/'); const ipLocation = typeof c.ipLocation === 'string' && c.ipLocation.trim() ? c.ipLocation.replace(/^发布于\\s*/, '').trim() : undefined; const roomName = typeof c.roomName === 'string' && c.roomName.trim() ? c.roomName.trim() : undefined; const checkin = typeof c.checkinDate === 'string' && c.checkinDate.trim() ? c.checkinDate.trim().slice(0, 10) : undefined; const reply = Array.isArray(c.feedbackList) && c.feedbackList[0] && typeof c.feedbackList[0].content === 'string' ? c.feedbackList[0].content.trim().slice(0, 400) : ''; const meta = [vars._hotelName, roomName ? ('房型：' + roomName) : '', score ? (score + '分' + (subScores ? ('（' + subScores + '）') : '')) : '', c.travelTypeText, checkin ? ('入住 ' + checkin) : '', c.createDate ? ('点评 ' + String(c.createDate).slice(0, 16)) : ''].filter(Boolean).join(' · '); const body = [raw, meta, reply ? ('酒店回复：' + reply) : ''].filter(Boolean).join('\\n'); const imgs = []; if (Array.isArray(c.imageCuttingsList)) { for (const im of c.imageCuttingsList) { const u = vars._cleanUrl(im && (im.bigImageUrl || im.mediumImageUrl || im.smallImageUrl)); if (u && imgs.length < 3) imgs.push({ id: 'cmt:' + id + ':' + imgs.length, kind: 'image', role: imgs.length === 0 ? 'cover' : 'inline', url: u }); } } const hotelId = c.hotelId ? String(c.hotelId) : vars._hotelId; out.push({ id, hotelId, title, author: (c.userInfo && c.userInfo.nickName) || undefined, score, ipLocation, sku: roomName, body, media: imgs.length ? imgs : undefined }); } } return out.slice(0, 60); })()"
+    },
+    "summary": {
+      "expr": "(() => { const d = input.response.json && input.response.json.data; if (!d || !vars._hotelId) return null; const cr = d.commentRating || {}; const score = vars._dec(cr.ratingAll); const dims = [cr.ratingLocation ? ((cr.ratingLocationShowItem || '环境') + cr.ratingLocation) : '', cr.ratingFacility ? ((cr.ratingFacilityShowItem || '设施') + cr.ratingFacility) : '', cr.ratingService ? ((cr.ratingServiceShowItem || '服务') + cr.ratingService) : '', cr.ratingRoom ? ((cr.ratingRoomShowItem || '卫生') + cr.ratingRoom) : ''].filter(Boolean).join(' · '); const tags = Array.isArray(d.commentTagList) ? d.commentTagList.map(t => t && t.name ? (t.name + (t.commentCount ? ('(' + t.commentCount + ')') : '')) : '').filter(Boolean).slice(0, 12).join(' · ') : ''; const aiItems = d.aiSummaryEntities && Array.isArray(d.aiSummaryEntities.summaryItemList) ? d.aiSummaryEntities.summaryItemList : []; const aiLines = aiItems.map(it => { if (!it || !it.conclusion) return ''; const label = [it.title, it.commentNum ? (it.commentNum + '条提及') : ''].filter(Boolean).join('（') + (it.commentNum ? '）' : ''); return (label ? ('【' + label + '】') : '') + String(it.conclusion).trim(); }).filter(Boolean); const head = [score ? ('综合评分 ' + score + '分' + (cr.commentLevel ? (' ' + cr.commentLevel) : '')) : '', cr.showCommentNum ? ('共 ' + cr.showCommentNum + ' 条点评') : '', dims].filter(Boolean).join(' · '); const body = [head, tags ? ('热门评价标签：' + tags) : '', ...aiLines].filter(Boolean).join('\\n'); if (!body) return null; return { hotelId: vars._hotelId, title: (vars._hotelName ? (vars._hotelName + ' · ') : '') + '住客点评汇总与AI摘要', score, body }; })()"
     }
   },
   "each": [
@@ -52,12 +58,51 @@
             },
             "attribute.ipLocation": {
               "expr": "c.ipLocation"
+            },
+            "attribute.sku": {
+              "expr": "c.sku"
+            },
+            "media": {
+              "expr": "c.media"
             }
           },
           "parent": {
             "model": "post",
             "id": {
               "expr": "c.hotelId ? ('hotel:' + c.hotelId) : undefined"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "from": {
+        "expr": "vars.summary ? [vars.summary] : []"
+      },
+      "as": "s",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "comment",
+          "id": {
+            "expr": "'hotel-comment-summary:' + s.hotelId + ':summary'"
+          },
+          "fields": {
+            "title": {
+              "expr": "s.title"
+            },
+            "body": {
+              "expr": "s.body",
+              "completeness": "complete"
+            },
+            "attribute.score": {
+              "expr": "s.score"
+            }
+          },
+          "parent": {
+            "model": "post",
+            "id": {
+              "expr": "'hotel:' + s.hotelId"
             }
           }
         }
