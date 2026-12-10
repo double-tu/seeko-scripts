@@ -49,6 +49,9 @@ assert.ok(!new RegExp(yaml.header_rewrites[0].delete.match).test("https://exampl
 assert.equal(yaml.header_rewrites[1].replace?.name, "Accept-Encoding");
 assert.equal(yaml.header_rewrites[1].replace?.value, "gzip, deflate");
 assert.equal(yaml.header_rewrites[1].replace?.type, "request");
+assert.ok(new RegExp(yaml.header_rewrites[1].replace.match).test("https://edith.xiaohongshu.com/api/sns/v5/note/comment/list?note_id=1"));
+assert.ok(!new RegExp(yaml.header_rewrites[1].replace.match).test("https://edith.xiaohongshu.com/api/sns/v4/note/comment/post"),
+  "Must NOT rewrite Accept-Encoding on uncaptured write endpoints like XHS comment/post");
 
 const request = yaml.scriptings.find((x) => x.http_request).http_request;
 const response = yaml.scriptings.find((x) => x.http_response).http_response;
@@ -67,11 +70,14 @@ assert.ok(new RegExp(request.match).test("http://bridge.seeko.internal/v1/drain?
 assert.ok(new RegExp(request.match).test("https://bridge.seeko.internal/v1/config"));
 assert.ok(!new RegExp(request.match).test("https://bridge.seeko.internal.evil.test/v1/status"));
 
-// Host-scoped response matcher allows dynamic hot-push of new paths on existing API hosts,
-// while excluding unrelated hosts and non-/mp/ paths on mp.weixin.qq.com
+// Exact-endpoint response matcher only intercepts declared capture paths,
+// never buffering or touching uncaptured write endpoints like XHS comment/post.
 assert.ok(new RegExp(response.match).test("https://rec.xiaohongshu.com/api/sns/v6/homefeed?refresh=1"));
+assert.ok(new RegExp(response.match).test("https://edith.xiaohongshu.com/api/sns/v5/note/comment/list?note_id=1"));
 assert.ok(new RegExp(response.match).test("https://mp.weixin.qq.com/mp/getainfo?fasttmplajax=1"));
 assert.ok(new RegExp(response.match).test("https://api.m.jd.com/client.action"));
+assert.ok(!new RegExp(response.match).test("https://edith.xiaohongshu.com/api/sns/v4/note/comment/post"),
+  "Must NOT intercept uncaptured XHS write endpoints with http_response body_required");
 assert.ok(!new RegExp(response.match).test("https://mp.weixin.qq.com/s?__biz=123"));
 assert.ok(!new RegExp(response.match).test("https://example.com/api/sns/v6/homefeed"));
 assert.equal(request.script_url, response.script_url);

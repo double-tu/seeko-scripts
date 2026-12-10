@@ -711,6 +711,19 @@ async function runTests() {
   }));
   assert.equal(badPush.status, 400);
 
+  // Corrupted storage.getJSON value must degrade cleanly instead of throwing SyntaxError capture_error
+  const corruptStorage = createMockStorage();
+  corruptStorage.set("seeko_bridge_dynamic_config_v1", "{truncated-json");
+  await callBridge(makeResponseCtx(corruptStorage, env, {
+    url: "https://edith.xiaohongshu.com/api/sns/v5/note/comment/list?note_id=corrupt1",
+    body: { data: { comments: [{ id: "c1", content: "hello" }] } },
+  }));
+  const afterCorrupt = JSON.parse((await callBridge(makeControlCtx(corruptStorage, env, {
+    url: "https://bridge.seeko.internal/v1/status", token,
+  }))).body);
+  assert.equal(afterCorrupt.rejectedCount, 0, "Corrupt storage.getJSON must not emit capture_error SyntaxError");
+  assert.equal(afterCorrupt.queuedCount, 1, "Fallback to static endpoints must still capture comment list");
+
   console.log("ALL_EGERN_BRIDGE_JS_TESTS_PASSED");
 }
 

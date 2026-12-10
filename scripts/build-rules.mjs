@@ -134,6 +134,21 @@ function regexForHostSelector(host) {
     .join("[a-zA-Z0-9-]*");
 }
 
+function regexForPathTemplate(template) {
+  const parts = [];
+  let cursor = 0;
+  const text = String(template);
+  const re = /\{[^/]+\}/g;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > cursor) parts.push(regexEscape(text.slice(cursor, m.index)));
+    parts.push("[^/?#]+");
+    cursor = m.index + m[0].length;
+  }
+  if (cursor < text.length) parts.push(regexEscape(text.slice(cursor)));
+  return parts.join("");
+}
+
 function derivedResponseMode(match) {
   const codec = match?.responseCodec;
   if (!codec || typeof codec !== "object") return undefined;
@@ -312,12 +327,36 @@ function buildEgernModuleYAML(artifacts, rawBase) {
     ...downgradeURLRules,
   ].filter(Boolean).join("\n");
 
+  const byHost = new Map();
+  for (const ep of endpoints) {
+    if (!byHost.has(ep.host)) byHost.set(ep.host, new Set());
+    let pathPattern;
+    if (ep.path) {
+      const normalized = ep.path.length > 1 && ep.path.endsWith("/") ? ep.path.slice(0, -1) : ep.path;
+      pathPattern = normalized === "/" ? "/" : `${regexEscape(normalized)}/?`;
+    } else if (ep.pathTemplate) {
+      pathPattern = regexForPathTemplate(ep.pathTemplate);
+    } else if (ep.pathPrefix) {
+      pathPattern = `${regexEscape(ep.pathPrefix)}.*`;
+    } else {
+      pathPattern = "/.*";
+    }
+    byHost.get(ep.host).add(pathPattern);
+  }
+  const exactEndpointAlternatives = [];
+  for (const [host, paths] of byHost.entries()) {
+    const hostPat = `${regexForHostSelector(host)}(?::443)?`;
+    const list = [...paths];
+    exactEndpointAlternatives.push(list.length === 1 ? `${hostPat}${list[0]}` : `${hostPat}(?:${list.join("|")})`);
+  }
+  const responseMatchRegex = `^https://(${exactEndpointAlternatives.join("|")})(\\?.*)?$`;
+
   const escapedCaptureHosts = captureHosts.map(regexForHostSelector).join("|");
   const altSvcMatchRegex = `^https://(${escapedCaptureHosts})(?::443)?/.*`;
   const dianpingMapiHosts = captureHosts.filter((h) => h === "mapi.dianping.com" || h.endsWith(".dianping.com") || h === "*.dianping.com");
   const rewriteLines = [
     `  - delete:\n      match: "${yamlEscape(altSvcMatchRegex)}"\n      name: Alt-Svc\n      type: response`,
-    `  - replace:\n      match: "${yamlEscape(altSvcMatchRegex)}"\n      name: Accept-Encoding\n      value: "gzip, deflate"\n      type: request`,
+    `  - replace:\n      match: "${yamlEscape(responseMatchRegex)}"\n      name: Accept-Encoding\n      value: "gzip, deflate"\n      type: request`,
   ];
   if (dianpingMapiHosts.length > 0) {
     const dpRegex = `^https://(${dianpingMapiHosts.map(regexForHostSelector).join("|")})(?::443)?/.*`;
@@ -327,12 +366,6 @@ function buildEgernModuleYAML(artifacts, rawBase) {
     );
   }
 
-  const responseHostAlternatives = captureHosts.map((host) => {
-    const pat = `${regexForHostSelector(host)}(?::443)?`;
-    if (host === "mp.weixin.qq.com") return `${pat}/mp/.*`;
-    return `${pat}/.*`;
-  });
-  const responseMatchRegex = `^https://(${responseHostAlternatives.join("|")})$`;
   const scriptURL = `${rawBase}/egern/seeko-bridge.js`;
   const moduleHostsJSON = JSON.stringify([...captureHosts].sort());
   const endpointsJSON = JSON.stringify(endpoints);

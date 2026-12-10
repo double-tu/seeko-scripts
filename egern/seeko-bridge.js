@@ -15,7 +15,7 @@
 
 const PROTOCOL = "seeko.bridge/1";
 const PROVIDER = "egern";
-const SCRIPT_VERSION = "2026-12-10.2";
+const SCRIPT_VERSION = "2026-12-10.3";
 const BRIDGE_HOST = "bridge.seeko.internal";
 const META_KEY = "seeko_bridge_meta_v1";
 const ITEM_KEY_PREFIX = "seeko_bridge_item_v1_";
@@ -716,7 +716,7 @@ function loadDynamicConfig(storage) {
 }
 
 function saveDynamicConfig(storage, config) {
-  storageSetString(storage, CONFIG_KEY, JSON.stringify(config));
+  storageSetJSON(storage, CONFIG_KEY, config);
 }
 
 function readEffectiveEndpoints(storage, env) {
@@ -1303,7 +1303,11 @@ function isValidJSON(text) {
 
 function storageGetJSON(storage, key) {
   if (typeof storage.getJSON === "function") {
-    return storage.getJSON(key);
+    try {
+      return storage.getJSON(key);
+    } catch (_err) {
+      return null;
+    }
   }
   const raw = storage.get(key);
   if (!raw) return null;
