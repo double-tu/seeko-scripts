@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "wechat-mp-ios",
   "name": "微信公众号",
-  "revision": 1,
+  "revision": 2,
   "sourceNamespace": "wechat_mp",
   "surface": "ios_app",
   "surfaces": [
@@ -38,11 +38,15 @@
     "detail": {
       "kind": "wechat_mp.detail",
       "idPrefix": "detail:"
+    },
+    "feed": {
+      "kind": "wechat_mp.feed",
+      "idPrefix": "feed:"
     }
   },
   "registry": {
     "category": "reading",
-    "summary": "微信公众号文章无损采集：通过明文 HTTPS 元数据与逐段正文接口自动合并完整标题、公众号、发布时间、封面、原文链接与分段全文（不影响微信 mmtls 通道）",
+    "summary": "微信公众号文章无损采集：覆盖明文 HTTPS 元数据、逐段正文接口与关联文章卡片（getainfo），自动合并完整标题、公众号、发布时间、封面、原文链接与分段全文（不影响微信 mmtls 通道）",
     "capabilities": [
       "post",
       "media"

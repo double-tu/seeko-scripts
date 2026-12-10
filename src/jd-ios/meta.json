@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "jd-ios",
   "name": "京东",
-  "revision": 3,
+  "revision": 4,
   "sourceNamespace": "jd",
   "surface": "ios_app",
   "surfaces": [
@@ -79,7 +79,7 @@
   },
   "registry": {
     "category": "shopping",
-    "summary": "京东（v1 轻量版）：猜你喜欢推荐商品流、店铺商品搜索与商品买家评价",
+    "summary": "京东：猜你喜欢推荐商品流、店铺商品搜索、店铺首页热销商品、二楼浏览足迹与商品买家评价",
     "capabilities": [
       "post",
       "comment",

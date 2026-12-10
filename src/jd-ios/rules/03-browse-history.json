@@ -1,0 +1,96 @@
+{
+  "id": "browse-history",
+  "match": {
+    "input": "http.canonical",
+    "host": "api.m.jd.com",
+    "method": "POST",
+    "path": "/client.action",
+    "queryEquals": {
+      "functionId": "newSecFloorBrowseHistory"
+    },
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "items": {
+      "expr": "(() => { const j = input.response.json || {}; const sku = j.data && j.data.browseHistoryFloorV3 && j.data.browseHistoryFloorV3.sku; if (!sku || typeof sku !== 'object') return []; const rawList = [].concat(Array.isArray(sku.browseList) ? sku.browseList : []).concat(Array.isArray(sku.moreItemList) ? sku.moreItemList : []); if (!rawList.length) return []; const cleanUrl = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('?')[0].split('#')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); return u.startsWith('https://') ? u : undefined; }; const dec = (v) => { if (typeof v === 'number' && isFinite(v) && v >= 0) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; }; const out = [], seen = {}; for (const w of rawList) { if (!w || typeof w !== 'object') continue; const id = String(w.id || w.skuId || '').trim(); const title = typeof w.title === 'string' ? w.title.trim() : ''; if (!id || !/^\\d{5,}$/.test(id) || !title || seen[id]) continue; seen[id] = 1; const price = dec(w.hPrice ?? w.price); const cover = cleanUrl(w.img); const body = [price ? ('¥' + price) : '', '京东浏览足迹'].filter(Boolean).join(' · '); out.push({ id, sku: id, title, body, price, category: '京东浏览足迹', cover, url: 'https://item.m.jd.com/product/' + id + '.html' }); } return out.slice(0, 60); })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "w",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'ware:' + w.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "w.title"
+            },
+            "body": {
+              "expr": "w.body",
+              "completeness": "preview"
+            },
+            "canonicalURL": {
+              "expr": "w.url"
+            },
+            "media": {
+              "expr": "w.cover ? [{ id: 'cover:ware:' + w.id, kind: 'image', role: 'cover', url: w.cover }] : undefined"
+            },
+            "attribute.price": {
+              "expr": "w.price"
+            },
+            "attribute.category": {
+              "expr": "w.category"
+            },
+            "attribute.sku": {
+              "expr": "w.sku"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'ware:' + w.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    },
+    {
+      "from": {
+        "expr": "vars.items.length ? [1] : []"
+      },
+      "as": "_run",
+      "emit": [
+        {
+          "type": "collectionRun",
+          "collection": {
+            "model": "feed",
+            "id": {
+              "expr": "'jd-browse-history'"
+            }
+          },
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          }
+        }
+      ]
+    }
+  ]
+}

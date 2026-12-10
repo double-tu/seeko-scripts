@@ -33,6 +33,7 @@
     "jd-ios@1": "e387f0324e54cad5e8a3e9e780cc5788bf3cdcdc88a201f18e998f4d4a0dc634",
     "jd-ios@2": "c7154713b2d4a99fe0845742b0704af520abdb45ad948191e39804c7f2f0b887",
     "jd-ios@3": "7035290fb12d09e2b3a647aa6c84a024bf70b549f93f847d4a30e81697ed3389",
+    "jd-ios@4": "7f0fc0738bc4332c09cc9ab22b0fab6b469b06784fe78047d350e1c603d7a95b",
     "meituan-ios@10": "c8d091d5d80f34f83d13b57c86dfdfe712d713d40791c9956d8f7cc0986c2e50",
     "meituan-ios@11": "51268015bcf3c14088e90ce5a8907e431557a18e85a8a70fe212185e392b4a1a",
     "meituan-ios@12": "8a614e2fd349f46b9b9e4fa503ed9c969eb37d2b09b8a327ca1d723e9e4cb545",
@@ -65,6 +66,7 @@
     "taobao-ios@8": "9a0360e0e2284048e4c175934d134dfcbd38a01efa4156e88aa56b2ec71fa60d",
     "taobao-ios@9": "d60fadf735f40d7124479db3bfdede571974a7d652c5fb0761f99f356f8dd862",
     "wechat-mp-ios@1": "286515ce5fa0866af21f470de9e9aa91d9994e629552b3723d22eb5d3c8f8ad9",
+    "wechat-mp-ios@2": "b15a12f738d7d7ecaca675536718ba13a96099f9657be55219374f5000537165",
     "weibo-ios@1": "7198c20481f25d2e4b79c5144283e6d30031c1b96873974d28843bb055458d54",
     "weibo-ios@2": "82f752c0d6ca3f0928d3e2eb901110a0e55057b99563669c8c06946d37401180",
     "weibo-ios@3": "b27e8d1fe90d4a9caded13140cdbf2259fccdf2cc62850ce4f16c2bb0a899bc7",
@@ -670,6 +672,10 @@
     },
     "mapping.wechat_mp.detail@v1": {
       "sha256": "11499318be62e3508addecef0edd91aad751bf3a1d6f703c22f5acc089a6efc4",
+      "fields": []
+    },
+    "mapping.wechat_mp.feed@v1": {
+      "sha256": "501c68f7e029b2d3cc5150ef4a6aba3475f53c4c4a9e71fb1be36bf038be01fe",
       "fields": []
     },
     "mapping.wechat_mp.post@v1": {

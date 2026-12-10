@@ -89,9 +89,9 @@
       "id": "jd-ios",
       "name": "京东",
       "sourceNamespace": "jd",
-      "revision": 3,
+      "revision": 4,
       "category": "shopping",
-      "summary": "京东（v1 轻量版）：猜你喜欢推荐商品流、店铺商品搜索与商品买家评价",
+      "summary": "京东：猜你喜欢推荐商品流、店铺商品搜索、店铺首页热销商品、二楼浏览足迹与商品买家评价",
       "capabilities": [
         "post",
         "comment",
@@ -106,8 +106,8 @@
         "m.360buyimg.com",
         "storage.360buyimg.com"
       ],
-      "byteSize": 7780,
-      "sha256": "7035290fb12d09e2b3a647aa6c84a024bf70b549f93f847d4a30e81697ed3389",
+      "byteSize": 14410,
+      "sha256": "7f0fc0738bc4332c09cc9ab22b0fab6b469b06784fe78047d350e1c603d7a95b",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/jd-ios.json"
     },
     {
@@ -206,9 +206,9 @@
       "id": "wechat-mp-ios",
       "name": "微信公众号",
       "sourceNamespace": "wechat_mp",
-      "revision": 1,
+      "revision": 2,
       "category": "reading",
-      "summary": "微信公众号文章无损采集：通过明文 HTTPS 元数据与逐段正文接口自动合并完整标题、公众号、发布时间、封面、原文链接与分段全文（不影响微信 mmtls 通道）",
+      "summary": "微信公众号文章无损采集：覆盖明文 HTTPS 元数据、逐段正文接口与关联文章卡片（getainfo），自动合并完整标题、公众号、发布时间、封面、原文链接与分段全文（不影响微信 mmtls 通道）",
       "capabilities": [
         "post",
         "media"
@@ -221,8 +221,8 @@
         "mmbiz.qpic.cn",
         "mmecoa.qpic.cn"
       ],
-      "byteSize": 6831,
-      "sha256": "286515ce5fa0866af21f470de9e9aa91d9994e629552b3723d22eb5d3c8f8ad9",
+      "byteSize": 8990,
+      "sha256": "b15a12f738d7d7ecaca675536718ba13a96099f9657be55219374f5000537165",
       "downloadURL": "https://raw.githubusercontent.com/double-tu/seeko-scripts/main/rules/wechat-mp-ios.json"
     },
     {

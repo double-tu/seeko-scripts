@@ -5,9 +5,6 @@
     "host": "api.m.jd.com",
     "method": "POST",
     "path": "/client.action",
-    "queryEquals": {
-      "functionId": "uniformRecommend9c"
-    },
     "status": [
       200
     ]
