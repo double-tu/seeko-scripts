@@ -32,9 +32,9 @@
       "emit": [
         {
           "type": "entity",
-          "model": "post",
+          "model": "dish",
           "id": {
-            "expr": "'dish:' + String(d.idStr || d.id)"
+            "expr": "String(d.idStr || d.id)"
           },
           "fields": {
             "title": {

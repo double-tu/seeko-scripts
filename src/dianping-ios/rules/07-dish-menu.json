@@ -52,7 +52,7 @@
       "emit": [
         {
           "type": "entity",
-          "model": "post",
+          "model": "dish",
           "id": {
             "expr": "'menu:' + d.id"
           },

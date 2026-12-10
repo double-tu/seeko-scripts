@@ -57,9 +57,9 @@
       "emit": [
         {
           "type": "entity",
-          "model": "post",
+          "model": "dish",
           "id": {
-            "expr": "'dish:' + String(d.tagId)"
+            "expr": "'rec:' + String(d.tagId)"
           },
           "fields": {
             "title": {

@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "meituan-ios",
   "name": "美团",
-  "revision": 13,
+  "revision": 14,
   "sourceNamespace": "meituan",
   "surface": "ios_app",
   "media": {
@@ -160,6 +160,23 @@
     "search": {
       "kind": "meituan.search",
       "idPrefix": "search:"
+    },
+    "dish": {
+      "kind": "meituan.dish",
+      "idPrefix": "dish:",
+      "version": 1,
+      "fields": {
+        "attribute.price": {
+          "kind": "decimal",
+          "unit": "CNY"
+        },
+        "attribute.sales": {
+          "kind": "text"
+        },
+        "attribute.category": {
+          "kind": "text"
+        }
+      }
     }
   },
   "surfaces": [

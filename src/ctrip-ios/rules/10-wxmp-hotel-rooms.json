@@ -38,9 +38,9 @@
       "emit": [
         {
           "type": "entity",
-          "model": "post",
+          "model": "room",
           "id": {
-            "expr": "'room:' + r.id"
+            "expr": "r.id"
           },
           "fields": {
             "title": {
@@ -82,9 +82,9 @@
             "expr": "input.context.sourceRecordId"
           },
           "member": {
-            "model": "post",
+            "model": "room",
             "id": {
-              "expr": "'room:' + r.id"
+              "expr": "r.id"
             }
           },
           "position": {
