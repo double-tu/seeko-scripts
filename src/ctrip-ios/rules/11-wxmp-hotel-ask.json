@@ -11,10 +11,10 @@
   },
   "vars": {
     "_cleanId": {
-      "expr": "(v => { if (typeof v !== 'string' && !(typeof v === 'number' && isFinite(v))) return undefined; const s = String(v).trim(); if (!s || s === '0' || s.startsWith('-')) return undefined; return s; })"
+      "expr": "(v => { if (typeof v !== 'string' && !(typeof v === 'number' && isFinite(v))) return undefined; const s = String(v).trim(); if (!s || /^0+$/.test(s) || s.startsWith('-') || /^(?:null|undefined|none|nil|na|n\\/a|default)$/i.test(s)) return undefined; return s; })"
     },
     "asks": {
-      "expr": "(() => { const qa = input.response.json && input.response.json.data && input.response.json.data.questionAndAnswer; const list = qa && qa.qAByEveryoneModel && Array.isArray(qa.qAByEveryoneModel.contentList) ? qa.qAByEveryoneModel.contentList : []; const out = []; list.forEach((it, idx) => { if (!it || typeof it !== 'object') return; const q = String(it.question || it.title || '').trim(); const a = String(it.answerDesc || it.content || '').trim(); if (!q && !a) return; const body = [q ? ('问：' + q) : '', a ? ('答：' + a) : ''].filter(Boolean).join('\\n'); const title = Array.from((q || a).replace(/\\s+/g, ' ')).slice(0, 80).join(''); out.push({ idx, title, body }); }); return out.slice(0, 30); })()"
+      "expr": "(() => { const qa = input.response.json && input.response.json.data && input.response.json.data.questionAndAnswer; const list = qa && qa.qAByEveryoneModel && Array.isArray(qa.qAByEveryoneModel.contentList) ? qa.qAByEveryoneModel.contentList : []; const pickSid = it => { for (const c of [it.questionId, it.askId, it.qaId, it.questionID, it.askID, it.id]) { const s = vars._cleanId(c); if (s) return s; } return undefined; }; const hashStr = s => { let h1 = 2166136261 >>> 0, h2 = 5381 >>> 0; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619) >>> 0; h2 = (Math.imul(h2, 33) ^ c) >>> 0; } return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0'); }; const build = (rq, ra) => ({ body: [rq ? ('问：' + rq) : '', ra ? ('答：' + ra) : ''].filter(Boolean).join('\\n'), title: Array.from((rq || ra).replace(/\\s+/g, ' ')).slice(0, 80).join('') }); const out = [], meta = [], seen = Object.create(null); list.forEach((it, idx) => { if (!it || typeof it !== 'object') return; const q = String(it.question || it.title || '').trim(); const a = String(it.answerDesc || it.content || '').trim(); if (!q && !a) return; const sid = pickSid(it); const normQ = q.toLowerCase().replace(/\\s+/g, ' ').trim(); const normA = a.toLowerCase().replace(/\\s+/g, ' ').trim(); const key = sid ? ('srv_' + sid.replace(/:/g, '_')) : ('q_' + hashStr(normQ || normA)); const author = String(it.author || it.nickName || it.userNick || '').trim() || undefined; const createdAt = String(it.createdAt || it.createTime || it.askTime || '').trim() || undefined; const rc = it.answerCount ?? it.replyCount; const answerCount = (typeof rc === 'number' && isFinite(rc) && rc >= 0) ? Math.trunc(rc) : (typeof rc === 'string' && /^\\d+$/.test(rc.trim()) ? parseInt(rc.trim(), 10) : undefined); if (seen[key] !== undefined) { const pos = seen[key], cur = out[pos], m = meta[pos]; let ch = false; if (q && (!m.q || q.length > m.q.length)) { m.q = q; ch = true; } if (a && (!m.a || a.length > m.a.length)) { m.a = a; ch = true; } if (ch) { const b = build(m.q, m.a); cur.title = b.title; cur.body = b.body; } if (author && !cur.author) cur.author = author; if (createdAt && !cur.createdAt) cur.createdAt = createdAt; if (answerCount !== undefined && (cur.answerCount === undefined || answerCount > cur.answerCount)) cur.answerCount = answerCount; return; } const pos = out.length; seen[key] = pos; const b = build(q, a); const rec = { key, idx, title: b.title, body: b.body }; if (author) rec.author = author; if (createdAt) rec.createdAt = createdAt; if (answerCount !== undefined) rec.answerCount = answerCount; out.push(rec); meta.push({ q, a }); }); return out.slice(0, 30); })()"
     },
     "hotelId": {
       "expr": "(() => { const req = input.request.json || {}; const direct = vars._cleanId(req.masterHotelId) || vars._cleanId(req.hotelId); if (direct) return direct; const qa = input.response.json && input.response.json.data && input.response.json.data.questionAndAnswer; const urls = [qa && qa.qAByEveryoneModel && qa.qAByEveryoneModel.jumpUrl, ...((qa && qa.commonInfo && Array.isArray(qa.commonInfo.buttonItems) ? qa.commonInfo.buttonItems : []).map(b => b && b.url))]; for (const u of urls) { if (typeof u !== 'string') continue; const m = /hotelasks\\/(\\d+)/i.exec(u); const parsed = m && vars._cleanId(m[1]); if (parsed) return parsed; } return undefined; })()"
@@ -31,7 +31,7 @@
           "type": "entity",
           "model": "comment",
           "id": {
-            "expr": "'ask:' + vars.hotelId + ':' + a.idx"
+            "expr": "'ask:' + vars.hotelId + ':' + a.key"
           },
           "fields": {
             "title": {
@@ -57,7 +57,7 @@
           "member": {
             "model": "comment",
             "id": {
-              "expr": "'ask:' + vars.hotelId + ':' + a.idx"
+              "expr": "'ask:' + vars.hotelId + ':' + a.key"
             }
           },
           "position": {

@@ -14,10 +14,13 @@
       "expr": "(Array.isArray(input.response.json.dataV1) ? input.response.json.dataV1 : []).map(x => x && x.unify_content).filter(n => n && n.content_info && (n.content_info.content_token || n.content_info.content_id) && n.content_info.detail && (n.content_info.detail.title || n.content_info.detail.summary))"
     },
     "kindPrefix": {
-      "expr": "(t => { const s = String(t || '').toLowerCase(); return s === 'article' ? 'article:' : s === 'question' ? 'question:' : s === 'pin' ? 'pin:' : 'answer:'; })"
+      "expr": "(t => { const s = String(t || '').toLowerCase(); return (s === 'article' || s === 'articles') ? 'article:' : (s === 'question' || s === 'questions') ? 'question:' : (s === 'pin' || s === 'pins') ? 'pin:' : (s === 'zvideo' || s === 'zvideos') ? 'zvideo:' : 'answer:'; })"
     },
     "num": {
       "expr": "(v => typeof v === 'number' && isFinite(v) && v >= 0 ? Math.round(v) : undefined)"
+    },
+    "urlFor": {
+      "expr": "(t, id) => { const s = String(t || '').toLowerCase(); const p = s === 'article' || s === 'articles' ? 'https://zhuanlan.zhihu.com/p/' : s === 'question' || s === 'questions' ? 'https://www.zhihu.com/question/' : s === 'pin' || s === 'pins' ? 'https://www.zhihu.com/pin/' : s === 'zvideo' || s === 'zvideos' ? 'https://www.zhihu.com/zvideo/' : 'https://www.zhihu.com/answer/'; return p + String(id); }"
     }
   },
   "each": [
@@ -48,7 +51,7 @@
               "expr": "typeof n.content_info.published_at === 'number' && n.content_info.published_at > 0 ? n.content_info.published_at : undefined"
             },
             "canonicalURL": {
-              "expr": "(n.content_info.content_type === 'ARTICLE' ? 'https://zhuanlan.zhihu.com/p/' : n.content_info.content_type === 'PIN' ? 'https://www.zhihu.com/pin/' : 'https://www.zhihu.com/answer/') + String(n.content_info.content_token || n.content_info.content_id)"
+              "expr": "vars.urlFor(n.content_info.content_type, n.content_info.content_token || n.content_info.content_id)"
             },
             "media": {
               "expr": "(() => { const url = n.author && n.author.profile && n.author.profile.avatar && n.author.profile.avatar.url; const uid = n.author && n.author.meta && (n.author.meta.hash_id || n.author.meta.url_token); if (typeof url !== 'string' || !uid) return undefined; const clean = url.split('?')[0].split('#')[0]; if (!/^https?:\\/\\//.test(clean)) return undefined; return [{ id: 'avatar:' + String(uid), kind: 'image', role: 'avatar', url: clean }]; })()"

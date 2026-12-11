@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "ctrip-ios",
   "name": "携程旅行",
-  "revision": 14,
+  "revision": 19,
   "sourceNamespace": "ctrip",
   "surface": "ios_app",
   "surfaces": [

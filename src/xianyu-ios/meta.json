@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "xianyu-ios",
   "name": "闲鱼",
-  "revision": 9,
+  "revision": 13,
   "sourceNamespace": "xianyu",
   "surface": "ios_app",
   "surfaces": [

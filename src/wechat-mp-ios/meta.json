@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "wechat-mp-ios",
   "name": "微信公众号",
-  "revision": 2,
+  "revision": 4,
   "sourceNamespace": "wechat_mp",
   "surface": "ios_app",
   "surfaces": [
