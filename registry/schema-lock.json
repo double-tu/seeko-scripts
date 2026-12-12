@@ -3,6 +3,7 @@
   "revisions": {
     "bilibili-ios@1": "e94c301a3a13d3b710001fe2c3b5933402a4c2db3e3405a0ec8f3efcac8cb4d8",
     "bilibili-ios@10": "a5584c7d3a7d6c0b185c023f61f91277e5f072e3dfb6b350de6d26185e9c0037",
+    "bilibili-ios@11": "ccf48e9e9909871996005c9e686eb6666e9e43afc99eb8a228bc10fc5f9099c0",
     "bilibili-ios@2": "0018e4481ac91eca70c62aab25251633c66973f72f8b1c5b1e002d1dcd9d6f1d",
     "bilibili-ios@3": "3f39f2f1ad14bf9eeb890676ae2de8c3f411640a6bdda4e163390c3492bd3c34",
     "bilibili-ios@4": "4d80a62d403e105dbccb81b62d4c5cd1c8f59031bcd5868a6047f82c446f3faf",
@@ -142,6 +143,13 @@
     "zhihu-ios@9": "1904d3a8af8ad875863bd56cfb74b891e15ce33570c85c9cbed72a1ccff9b658"
   },
   "models": {
+    "mapping.bilibili.collection@v1": {
+      "sha256": "de3ae8778f74ba87cd90a307a9f4085e0675ab662e2f17fd70ba5839edc8662d",
+      "fields": [
+        "attribute.category",
+        "attribute.itemCount"
+      ]
+    },
     "mapping.bilibili.comment@v1": {
       "sha256": "98af78639df045a338ac14337bd0e507f14518a44406a5da93a61da0a101056a",
       "fields": [
@@ -218,6 +226,20 @@
         "attribute.isPinned",
         "attribute.likes",
         "attribute.views"
+      ]
+    },
+    "mapping.bilibili.post@v5": {
+      "sha256": "cac33f15079e8325d7dad87e9765fa19d8fbcd6ff512de559b3f59922455cc41",
+      "fields": [
+        "attribute.authorUserID",
+        "attribute.category",
+        "attribute.danmaku",
+        "attribute.duration",
+        "attribute.ipLocation",
+        "attribute.isPinned",
+        "attribute.likes",
+        "attribute.views",
+        "attribute.watchedProgress"
       ]
     },
     "mapping.bilibili.search@v1": {

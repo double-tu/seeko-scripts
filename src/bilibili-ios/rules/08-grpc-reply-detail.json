@@ -2,7 +2,10 @@
   "id": "grpc-reply-detail",
   "match": {
     "input": "http.canonical",
-    "host": "grpc.biliapi.net",
+    "hosts": [
+      "grpc.biliapi.net",
+      "app.bilibili.com"
+    ],
     "method": "POST",
     "path": "/bilibili.main.community.reply.v1.Reply/DetailList",
     "status": [

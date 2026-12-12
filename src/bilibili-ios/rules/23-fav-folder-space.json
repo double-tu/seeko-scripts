@@ -1,0 +1,109 @@
+{
+  "id": "fav-folder-space",
+  "match": {
+    "input": "http.canonical",
+    "host": "api.bilibili.com",
+    "method": "GET",
+    "path": "/x/v3/fav/folder/space",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "items": {
+      "expr": "(() => { const res = input.response && input.response.json; if (!res || res.code !== 0 || !Array.isArray(res.data)) return []; const toISO = (sec) => { if (typeof sec !== 'number' || !isFinite(sec) || sec < 1000000000) return undefined; const s = Math.floor(sec); const z = Math.floor(s / 86400) + 719468; const era = Math.floor((z >= 0 ? z : z - 146096) / 146097); const doe = z - era * 146097; const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365); const y0 = yoe + era * 400; const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100)); const mp = Math.floor((5 * doy + 2) / 153); const d = doy - Math.floor((153 * mp + 2) / 5) + 1; const m = mp + (mp < 10 ? 3 : -9); const y = y0 + (m <= 2 ? 1 : 0); const rem = ((s % 86400) + 86400) % 86400; const hh = Math.floor(rem / 3600); const mm = Math.floor((rem % 3600) / 60); const ss = rem % 60; const p2 = n => (n < 10 ? '0' : '') + n; return y + '-' + p2(m) + '-' + p2(d) + 'T' + p2(hh) + ':' + p2(mm) + ':' + p2(ss) + 'Z'; }; const toMedia = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('?')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); if (!u.startsWith('https://')) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || 'cover'; return [{ id, kind: 'image', role: 'cover', url: u }]; }; const out = [], seen = {}; for (const grp of res.data) { if (!grp || typeof grp !== 'object') continue; const grpName = typeof grp.name === 'string' && grp.name.trim() ? grp.name.trim() : 'B站收藏夹'; const list = (grp.mediaListResponse && Array.isArray(grp.mediaListResponse.list)) ? grp.mediaListResponse.list : []; for (const f of list) { if (!f || typeof f !== 'object') continue; const id = f.id !== undefined ? String(f.id).trim() : ''; const title = typeof f.title === 'string' ? f.title.trim() : ''; if (!id || !/^\\d+$/.test(id) || !title || seen[id]) continue; seen[id] = 1; const author = f.upper && typeof f.upper.name === 'string' && f.upper.name.trim() ? f.upper.name.trim() : undefined; const intro = typeof f.intro === 'string' ? f.intro.trim() : ''; const count = (typeof f.media_count === 'number' && isFinite(f.media_count)) ? Math.trunc(f.media_count) : undefined; const body = [grpName, count !== undefined ? ('共 ' + count + ' 条内容') : '', intro].filter(Boolean).join('\\n') || title; const url = 'https://www.bilibili.com/medialist/detail/ml' + id; out.push({ id, title, body, author, count, media: toMedia(f.cover), ctime: toISO(f.ctime), url }); if (out.length >= 60) break; } if (out.length >= 60) break; } return out; })()"
+    },
+    "runGate": {
+      "expr": "vars.items.length > 0 ? [1] : []"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.runGate"
+      },
+      "as": "g",
+      "emit": [
+        {
+          "type": "collectionRun",
+          "collection": {
+            "model": "space",
+            "id": {
+              "expr": "'fav-folders'"
+            }
+          },
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "pageContext": {
+            "kind": "profile",
+            "subject": {
+              "model": "space",
+              "id": {
+                "expr": "'fav-folders'"
+              }
+            },
+            "title": "B站收藏夹"
+          }
+        }
+      ]
+    },
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "collection",
+          "id": {
+            "expr": "it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "complete"
+            },
+            "authorName": {
+              "expr": "it.author"
+            },
+            "canonicalURL": {
+              "expr": "it.url"
+            },
+            "publishedAt": {
+              "expr": "it.ctime"
+            },
+            "media": {
+              "expr": "it.media"
+            },
+            "attribute.category": {
+              "expr": "'B站收藏夹'"
+            },
+            "attribute.itemCount": {
+              "expr": "it.count"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "collection",
+            "id": {
+              "expr": "it.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ]
+}

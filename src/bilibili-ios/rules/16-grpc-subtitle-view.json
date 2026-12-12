@@ -1,0 +1,73 @@
+{
+  "id": "grpc-subtitle-view",
+  "match": {
+    "input": "http.canonical",
+    "hosts": [
+      "grpc.biliapi.net",
+      "app.bilibili.com"
+    ],
+    "method": "POST",
+    "path": "/bilibili.subtitle.Subtitle/SubtitleView",
+    "status": [
+      200
+    ],
+    "requestCodec": {
+      "byteStages": [
+        {
+          "id": "framing.grpc"
+        }
+      ],
+      "structuredDecoder": {
+        "id": "protobuf.wire"
+      }
+    },
+    "allowedRequestProtobufFields": [
+      1,
+      2
+    ],
+    "responseCodec": {
+      "byteStages": [
+        {
+          "id": "framing.grpc"
+        }
+      ],
+      "structuredDecoder": {
+        "id": "protobuf.wire"
+      }
+    }
+  },
+  "vars": {
+    "links": {
+      "expr": "(() => { const req = input.request && input.request.json; const res = input.response && input.response.json; if (!req || !res) return []; const aid = req['1'] !== undefined ? String(req['1']).trim() : ''; if (!/^\\d+$/.test(aid)) return []; const toArr = (x) => Array.isArray(x) ? x : (x && typeof x === 'object' ? [x] : []); const cutU8 = (s, max) => { let b = 0, i = 0; while (i < s.length) { const c = s.charCodeAt(i); const step = (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) ? 2 : 1; const add = step === 2 ? 4 : (c < 0x80 ? 1 : (c < 0x800 ? 2 : 3)); if (b + add > max) break; b += add; i += step; } return s.slice(0, i).trim() || undefined; }; const rawTracks = toArr(res['1'] && res['1']['3']); const out = [], seen = Object.create(null); for (const t of rawTracks) { if (!t || typeof t !== 'object') continue; const url = typeof t['5'] === 'string' ? t['5'].trim() : ''; if (!url || !(url.startsWith('https://') || url.startsWith('http://') || url.startsWith('//'))) continue; const key = url.replace(/^https?:/i, '').split('?')[0]; if (seen[key]) continue; seen[key] = 1; const lan = typeof t['3'] === 'string' && t['3'].trim() ? cutU8(t['3'].trim(), 32) : undefined; const rawLabel = (typeof t['4'] === 'string' && t['4'].trim()) ? t['4'].trim() : (typeof t['8'] === 'string' && t['8'].trim() ? t['8'].trim() : undefined); const label = rawLabel ? cutU8(rawLabel, 64) : undefined; out.push({ aid, url, lan, label }); if (out.length >= 32) break; } return out; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.links"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "resourceLink",
+          "target": {
+            "model": "post",
+            "id": {
+              "expr": "'av:' + it.aid"
+            }
+          },
+          "url": {
+            "expr": "it.url"
+          },
+          "kind": "subtitle",
+          "language": {
+            "expr": "it.lan"
+          },
+          "label": {
+            "expr": "it.label"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -2,7 +2,10 @@
   "id": "grpc-view-relates",
   "match": {
     "input": "http.canonical",
-    "host": "grpc.biliapi.net",
+    "hosts": [
+      "grpc.biliapi.net",
+      "app.bilibili.com"
+    ],
     "method": "POST",
     "path": "/bilibili.app.viewunite.v1.View/RelatesFeed",
     "status": [

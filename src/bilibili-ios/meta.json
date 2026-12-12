@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "bilibili-ios",
   "name": "哔哩哔哩",
-  "revision": 10,
+  "revision": 11,
   "sourceNamespace": "bilibili",
   "surface": "ios_app",
   "surfaces": [
@@ -25,13 +25,17 @@
     "post": {
       "kind": "core.post",
       "idPrefix": "bilibili:",
-      "version": 4,
+      "version": 5,
       "fields": {
         "attribute.category": {
           "kind": "text"
         },
         "attribute.duration": {
           "kind": "text"
+        },
+        "attribute.watchedProgress": {
+          "kind": "text",
+          "label": "观看进度"
         },
         "attribute.views": {
           "kind": "number"
@@ -94,16 +98,32 @@
     "detail": {
       "kind": "bilibili.detail",
       "idPrefix": "detail:"
+    },
+    "collection": {
+      "kind": "core.collection",
+      "idPrefix": "bili-fav:",
+      "version": 1,
+      "fields": {
+        "attribute.category": {
+          "kind": "text"
+        },
+        "attribute.itemCount": {
+          "kind": "number",
+          "label": "内容数"
+        }
+      }
     }
   },
   "registry": {
     "category": "video",
-    "summary": "哔哩哔哩原生 App 无损采集（JSON + gRPC/Protobuf）：首页推荐、全站搜索、UP 主主页与动态流、视频相关推荐与评论区（含楼中楼）",
+    "summary": "哔哩哔哩原生 App 无损采集（JSON + 双域名 gRPC/Protobuf）：首页推荐、全站搜索、观看历史、收藏夹、UP 主主页与动态流、视频详情/连播推荐、被动字幕与弹幕、评论区（含楼中楼）与点赞行为",
     "capabilities": [
       "post",
       "comment",
       "searchQuery",
-      "media"
+      "media",
+      "actionEvent",
+      "transcript"
     ],
     "status": "active"
   }

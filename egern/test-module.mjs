@@ -80,6 +80,11 @@ assert.ok(!new RegExp(response.match).test("https://edith.xiaohongshu.com/api/sn
   "Must NOT intercept uncaptured XHS write endpoints with http_response body_required");
 assert.ok(!new RegExp(response.match).test("https://mp.weixin.qq.com/s?__biz=123"));
 assert.ok(!new RegExp(response.match).test("https://example.com/api/sns/v6/homefeed"));
+// Subtitle CDN matches both http:// and https:// without widening other hosts to plain HTTP
+assert.ok(new RegExp(response.match).test("http://aisubtitle.hdslb.com/bfs/ai_subtitle/prod/abc123?auth_key=1"));
+assert.ok(new RegExp(response.match).test("https://aisubtitle.hdslb.com/bfs/ai_subtitle/prod/abc123?auth_key=1"));
+assert.ok(!new RegExp(response.match).test("http://rec.xiaohongshu.com/api/sns/v6/homefeed"),
+  "Non-subtitle endpoints must stay strictly https://");
 assert.equal(request.script_url, response.script_url);
 assert.equal(request.body_required, true);
 assert.equal(response.body_required, true);

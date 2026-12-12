@@ -152,20 +152,17 @@ function regexForPathTemplate(template) {
 function derivedResponseMode(match) {
   const codec = match?.responseCodec;
   if (!codec || typeof codec !== "object") return undefined;
-  const pipeline = Array.isArray(codec.pipeline) ? codec.pipeline : [];
-  if (pipeline.length === 0) return undefined;
-  const types = pipeline.map((s) => String(s?.type || "").toLowerCase());
-  const hasBinary = types.some((t) =>
-    t.startsWith("grpc.") || t.startsWith("protobuf.") || t.startsWith("crypto.") || t.startsWith("dianping.") || t === "compression.gzip"
-  );
-  if (hasBinary) return "binary";
-  const hasText = types.some((t) => t.startsWith("sse.") || t.startsWith("html.") || t === "text");
-  return hasText ? "text" : undefined;
+  if (Array.isArray(codec.byteStages) && codec.byteStages.length > 0) return "binary";
+  const decoderID = String(codec.structuredDecoder?.id || "json").toLowerCase();
+  if (decoderID === "dianping.nvobject" || decoderID === "protobuf.wire") return "binary";
+  if (codec.streamFramer || decoderID === "html.embeddedjson") return "text";
+  if (decoderID !== "json" && decoderID !== "form.urlencoded") return "binary";
+  return undefined;
 }
 
 function extractEndpoints(artifacts) {
   const out = [];
-  const seen = new Set();
+  const seen = new Map();
   for (const pkg of artifacts) {
     for (const r of pkg.rules || []) {
       const m = r?.match || {};
@@ -197,14 +194,32 @@ function extractEndpoints(artifacts) {
         ? m.queryExists.filter((x) => typeof x === "string" && x.length > 0)
         : undefined;
       const responseMode = derivedResponseMode(m);
+      const allowedRequestProtobufFields =
+        m.requestCodec?.structuredDecoder?.id === "protobuf.wire" &&
+        Array.isArray(m.allowedRequestProtobufFields) &&
+        m.allowedRequestProtobufFields.length > 0
+          ? [...new Set(m.allowedRequestProtobufFields.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 536870911))].sort((a, b) => a - b)
+          : undefined;
+      const allowedRequestFields =
+        Array.isArray(m.allowedRequestFields) && m.allowedRequestFields.length > 0
+          ? [...new Set(m.allowedRequestFields.filter((x) => typeof x === "string" && /^[A-Za-z0-9_.-]{1,128}$/.test(x) && !x.startsWith(".") && !x.endsWith(".") && !x.includes("..")))].sort()
+          : undefined;
       const qeKey = queryEquals
         ? Object.keys(queryEquals).sort().map((k) => `${k}=${queryEquals[k]}`).join("&")
         : "";
       const qxKey = queryExists ? [...queryExists].sort().join(",") : "";
       for (const host of hosts) {
         const key = `${method}|${host}|${p || ""}|${pathTemplate || ""}|${pathPrefix || ""}|${statuses.join(",")}|${qeKey}|${qxKey}|${responseMode || "json"}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
+        if (seen.has(key)) {
+          const existing = seen.get(key);
+          if (allowedRequestProtobufFields?.length) {
+            existing.allowedRequestProtobufFields = [...new Set([...(existing.allowedRequestProtobufFields || []), ...allowedRequestProtobufFields])].sort((a, b) => a - b);
+          }
+          if (allowedRequestFields?.length) {
+            existing.allowedRequestFields = [...new Set([...(existing.allowedRequestFields || []), ...allowedRequestFields])].sort();
+          }
+          continue;
+        }
         const ep = { host, method, statuses };
         if (p) ep.path = p;
         if (pathPrefix) ep.pathPrefix = pathPrefix;
@@ -212,6 +227,9 @@ function extractEndpoints(artifacts) {
         if (queryEquals) ep.queryEquals = queryEquals;
         if (queryExists) ep.queryExists = queryExists;
         if (responseMode) ep.responseMode = responseMode;
+        if (allowedRequestProtobufFields?.length) ep.allowedRequestProtobufFields = allowedRequestProtobufFields;
+        if (allowedRequestFields?.length) ep.allowedRequestFields = allowedRequestFields;
+        seen.set(key, ep);
         out.push(ep);
       }
     }
@@ -343,13 +361,21 @@ function buildEgernModuleYAML(artifacts, rawBase) {
     }
     byHost.get(ep.host).add(pathPattern);
   }
-  const exactEndpointAlternatives = [];
+  const HTTP_ALLOWED_HOSTS = new Set(["aisubtitle.hdslb.com"]);
+  const httpsAlternatives = [];
+  const httpOrHttpsAlternatives = [];
   for (const [host, paths] of byHost.entries()) {
-    const hostPat = `${regexForHostSelector(host)}(?::443)?`;
     const list = [...paths];
-    exactEndpointAlternatives.push(list.length === 1 ? `${hostPat}${list[0]}` : `${hostPat}(?:${list.join("|")})`);
+    const pathClause = list.length === 1 ? list[0] : `(?:${list.join("|")})`;
+    if (HTTP_ALLOWED_HOSTS.has(host)) {
+      httpOrHttpsAlternatives.push(`${regexForHostSelector(host)}(?::(?:80|443))?${pathClause}`);
+    } else {
+      httpsAlternatives.push(`${regexForHostSelector(host)}(?::443)?${pathClause}`);
+    }
   }
-  const responseMatchRegex = `^https://(${exactEndpointAlternatives.join("|")})(\\?.*)?$`;
+  const responseMatchRegex = httpOrHttpsAlternatives.length > 0
+    ? `^(?:https://(${httpsAlternatives.join("|")})|https?://(${httpOrHttpsAlternatives.join("|")}))(\\?.*)?$`
+    : `^https://(${httpsAlternatives.join("|")})(\\?.*)?$`;
 
   const escapedCaptureHosts = captureHosts.map(regexForHostSelector).join("|");
   const altSvcMatchRegex = `^https://(${escapedCaptureHosts})(?::443)?/.*`;

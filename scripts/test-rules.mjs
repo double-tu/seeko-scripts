@@ -72,6 +72,21 @@ function collectEntityEmits(node, ruleId, out = []) {
   return out;
 }
 
+function collectEmitsByType(node, ruleId, targetType, out = []) {
+  if (!node || typeof node !== "object") return out;
+  if (node.type === targetType) {
+    out.push({ ruleId, emit: node });
+  }
+  for (const value of Object.values(node)) {
+    if (Array.isArray(value)) {
+      for (const item of value) collectEmitsByType(item, ruleId, targetType, out);
+    } else if (value && typeof value === "object") {
+      collectEmitsByType(value, ruleId, targetType, out);
+    }
+  }
+  return out;
+}
+
 // 1. Ensure compiled rules/*.json, registry/index.json, and registry/schema-lock.json match modular src/
 execFileSync(process.execPath, [path.join(__dirname, "build-rules.mjs"), "--check"], {
   stdio: "inherit",
@@ -209,6 +224,49 @@ for (const entry of registry.packages) {
   const emittedPrefixesByModel = new Map();
   const allEntityEmits = [];
   for (const rule of pkg.rules) {
+    if (rule.match && rule.match.allowedRequestProtobufFields !== undefined) {
+      const fields = rule.match.allowedRequestProtobufFields;
+      assert.ok(
+        Array.isArray(fields) && fields.length > 0 && fields.length <= 32,
+        `${entry.id}/${rule.id} allowedRequestProtobufFields must be a non-empty array of <= 32 field numbers`
+      );
+      assert.equal(
+        rule.match.requestCodec?.structuredDecoder?.id,
+        "protobuf.wire",
+        `${entry.id}/${rule.id} allowedRequestProtobufFields requires requestCodec.structuredDecoder.id === "protobuf.wire"`
+      );
+      const seenFields = new Set();
+      for (const f of fields) {
+        assert.ok(
+          Number.isInteger(f) && f >= 1 && f <= 536870911 && !seenFields.has(f),
+          `${entry.id}/${rule.id} invalid or duplicate allowedRequestProtobufFields entry: ${f}`
+        );
+        seenFields.add(f);
+      }
+    }
+    if (rule.match && rule.match.allowedRequestFields !== undefined) {
+      const fields = rule.match.allowedRequestFields;
+      assert.ok(
+        Array.isArray(fields) && fields.length > 0 && fields.length <= 32,
+        `${entry.id}/${rule.id} allowedRequestFields must be a non-empty array of <= 32 field paths`
+      );
+      const seenPaths = new Set();
+      for (const fp of fields) {
+        assert.ok(
+          typeof fp === "string" &&
+            fp.length >= 1 &&
+            fp.length <= 128 &&
+            /^[A-Za-z0-9_.-]+$/.test(fp) &&
+            !fp.startsWith(".") &&
+            !fp.endsWith(".") &&
+            !fp.includes("..") &&
+            !fp.split(".").some((seg) => seg === "__proto__" || seg === "prototype" || seg === "constructor") &&
+            !seenPaths.has(fp),
+          `${entry.id}/${rule.id} invalid or duplicate allowedRequestFields entry: ${fp}`
+        );
+        seenPaths.add(fp);
+      }
+    }
     const varsObj = rule.vars || {};
     const ruleVarsExprs = Object.entries(varsObj).map(([k, v]) => [k, v?.expr || ""]);
     for (const [varName, varExpr] of ruleVarsExprs) {
@@ -301,6 +359,40 @@ for (const entry of registry.packages) {
         );
       }
     }
+    const ALLOWED_SUPP_KEYS = new Set(["type", "target", "textID", "role", "text", "startMs", "endMs", "language"]);
+    const ALLOWED_SUPP_ROLES = new Set(["transcript", "danmaku_window", "ai_summary", "summary", "detail"]);
+    for (const { emit } of collectEmitsByType(rule, rule.id, "supplementalText")) {
+      for (const k of Object.keys(emit)) {
+        assert.ok(ALLOWED_SUPP_KEYS.has(k), `${entry.id}/${rule.id} supplementalText has unsupported key "${k}"`);
+      }
+      assert.ok(emit.target && typeof emit.target === "object", `${entry.id}/${rule.id} supplementalText must declare target`);
+      if (typeof emit.target.model === "string") {
+        assert.ok(pkg.models?.[emit.target.model], `${entry.id}/${rule.id} supplementalText target references unknown model "${emit.target.model}"`);
+      }
+      assert.ok(emit.textID !== undefined, `${entry.id}/${rule.id} supplementalText must declare textID`);
+      assert.ok(emit.text !== undefined, `${entry.id}/${rule.id} supplementalText must declare text`);
+      assert.ok(emit.role !== undefined, `${entry.id}/${rule.id} supplementalText must declare role`);
+      if (typeof emit.role === "string") {
+        assert.notEqual(emit.role, "recognized_text", `${entry.id}/${rule.id} supplementalText must never emit role="recognized_text" (OCR-only)`);
+        assert.ok(ALLOWED_SUPP_ROLES.has(emit.role), `${entry.id}/${rule.id} supplementalText has invalid role "${emit.role}"`);
+      } else if (typeof emit.role?.expr === "string") {
+        assert.ok(!/['"]recognized_text['"]/.test(emit.role.expr), `${entry.id}/${rule.id} supplementalText role.expr must not reference 'recognized_text'`);
+      }
+    }
+    const ALLOWED_LINK_KEYS = new Set(["type", "target", "url", "host", "path", "queryKeys", "kind", "language", "label"]);
+    for (const { emit } of collectEmitsByType(rule, rule.id, "resourceLink")) {
+      for (const k of Object.keys(emit)) {
+        assert.ok(ALLOWED_LINK_KEYS.has(k), `${entry.id}/${rule.id} resourceLink has unsupported key "${k}"`);
+      }
+      assert.ok(emit.target && typeof emit.target === "object", `${entry.id}/${rule.id} resourceLink must declare target`);
+      if (typeof emit.target.model === "string") {
+        assert.ok(pkg.models?.[emit.target.model], `${entry.id}/${rule.id} resourceLink target references unknown model "${emit.target.model}"`);
+      }
+      assert.ok(emit.kind !== undefined, `${entry.id}/${rule.id} resourceLink must declare kind`);
+      const hasUrl = emit.url !== undefined;
+      const hasHostPath = emit.host !== undefined && emit.path !== undefined;
+      assert.ok(hasUrl !== hasHostPath, `${entry.id}/${rule.id} resourceLink must declare either url or host+path`);
+    }
   }
   for (const { ruleId, emit } of allEntityEmits) {
     if (!emit.parent) continue;
@@ -329,7 +421,11 @@ if (fs.existsSync(fixturesRoot)) {
     for (const tc of smoke.cases) {
       const rule = pkg.rules.find((r) => r.id === tc.ruleId);
       assert.ok(rule, `Missing rule ${tc.ruleId} for fixture case ${tc.name}`);
-      assert.equal(rule.match.host, tc.request.host);
+      if (rule.match.host) {
+        assert.equal(rule.match.host, tc.request.host);
+      } else if (Array.isArray(rule.match.hosts)) {
+        assert.ok(rule.match.hosts.includes(tc.request.host), `${tc.name}: host mismatch`);
+      }
       if (rule.match.path) {
         assert.equal(rule.match.path, tc.request.path);
       } else if (rule.match.pathPrefix) {

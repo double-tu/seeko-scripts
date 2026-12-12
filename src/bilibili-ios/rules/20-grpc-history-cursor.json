@@ -1,0 +1,128 @@
+{
+  "id": "grpc-history-cursor",
+  "match": {
+    "input": "http.canonical",
+    "hosts": [
+      "grpc.biliapi.net",
+      "app.bilibili.com"
+    ],
+    "method": "POST",
+    "path": "/bilibili.app.interface.v1.History/CursorV2",
+    "status": [
+      200
+    ],
+    "responseCodec": {
+      "byteStages": [
+        {
+          "id": "framing.grpc"
+        }
+      ],
+      "structuredDecoder": {
+        "id": "protobuf.wire"
+      }
+    }
+  },
+  "vars": {
+    "items": {
+      "expr": "(() => { const toArr = (x) => Array.isArray(x) ? x : (x && typeof x === 'object' ? [x] : []); const toInt = (v) => (typeof v === 'number' && isFinite(v)) ? Math.trunc(v) : undefined; const toDur = (sec) => { if (typeof sec !== 'number' || !isFinite(sec) || sec <= 0) return undefined; const h = Math.floor(sec / 3600); const m = Math.floor((sec % 3600) / 60); const s = Math.floor(sec % 60); const p2 = n => (n < 10 ? '0' : '') + n; return h > 0 ? (h + ':' + p2(m) + ':' + p2(s)) : (m + ':' + p2(s)); }; const toMedia = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('?')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); if (!u.startsWith('https://')) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || 'cover'; return [{ id, kind: 'image', role: 'cover', url: u }]; }; const list = toArr(input.response && input.response.json && input.response.json['1']); const out = [], seen = {}; for (const row of list) { if (!row || typeof row !== 'object') continue; if (row['11'] !== 'archive') continue; const id = row['9'] !== undefined ? String(row['9']).trim() : (row['10'] !== undefined ? String(row['10']).trim() : ''); const title = typeof row['6'] === 'string' ? row['6'].trim() : ''; if (!id || !/^\\d+$/.test(id) || !title || seen[id]) continue; seen[id] = 1; const ugc = (row['1'] && typeof row['1'] === 'object') ? row['1'] : {}; const author = typeof ugc['4'] === 'string' && ugc['4'].trim() ? ugc['4'].trim() : undefined; const authorUserID = ugc['5'] !== undefined ? String(ugc['5']).trim() : undefined; const bvid = typeof ugc['11'] === 'string' && ugc['11'].trim() ? ugc['11'].trim() : undefined; const views = toInt(ugc['15']); const durSec = toInt(ugc['3']); const rawProg = ugc['2']; const rawProgStr = (rawProg !== undefined && rawProg !== null) ? String(rawProg).trim() : ''; const isFinished = rawProg === -1 || rawProgStr === '-1' || rawProgStr === '18446744073709551615'; const progSec = isFinished ? -1 : toInt(rawProg); const duration = toDur(durSec); let watchedProgress; if (isFinished) { watchedProgress = '已看完'; } else if (progSec !== undefined && progSec > 0 && durSec !== undefined && durSec > 0) { watchedProgress = toDur(progSec) + '/' + toDur(durSec) + ' (' + Math.min(100, Math.round(progSec * 100 / durSec)) + '%)'; } else if (progSec !== undefined && progSec > 0) { watchedProgress = toDur(progSec); } const body = [bvid || '', watchedProgress ? ('观看进度 ' + watchedProgress) : '', duration ? ('时长 ' + duration) : '', views !== undefined ? ('播放 ' + views) : ''].filter(Boolean).join(' · ') || title; const url = bvid ? ('https://www.bilibili.com/video/' + bvid) : ('https://www.bilibili.com/video/av' + id); out.push({ id, title, body, author, authorUserID: authorUserID || undefined, duration, watchedProgress, views, media: toMedia(ugc['1']), url }); if (out.length >= 60) break; } return out; })()"
+    },
+    "runGate": {
+      "expr": "vars.items.length > 0 ? [1] : []"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.runGate"
+      },
+      "as": "g",
+      "emit": [
+        {
+          "type": "collectionRun",
+          "collection": {
+            "model": "space",
+            "id": {
+              "expr": "'history'"
+            }
+          },
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "pageContext": {
+            "kind": "profile",
+            "subject": {
+              "model": "space",
+              "id": {
+                "expr": "'history'"
+              }
+            },
+            "title": "B站观看历史"
+          }
+        }
+      ]
+    },
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'av:' + it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "preview"
+            },
+            "authorName": {
+              "expr": "it.author"
+            },
+            "canonicalURL": {
+              "expr": "it.url"
+            },
+            "media": {
+              "expr": "it.media"
+            },
+            "attribute.category": {
+              "expr": "'B站观看历史'"
+            },
+            "attribute.duration": {
+              "expr": "it.duration"
+            },
+            "attribute.watchedProgress": {
+              "expr": "it.watchedProgress"
+            },
+            "attribute.views": {
+              "expr": "it.views"
+            },
+            "attribute.authorUserID": {
+              "expr": "it.authorUserID"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'av:' + it.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ]
+}

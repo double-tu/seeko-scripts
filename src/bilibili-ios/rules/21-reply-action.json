@@ -1,0 +1,53 @@
+{
+  "id": "reply-action",
+  "match": {
+    "input": "http.canonical",
+    "host": "api.bilibili.com",
+    "method": "POST",
+    "path": "/x/v2/reply/action",
+    "status": [
+      200
+    ],
+    "allowedRequestFields": [
+      "rpid",
+      "oid",
+      "type",
+      "action"
+    ]
+  },
+  "vars": {
+    "events": {
+      "expr": "(() => { const res = input.response && input.response.json; if (!res || res.code !== 0) return []; const f = (input.request && input.request.form && typeof input.request.form === 'object') ? input.request.form : ((input.request && input.request.query) || {}); const rpid = f.rpid !== undefined ? String(f.rpid).trim() : ''; const act = f.action !== undefined ? String(f.action).trim() : ''; if (!/^\\d+$/.test(rpid) || (act !== '1' && act !== '0')) return []; const oid = (f.oid !== undefined && /^\\d+$/.test(String(f.oid).trim())) ? String(f.oid).trim() : undefined; const rtype = Number(f.type || 1); const parentId = oid ? (((rtype === 11 || rtype === 17) ? 'dyn:' : (rtype === 12 ? 'opus:' : 'av:')) + oid) : undefined; return [{ rpid, polarity: act === '1' ? 'apply' : 'revert', parentId }]; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.events"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "actionEvent",
+          "action": "like",
+          "polarity": {
+            "expr": "it.polarity"
+          },
+          "outcome": "confirmed",
+          "target": {
+            "model": "comment",
+            "id": {
+              "expr": "it.rpid"
+            }
+          },
+          "parent": {
+            "model": "post",
+            "id": {
+              "expr": "it.parentId"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

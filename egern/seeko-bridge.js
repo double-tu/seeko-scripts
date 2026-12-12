@@ -426,26 +426,43 @@ async function handleCaptureResponse(ctx, parsed) {
   const status = Number(ctx.response.status || 0);
   const endpoints = readEffectiveEndpoints(ctx.storage, env);
 
-  const matchedRule = findMatchingEndpoint(endpoints, method, parsed.host, parsed.path, status, parsed.query);
-  if (!matchedRule) {
+  const matchedRules = findMatchingEndpoints(endpoints, method, parsed.host, parsed.path, status, parsed.query);
+  if (matchedRules.length === 0) {
     return;
   }
 
-  const responseMode = resolveResponseMode(matchedRule);
   const rawContentType = getHeader(ctx.response.headers, "content-type");
   const contentType = rawContentType.toLowerCase();
   const mimeType = contentType ? contentType.split(";")[0].trim() : "";
+  const isJsonContentType = !contentType || contentType.includes("json") || contentType.includes("text/plain");
+  const matchedModes = new Set(matchedRules.map(resolveResponseMode));
 
-  if (responseMode === "json" && contentType && !contentType.includes("json") && !contentType.includes("text/plain")) {
+  let responseMode = null;
+  if (matchedModes.has("binary") && !isJsonContentType) {
+    responseMode = "binary";
+  } else if (matchedModes.has("text") && (mimeType.includes("event-stream") || !isJsonContentType || !matchedModes.has("json"))) {
+    responseMode = "text";
+  } else if (matchedModes.has("json") && isJsonContentType) {
+    responseMode = "json";
+  } else if (matchedModes.has("binary")) {
+    responseMode = "binary";
+  } else if (matchedModes.has("text")) {
+    responseMode = "text";
+  } else {
     return;
   }
+
+  const effectiveRules = matchedRules.filter((r) => {
+    const m = resolveResponseMode(r);
+    return responseMode === "json" ? true : m === responseMode;
+  });
 
   const limits = readLimits(env);
   const isComments = parsed.path === "/api/sns/v5/note/comment/list" || parsed.path === "/api/sns/v3/note/comment/sub_comments";
   const isSSEHint = responseMode === "text" && (
     mimeType.includes("event-stream") ||
     parsed.path.toLowerCase().includes("sse") ||
-    matchedRule.streamFramer === "sse.events"
+    effectiveRules.some((r) => r.streamFramer === "sse.events")
   );
   // Allow 4x maxEntryBytes raw pre-split budget for `text` responses (same as JSON) so
   // SSE endpoints whose path/content-type omit "sse"/"event-stream" (e.g. Taobao MTOP detail)
@@ -535,15 +552,50 @@ async function handleCaptureResponse(ctx, parsed) {
   }
 
   // Capture bounded sanitized POST/PUT/PATCH body (JSON, form-urlencoded, and gRPC/protobuf) for action & query rules.
+  // Resolve request-body allowlists across all matching endpoints so capture never depends on rule order.
   // Guarded independently so an unreadable/consumed request stream in `http_response` never drops the response.
   if (method === "POST" || method === "PUT" || method === "PATCH") {
     try {
       const reqType = getHeader(ctx.request.headers, "content-type").toLowerCase();
       const reqMime = reqType ? reqType.split(";")[0].trim() : "";
+      const hasExplicitFieldAllowlist = effectiveRules.some((r) => r.allowedRequestFields !== undefined);
+      const resolvedAllowedFields = (() => {
+        if (!hasExplicitFieldAllowlist) return null;
+        const merged = new Set();
+        for (const r of effectiveRules) {
+          if (Array.isArray(r.allowedRequestFields)) {
+            for (const fp of r.allowedRequestFields) {
+              if (typeof fp === "string" && fp.length > 0) merged.add(fp);
+            }
+          }
+        }
+        const list = [...merged].sort();
+        return list.length > 0 && list.length <= 128 ? list : [];
+      })();
+      const resolvedAllowedProtoFields = (() => {
+        const merged = new Set();
+        for (const r of effectiveRules) {
+          if (Array.isArray(r.allowedRequestProtobufFields)) {
+            for (const n of r.allowedRequestProtobufFields) {
+              if (typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 536870911) merged.add(n);
+            }
+          }
+        }
+        const list = [...merged].sort((a, b) => a - b);
+        return list.length > 0 && list.length <= 128 ? list : null;
+      })();
+
       if (reqType.includes("application/json")) {
         const reqText = await readRequestText(ctx.request);
         if (reqText && utf8ByteLength(reqText) <= 16_384) {
-          const sanitizedJson = sanitizeJsonBody(reqText);
+          let sanitizedJson = null;
+          if (resolvedAllowedFields !== null) {
+            if (resolvedAllowedFields.length > 0) {
+              sanitizedJson = filterJsonByAllowedFields(reqText, resolvedAllowedFields);
+            }
+          } else {
+            sanitizedJson = sanitizeJsonBody(reqText);
+          }
           if (sanitizedJson) {
             requestObj.postData = {
               mimeType: "application/json",
@@ -554,7 +606,14 @@ async function handleCaptureResponse(ctx, parsed) {
       } else if (reqType.includes("application/x-www-form-urlencoded")) {
         const reqText = await readRequestText(ctx.request);
         if (reqText && utf8ByteLength(reqText) <= 16_384) {
-          const sanitizedForm = sanitizeFormBody(reqText);
+          let sanitizedForm = null;
+          if (resolvedAllowedFields !== null) {
+            if (resolvedAllowedFields.length > 0) {
+              sanitizedForm = filterFormByAllowedFields(reqText, resolvedAllowedFields);
+            }
+          } else {
+            sanitizedForm = sanitizeFormBody(reqText);
+          }
           if (sanitizedForm) {
             requestObj.postData = {
               mimeType: "application/x-www-form-urlencoded",
@@ -567,13 +626,21 @@ async function handleCaptureResponse(ctx, parsed) {
         reqMime === "application/x-protobuf" ||
         reqMime === "application/protobuf"
       ) {
-        const reqBytes = await readResponseBytes(ctx.request);
-        if (reqBytes && reqBytes.length > 0 && reqBytes.length <= 16_384) {
-          requestObj.postData = {
-            mimeType: reqMime,
-            encoding: "base64",
-            text: encodeBase64Bytes(reqBytes),
-          };
+        // Fail closed: omit protobuf/gRPC request bodies unless a matching endpoint explicitly declares
+        // `allowedRequestProtobufFields`, and strip all non-allowlisted wire fields before bridge storage.
+        if (resolvedAllowedProtoFields) {
+          const reqBytes = await readResponseBytes(ctx.request);
+          if (reqBytes && reqBytes.length > 0 && reqBytes.length <= 16_384) {
+            const isGRPCFramed = reqMime.startsWith("application/grpc");
+            const filteredBytes = await filterProtobufRequestBytes(reqBytes, isGRPCFramed, resolvedAllowedProtoFields);
+            if (filteredBytes && filteredBytes.length > 0) {
+              requestObj.postData = {
+                mimeType: reqMime,
+                encoding: "base64",
+                text: encodeBase64Bytes(filteredBytes),
+              };
+            }
+          }
         }
       }
     } catch (_reqErr) {
@@ -760,6 +827,32 @@ function sanitizeEndpointRule(raw) {
   if (typeof raw.responseMode === "string" && raw.responseMode.trim().length > 0) {
     out.responseMode = raw.responseMode.trim().toLowerCase();
   }
+  if (raw.allowedRequestProtobufFields !== undefined) {
+    if (!Array.isArray(raw.allowedRequestProtobufFields) || raw.allowedRequestProtobufFields.length === 0 || raw.allowedRequestProtobufFields.length > 128) {
+      return null;
+    }
+    if (!raw.allowedRequestProtobufFields.every((x) => typeof x === "number" && Number.isInteger(x) && x >= 1 && x <= 536870911)) {
+      return null;
+    }
+    const pf = [...new Set(raw.allowedRequestProtobufFields)].sort((a, b) => a - b);
+    if (pf.length !== raw.allowedRequestProtobufFields.length) return null;
+    out.allowedRequestProtobufFields = pf;
+  }
+  if (raw.allowedRequestFields !== undefined) {
+    if (!Array.isArray(raw.allowedRequestFields) || raw.allowedRequestFields.length === 0 || raw.allowedRequestFields.length > 128) {
+      return null;
+    }
+    const rf = [...new Set(raw.allowedRequestFields.filter((x) =>
+      typeof x === "string" &&
+      /^[A-Za-z0-9_.-]{1,128}$/.test(x) &&
+      !x.startsWith(".") &&
+      !x.endsWith(".") &&
+      !x.includes("..") &&
+      !x.split(".").some((seg) => seg === "__proto__" || seg === "prototype" || seg === "constructor")
+    ))].sort();
+    if (rf.length !== raw.allowedRequestFields.length) return null;
+    out.allowedRequestFields = rf;
+  }
   return out;
 }
 
@@ -831,8 +924,9 @@ function normalizeExactPath(p) {
   return p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p;
 }
 
-function findMatchingEndpoint(endpoints, method, host, path, status, query = null) {
+function findMatchingEndpoints(endpoints, method, host, path, status, query = null) {
   const normalizedPath = normalizeExactPath(path);
+  const matches = [];
   for (const rule of endpoints) {
     if (!rule || typeof rule !== "object") continue;
     const ruleHost = String(rule.host || "").toLowerCase();
@@ -879,9 +973,9 @@ function findMatchingEndpoint(endpoints, method, host, path, status, query = nul
       if (!existsOk) continue;
     }
 
-    return rule;
+    matches.push(rule);
   }
-  return null;
+  return matches;
 }
 
 function sanitizeJsonValue(value, depth = 0) {
@@ -926,6 +1020,227 @@ function sanitizeFormBody(rawForm) {
     kept.push(pair);
   }
   return kept.join("&");
+}
+
+function filterFormByAllowedFields(rawForm, allowedFields) {
+  const allowed = new Set(allowedFields.filter((f) => typeof f === "string" && f.length > 0 && !f.includes(".")));
+  if (allowed.size === 0) return null;
+  const kept = [];
+  for (const pair of String(rawForm || "").split("&")) {
+    if (!pair) continue;
+    const idx = pair.indexOf("=");
+    const rawKey = idx >= 0 ? pair.slice(0, idx) : pair;
+    let decodedKey = rawKey;
+    try { decodedKey = decodeURIComponent(rawKey.replace(/\+/g, " ")); } catch (_) {}
+    if (!allowed.has(decodedKey) || isSensitiveParam(decodedKey)) continue;
+    kept.push(pair);
+  }
+  return kept.length > 0 ? kept.join("&") : null;
+}
+
+function filterJsonByAllowedFields(rawJson, allowedFields) {
+  let parsed;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch (_err) {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const out = {};
+  let keptAny = false;
+  for (const fieldPath of allowedFields) {
+    if (typeof fieldPath !== "string" || !fieldPath || fieldPath.length > 128) continue;
+    const segs = fieldPath.split(".");
+    if (segs.length === 0 || segs.length > 8) continue;
+    if (segs.some((s) => !s || s === "__proto__" || s === "prototype" || s === "constructor" || isSensitiveParam(s))) continue;
+    let cur = parsed;
+    let found = true;
+    for (const seg of segs) {
+      if (cur && typeof cur === "object" && !Array.isArray(cur) && Object.prototype.hasOwnProperty.call(cur, seg)) {
+        cur = cur[seg];
+      } else {
+        found = false;
+        break;
+      }
+    }
+    if (!found) continue;
+    const sanitizedLeaf = sanitizeJsonValue(cur, 0);
+    if (sanitizedLeaf === undefined) continue;
+    let target = out;
+    for (let i = 0; i < segs.length - 1; i++) {
+      const seg = segs[i];
+      if (!Object.prototype.hasOwnProperty.call(target, seg) || typeof target[seg] !== "object" || target[seg] === null || Array.isArray(target[seg])) {
+        target[seg] = {};
+      }
+      target = target[seg];
+    }
+    target[segs[segs.length - 1]] = sanitizedLeaf;
+    keptAny = true;
+  }
+  if (!keptAny) return null;
+  try {
+    return JSON.stringify(out);
+  } catch (_err) {
+    return null;
+  }
+}
+
+async function gunzipBoundedBytes(compressed, maxOutputBytes) {
+  if (!(compressed instanceof Uint8Array) || compressed.length < 10 || compressed[0] !== 0x1f || compressed[1] !== 0x8b) {
+    return null;
+  }
+  if (typeof DecompressionStream !== "function") return null;
+  let writer = null;
+  let reader = null;
+  let writeFailed = false;
+  let writePromise = null;
+  try {
+    const ds = new DecompressionStream("gzip");
+    writer = ds.writable.getWriter();
+    reader = ds.readable.getReader();
+    // Attach a rejection handler immediately so malformed/aborted gzip streams never leak unhandled rejections.
+    writePromise = writer.write(compressed).then(() => writer.close()).catch(() => {
+      writeFailed = true;
+    });
+    const chunks = [];
+    let total = 0;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value && value.length > 0) {
+        total += value.length;
+        if (total > maxOutputBytes) {
+          try { await reader.cancel(); } catch (_) {}
+          try { await writer.abort(); } catch (_) {}
+          await writePromise;
+          return null;
+        }
+        chunks.push(value);
+      }
+    }
+    await writePromise;
+    if (writeFailed || total === 0) return null;
+    const out = new Uint8Array(total);
+    let pos = 0;
+    for (const c of chunks) {
+      out.set(c, pos);
+      pos += c.length;
+    }
+    return out;
+  } catch (_err) {
+    if (reader) { try { await reader.cancel(); } catch (_) {} }
+    if (writer) { try { await writer.abort(); } catch (_) {} }
+    if (writePromise) { try { await writePromise; } catch (_) {} }
+    return null;
+  }
+}
+
+async function filterProtobufRequestBytes(bytes, isGRPCFramed, allowedFields) {
+  if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > 16_384) return null;
+  const allowed = new Set(
+    (Array.isArray(allowedFields) ? allowedFields : [])
+      .filter((n) => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 536870911)
+  );
+  if (allowed.size === 0 || allowed.size > 128) return null;
+
+  let protoBytes = bytes;
+  if (isGRPCFramed) {
+    if (bytes.length < 5) return null;
+    const compressedFlag = bytes[0];
+    if (compressedFlag !== 0 && compressedFlag !== 1) return null;
+    const frameLen = (((bytes[1] << 24) >>> 0) | (bytes[2] << 16) | (bytes[3] << 8) | bytes[4]) >>> 0;
+    if (frameLen === 0 || 5 + frameLen !== bytes.length) return null;
+    const framePayload = bytes.subarray(5);
+    if (compressedFlag === 1) {
+      const expanded = await gunzipBoundedBytes(framePayload, 16_384);
+      if (!expanded || expanded.length === 0) return null;
+      protoBytes = expanded;
+    } else {
+      protoBytes = framePayload;
+    }
+  }
+
+  let offset = 0;
+  const protoEnd = protoBytes.length;
+
+  // Strictly validate 32-bit unsigned varints for protobuf tags and length prefixes (at most 5 bytes, <= 0xffffffff).
+  function readUInt32Varint() {
+    let val = 0;
+    let mult = 1;
+    for (let i = 0; i < 5; i++) {
+      if (offset >= protoEnd) return null;
+      const b = protoBytes[offset++];
+      if (i === 4 && (b > 0x0f)) return null;
+      val += (b & 0x7f) * mult;
+      if ((b & 0x80) === 0) return val;
+      mult *= 128;
+    }
+    return null;
+  }
+
+  // Skip an arbitrary 64-bit scalar varint value (wire type 0, at most 10 bytes, 10th byte <= 1).
+  function skipScalarVarint() {
+    for (let i = 0; i < 10; i++) {
+      if (offset >= protoEnd) return false;
+      const b = protoBytes[offset++];
+      if (i === 9 && b > 1) return false;
+      if ((b & 0x80) === 0) return true;
+    }
+    return false;
+  }
+
+  const keptSlices = [];
+  let keptTotal = 0;
+  let fieldCount = 0;
+  while (offset < protoEnd) {
+    fieldCount += 1;
+    if (fieldCount > 256) return null;
+    const fieldStart = offset;
+    const tag = readUInt32Varint();
+    if (tag === null) return null;
+    const fieldNumber = Math.floor(tag / 8);
+    const wireType = tag & 7;
+    if (fieldNumber < 1 || fieldNumber > 536870911) return null;
+    if (wireType === 0) {
+      if (!skipScalarVarint()) return null;
+    } else if (wireType === 1) {
+      if (offset + 8 > protoEnd) return null;
+      offset += 8;
+    } else if (wireType === 2) {
+      const len = readUInt32Varint();
+      if (len === null || len < 0 || offset + len > protoEnd) return null;
+      // Protobuf request allowlists authorize numeric scalar identifiers (wire types 0/1/5) only;
+      // fail closed if an allowlisted field number carries opaque length-delimited data.
+      if (allowed.has(fieldNumber)) return null;
+      offset += len;
+    } else if (wireType === 5) {
+      if (offset + 4 > protoEnd) return null;
+      offset += 4;
+    } else {
+      return null;
+    }
+    if (allowed.has(fieldNumber)) {
+      const slice = protoBytes.subarray(fieldStart, offset);
+      keptSlices.push(slice);
+      keptTotal += slice.length;
+    }
+  }
+  if (keptTotal === 0 || keptTotal > 16_384 - (isGRPCFramed ? 5 : 0)) return null;
+  const out = new Uint8Array((isGRPCFramed ? 5 : 0) + keptTotal);
+  let pos = 0;
+  if (isGRPCFramed) {
+    out[0] = 0;
+    out[1] = (keptTotal >>> 24) & 0xff;
+    out[2] = (keptTotal >>> 16) & 0xff;
+    out[3] = (keptTotal >>> 8) & 0xff;
+    out[4] = keptTotal & 0xff;
+    pos = 5;
+  }
+  for (const s of keptSlices) {
+    out.set(s, pos);
+    pos += s.length;
+  }
+  return out;
 }
 
 function sanitizeUrl(parsed) {

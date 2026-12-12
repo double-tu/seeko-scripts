@@ -1,0 +1,47 @@
+{
+  "id": "cosmo-simple-action",
+  "match": {
+    "input": "http.canonical",
+    "host": "api.bilibili.com",
+    "method": "POST",
+    "path": "/x/community/cosmo/interface/simple_action",
+    "status": [
+      200
+    ],
+    "allowedRequestFields": [
+      "action",
+      "entity.type.biz",
+      "entity.object_id_str",
+      "entity.object_id"
+    ]
+  },
+  "vars": {
+    "events": {
+      "expr": "(() => { const res = input.response && input.response.json; if (!res || res.code !== 0) return []; const req = input.request && input.request.json; if (!req || typeof req !== 'object') return []; const ent = req.entity && typeof req.entity === 'object' ? req.entity : {}; const biz = ent.type && ent.type.biz; const oid = typeof ent.object_id_str === 'string' && ent.object_id_str.trim() ? ent.object_id_str.trim() : (typeof ent.object_id === 'number' && Number.isSafeInteger(ent.object_id) && ent.object_id > 0 ? String(ent.object_id) : ''); const act = req.action; if (biz !== 3 || !/^\\d+$/.test(oid) || (act !== 1 && act !== 2)) return []; return [{ id: 'opus:' + oid, polarity: act === 1 ? 'apply' : 'revert' }]; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.events"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "actionEvent",
+          "action": "like",
+          "polarity": {
+            "expr": "it.polarity"
+          },
+          "outcome": "confirmed",
+          "target": {
+            "model": "post",
+            "id": {
+              "expr": "it.id"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "id": "subtitle-body",
+  "match": {
+    "input": "http.canonical",
+    "host": "aisubtitle.hdslb.com",
+    "method": "GET",
+    "pathPrefix": "/bfs/",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "chunks": {
+      "expr": "(() => { const ls = (input.context && Array.isArray(input.context.linkedResources)) ? input.context.linkedResources : []; const isP = x => x && x.model === 'post' && typeof x.id === 'string' && x.id.length > 0; const sub = ls.filter(x => isP(x) && x.kind === 'subtitle'); const pool = sub.length ? sub : ls.filter(isP); const tgts = [], seen = Object.create(null); for (const lk of pool) { if (seen[lk.id]) continue; seen[lk.id] = 1; tgts.push(lk); if (tgts.length >= 16) break; } if (!tgts.length) return []; const j = input.response && input.response.json; const body = (j && Array.isArray(j.body)) ? j.body : []; if (!body.length) return []; const bLang = (typeof j.lang === 'string' && j.lang.trim()) ? j.lang.trim() : ''; const cLang = s => String(s || '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 24) || 'und'; const rp = String((input.endpoint && input.endpoint.path) || ''); let h1 = 0x811c9dc5, h2 = 0x9e3779b9; for (let i = 0; i < rp.length; i++) { const k = rp.charCodeAt(i); h1 = Math.imul(h1 ^ k, 0x01000193) >>> 0; h2 = Math.imul(h2 ^ (k + i), 0x85ebca6b) >>> 0; } const tk = h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0'); const p2 = n => (n < 10 ? '0' : '') + n; const fmt = sec => { const s = Math.max(0, Math.floor(sec)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60; return h > 0 ? (h + ':' + p2(m) + ':' + p2(r)) : (p2(m) + ':' + p2(r)); }; const u8 = s => { let b = 0; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); b += c < 0x80 ? 1 : c < 0x800 ? 2 : (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length ? (i++, 4) : 3); } return b; }; const cutU8 = (s, max) => { let b = 0, i = 0; while (i < s.length) { const c = s.charCodeAt(i); const st = (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) ? 2 : 1; const add = st === 2 ? 4 : (c < 0x80 ? 1 : (c < 0x800 ? 2 : 3)); if (b + add > max) break; b += add; i += st; } return s.slice(0, i).trim(); }; const wins = []; let lines = [], cl = 0, cb = 0, ws, we, pl = '', pe; const flush = () => { if (lines.length && wins.length < 64) { const tx = lines.join('\\n').trim(); if (tx) { const sMs = ws !== undefined ? Math.round(ws * 1000) : undefined; const eMs = we !== undefined ? Math.max(sMs || 0, Math.round(we * 1000)) : sMs; wins.push({ idx: wins.length, text: tx, bytes: u8(tx), startMs: sMs, endMs: eMs }); } } lines = []; cl = 0; cb = 0; ws = undefined; we = undefined; pl = ''; pe = undefined; }; for (const seg of body) { if (!seg || typeof seg !== 'object') continue; const rawC = typeof seg.content === 'string' ? seg.content.replace(/\\s+/g, ' ').trim() : ''; if (!rawC) continue; const c = cutU8(rawC, 8000); if (!c) continue; const f = (typeof seg.from === 'number' && isFinite(seg.from) && seg.from >= 0) ? seg.from : undefined; const t = (typeof seg.to === 'number' && isFinite(seg.to) && seg.to >= 0) ? seg.to : f; if (c === pl && lines.length > 0 && (f === undefined || pe === undefined || f <= pe + 0.5)) { if (t !== undefined) { pe = pe === undefined ? t : Math.max(pe, t); we = we === undefined ? t : Math.max(we, t); } continue; } const ln = f !== undefined ? ('[' + fmt(f) + '] ' + c) : c; const lnB = u8(ln); if (lines.length > 0 && (cb + lnB + 1 > 60000 || cl >= 1800 || (ws !== undefined && f !== undefined && (f - ws) >= 180))) { flush(); if (wins.length >= 64) break; } pl = c; pe = t; if (ws === undefined && f !== undefined) ws = f; if (t !== undefined) we = we === undefined ? t : Math.max(we, t); lines.push(ln); cl += ln.length + 1; cb += lnB + 1; } flush(); const out = []; let tb = 0; for (const w of wins) { for (const lk of tgts) { const lang = cLang(bLang || (typeof lk.language === 'string' ? lk.language.trim() : '')); const est = w.bytes + 256; if (out.length > 0 && tb + est > 320000) return out; out.push({ targetId: lk.id, textID: 'transcript:' + lang + ':' + tk + ':' + w.idx, text: w.text, startMs: w.startMs, endMs: w.endMs, lang }); tb += est; if (out.length >= 128) return out; } } return out; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.chunks"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "supplementalText",
+          "target": {
+            "model": "post",
+            "id": {
+              "expr": "it.targetId"
+            }
+          },
+          "textID": {
+            "expr": "it.textID"
+          },
+          "role": "transcript",
+          "text": {
+            "expr": "it.text"
+          },
+          "startMs": {
+            "expr": "it.startMs"
+          },
+          "endMs": {
+            "expr": "it.endMs"
+          },
+          "language": {
+            "expr": "it.lang"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -464,7 +464,7 @@ async function runTests() {
     BRIDGE_TOKEN: token,
     ENDPOINTS_JSON: JSON.stringify([
       { host: "m.ctrip.com", method: "POST", path: "/restapi/soa2/31454/fetchHotelInfoList", statuses: [200], responseMode: "json" },
-      { host: "grpc.biliapi.net", method: "POST", path: "/bilibili.main.community.reply.v1.Reply/MainList", statuses: [200], responseMode: "binary" },
+      { host: "grpc.biliapi.net", method: "POST", path: "/bilibili.main.community.reply.v1.Reply/MainList", statuses: [200], responseMode: "binary", allowedRequestProtobufFields: [1] },
     ]),
   };
   await callBridge(makeResponseCtx(v3Storage, v3Env, {
@@ -723,6 +723,311 @@ async function runTests() {
   }))).body);
   assert.equal(afterCorrupt.rejectedCount, 0, "Corrupt storage.getJSON must not emit capture_error SyntaxError");
   assert.equal(afterCorrupt.queuedCount, 1, "Fallback to static endpoints must still capture comment list");
+
+  // 16. Minimum-projection request filtering before Egern storage (protobuf/gRPC allowlist + JSON/form field allowlist)
+  const protoStorage = createMockStorage();
+  const protoEndpoints = [
+    {
+      host: "grpc.biliapi.net",
+      method: "POST",
+      path: "/bilibili.subtitle.Subtitle/SubtitleView",
+      statuses: [200],
+      responseMode: "binary",
+      allowedRequestProtobufFields: [1, 2],
+    },
+    {
+      host: "grpc.biliapi.net",
+      method: "POST",
+      path: "/bilibili.app.interface.v1.History/CursorV2",
+      statuses: [200],
+      responseMode: "binary",
+    },
+    {
+      host: "api.bilibili.com",
+      method: "POST",
+      path: "/x/community/cosmo/interface/simple_action",
+      statuses: [200],
+      allowedRequestFields: ["action", "entity.type.biz", "entity.object_id_str"],
+    },
+    {
+      host: "api.bilibili.com",
+      method: "POST",
+      path: "/x/v2/reply/action",
+      statuses: [200],
+      allowedRequestFields: ["rpid", "oid", "type", "action"],
+    },
+  ];
+  const protoEnv = { BRIDGE_TOKEN: token, ENDPOINTS_JSON: JSON.stringify(protoEndpoints) };
+  // Minimal gRPC frame with field 1 = 123 (0x08 0x7b), field 2 = 45 (0x10 0x2d), field 4 = "SECRET_GRPC" (0x22 0x0b ...)
+  const secretStr = Buffer.from("SECRET_GRPC", "utf8");
+  const pbPayload = Buffer.concat([Buffer.from([0x08, 0x7b, 0x10, 0x2d, 0x22, secretStr.length]), secretStr]);
+  const grpcReq = Buffer.concat([Buffer.from([0, 0, 0, 0, pbPayload.length]), pbPayload]);
+  const grpcRespBytes = Buffer.from([0, 0, 0, 0, 2, 0x08, 0x01]);
+
+  // 16a: Allowlisted gRPC endpoint keeps ONLY fields [1, 2] and strips field 4 before storage
+  await callBridge({
+    storage: protoStorage,
+    env: protoEnv,
+    request: {
+      method: "POST",
+      url: "https://grpc.biliapi.net/bilibili.subtitle.Subtitle/SubtitleView",
+      headers: makeHeaders({ "Content-Type": "application/grpc" }),
+      async bytes() { return new Uint8Array(grpcReq); },
+    },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "application/grpc" }),
+      async bytes() { return new Uint8Array(grpcRespBytes); },
+    },
+  });
+  // 16b: Unallowlisted gRPC endpoint omits postData completely
+  await callBridge({
+    storage: protoStorage,
+    env: protoEnv,
+    request: {
+      method: "POST",
+      url: "https://grpc.biliapi.net/bilibili.app.interface.v1.History/CursorV2",
+      headers: makeHeaders({ "Content-Type": "application/grpc" }),
+      async bytes() { return new Uint8Array(grpcReq); },
+    },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "application/grpc" }),
+      async bytes() { return new Uint8Array(grpcRespBytes); },
+    },
+  });
+  // 16c: Allowlisted JSON endpoint drops unrelated private fields before storage
+  await callBridge(makeResponseCtx(protoStorage, protoEnv, {
+    method: "POST",
+    url: "https://api.bilibili.com/x/community/cosmo/interface/simple_action",
+    reqContentType: "application/json",
+    reqBody: JSON.stringify({
+      action: 1,
+      private_device_fp: "UNRELATED_PRIVATE_JSON",
+      entity: { type: { biz: 3, extra: "DROP_ME" }, object_id_str: "1021972036", note: "PRIVATE_NOTE" },
+    }),
+    body: { code: 0 },
+  }));
+  // 16d: Allowlisted form endpoint drops unrelated private fields before storage
+  await callBridge(makeResponseCtx(protoStorage, protoEnv, {
+    method: "POST",
+    url: "https://api.bilibili.com/x/v2/reply/action",
+    reqContentType: "application/x-www-form-urlencoded",
+    reqBody: "rpid=999&oid=123&type=1&action=1&private_fp=UNRELATED_PRIVATE_FORM&access_key=SECRET_AK",
+    body: { code: 0 },
+  }));
+
+  const protoDrain = JSON.parse((await callBridge(makeControlCtx(protoStorage, protoEnv, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=10", token,
+  }))).body);
+  assert.equal(protoDrain.entries.length, 4);
+  const rawStorageDump = JSON.stringify([...protoStorage._map.values()]);
+  assert.ok(!rawStorageDump.includes("SECRET_GRPC"), "Non-allowlisted protobuf fields must never enter Egern storage");
+  assert.ok(!rawStorageDump.includes("UNRELATED_PRIVATE_JSON"), "Non-allowlisted JSON fields must never enter Egern storage");
+  assert.ok(!rawStorageDump.includes("UNRELATED_PRIVATE_FORM"), "Non-allowlisted form fields must never enter Egern storage");
+  assert.ok(!rawStorageDump.includes("PRIVATE_NOTE"), "Non-allowlisted nested JSON fields must never enter Egern storage");
+  const expectedFilteredGRPC = Buffer.from([0, 0, 0, 0, 4, 0x08, 0x7b, 0x10, 0x2d]).toString("base64");
+  assert.equal(protoDrain.entries[0].request.postData?.text, expectedFilteredGRPC);
+  assert.equal(protoDrain.entries[1].request.postData, undefined, "Unallowlisted gRPC route must omit postData");
+  assert.deepEqual(JSON.parse(protoDrain.entries[2].request.postData.text), {
+    action: 1,
+    entity: { type: { biz: 3 }, object_id_str: "1021972036" },
+  });
+  assert.equal(protoDrain.entries[3].request.postData.text, "rpid=999&oid=123&type=1&action=1");
+
+  // 16e: Invalid allowlist in POST /v1/config fails closed with 400 (never drops allowlist to widen capture)
+  const badAllowlistPush = await callBridge(makeControlCtx(protoStorage, protoEnv, {
+    method: "POST",
+    url: "https://bridge.seeko.internal/v1/config",
+    token,
+    body: {
+      endpoints: [{
+        host: "api.bilibili.com",
+        method: "POST",
+        path: "/x/v2/reply/action",
+        statuses: [200],
+        allowedRequestFields: ["__proto__"],
+      }],
+    },
+  }));
+  assert.equal(badAllowlistPush.status, 400);
+
+  // 16f: Static empty allowedRequestFields omits postData (fail-closed) & out-of-range protobuf tag (>5 bytes) is rejected
+  const failClosedStorage = createMockStorage();
+  const failClosedEnv = {
+    BRIDGE_TOKEN: token,
+    ENDPOINTS_JSON: JSON.stringify([
+      { host: "api.bilibili.com", method: "POST", path: "/x/v2/reply/action", statuses: [200], allowedRequestFields: [] },
+      { host: "grpc.biliapi.net", method: "POST", path: "/bilibili.subtitle.Subtitle/SubtitleView", statuses: [200], responseMode: "binary", allowedRequestProtobufFields: [1] },
+    ]),
+  };
+  await callBridge(makeResponseCtx(failClosedStorage, failClosedEnv, {
+    method: "POST",
+    url: "https://api.bilibili.com/x/v2/reply/action",
+    reqContentType: "application/x-www-form-urlencoded",
+    reqBody: "rpid=999&private=LEAK",
+    body: { code: 0 },
+  }));
+  // 6-byte out-of-range tag varint (0x88 0x80 0x80 0x80 0x80 0x01) followed by scalar 1
+  const badTagPayload = Buffer.from([0x88, 0x80, 0x80, 0x80, 0x80, 0x01, 0x01]);
+  const badTagGRPC = Buffer.concat([Buffer.from([0, 0, 0, 0, badTagPayload.length]), badTagPayload]);
+  await callBridge({
+    storage: failClosedStorage,
+    env: failClosedEnv,
+    request: {
+      method: "POST",
+      url: "https://grpc.biliapi.net/bilibili.subtitle.Subtitle/SubtitleView",
+      headers: makeHeaders({ "Content-Type": "application/grpc" }),
+      async bytes() { return new Uint8Array(badTagGRPC); },
+    },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "application/grpc" }),
+      async bytes() { return new Uint8Array(grpcRespBytes); },
+    },
+  });
+  const fcDrain = JSON.parse((await callBridge(makeControlCtx(failClosedStorage, failClosedEnv, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=10", token,
+  }))).body);
+  assert.equal(fcDrain.entries.length, 2);
+  assert.equal(fcDrain.entries[0].request.postData, undefined, "Empty allowedRequestFields must omit postData instead of falling back");
+  assert.equal(fcDrain.entries[1].request.postData, undefined, "Out-of-range protobuf tag varint must fail closed");
+
+  // 16g: Malformed gzip & >16 KiB gzip-bomb gRPC requests fail closed with zero unhandled rejections
+  let unhandledCount = 0;
+  const onUnhandled = () => { unhandledCount += 1; };
+  process.on("unhandledRejection", onUnhandled);
+  try {
+    const gzFailStorage = createMockStorage();
+    const { gzipSync } = await import("node:zlib");
+    const badGzip = Buffer.from(gzipSync(Buffer.from([0x08, 0x01])));
+    badGzip[badGzip.length - 5] ^= 0xff;
+    const badGzipFrame = Buffer.concat([Buffer.from([1, 0, 0, (badGzip.length >> 8) & 0xff, badGzip.length & 0xff]), badGzip]);
+    const bigGzip = gzipSync(Buffer.alloc(24_000, 0x41));
+    const bigGzipFrame = Buffer.concat([Buffer.from([1, 0, 0, (bigGzip.length >> 8) & 0xff, bigGzip.length & 0xff]), bigGzip]);
+    for (const frame of [badGzipFrame, bigGzipFrame]) {
+      await callBridge({
+        storage: gzFailStorage,
+        env: failClosedEnv,
+        request: {
+          method: "POST",
+          url: "https://grpc.biliapi.net/bilibili.subtitle.Subtitle/SubtitleView",
+          headers: makeHeaders({ "Content-Type": "application/grpc" }),
+          async bytes() { return new Uint8Array(frame); },
+        },
+        response: {
+          status: 200,
+          headers: makeHeaders({ "Content-Type": "application/grpc" }),
+          async bytes() { return new Uint8Array(grpcRespBytes); },
+        },
+      });
+    }
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(unhandledCount, 0, "Malformed/oversized gzip gRPC requests must not emit unhandledRejection");
+    const gzFailDrain = JSON.parse((await callBridge(makeControlCtx(gzFailStorage, failClosedEnv, {
+      url: "https://bridge.seeko.internal/v1/drain?limit=10", token,
+    }))).body);
+    assert.equal(gzFailDrain.entries.length, 2);
+    assert.equal(gzFailDrain.entries[0].request.postData, undefined, "Corrupt gzip gRPC request must fail closed");
+    assert.equal(gzFailDrain.entries[1].request.postData, undefined, "Oversized gzip gRPC request must fail closed");
+  } finally {
+    process.off("unhandledRejection", onUnhandled);
+  }
+
+  // 16h: Allowlisted protobuf field carrying length-delimited opaque bytes (wireType 2) fails closed
+  const wireTypeStorage = createMockStorage();
+  const opaqueWire2 = Buffer.from([0x0a, 0x06, 0x53, 0x45, 0x43, 0x52, 0x45, 0x54]); // field 1, wireType 2, "SECRET"
+  const opaqueWire2GRPC = Buffer.concat([Buffer.from([0, 0, 0, 0, opaqueWire2.length]), opaqueWire2]);
+  await callBridge({
+    storage: wireTypeStorage,
+    env: failClosedEnv,
+    request: {
+      method: "POST",
+      url: "https://grpc.biliapi.net/bilibili.subtitle.Subtitle/SubtitleView",
+      headers: makeHeaders({ "Content-Type": "application/grpc" }),
+      async bytes() { return new Uint8Array(opaqueWire2GRPC); },
+    },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "application/grpc" }),
+      async bytes() { return new Uint8Array(grpcRespBytes); },
+    },
+  });
+  const wtDrain = JSON.parse((await callBridge(makeControlCtx(wireTypeStorage, failClosedEnv, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=10", token,
+  }))).body);
+  assert.equal(wtDrain.entries.length, 1);
+  assert.equal(wtDrain.entries[0].request.postData, undefined, "Length-delimited wireType 2 on allowlisted protobuf ID field must fail closed");
+
+  // 16i: Dynamic /v1/config rejects non-integer protobuf allowlist values (e.g. boolean `true` or string `"1"`)
+  const boolProtoPush = await callBridge(makeControlCtx(dynStorage, dynEnv, {
+    method: "POST",
+    url: "https://bridge.seeko.internal/v1/config",
+    token,
+    body: {
+      configVersion: "cfg-bad-bool-proto",
+      endpoints: [{
+        host: "grpc.biliapi.net",
+        method: "POST",
+        path: "/bilibili.subtitle.Subtitle/SubtitleView",
+        statuses: [200],
+        responseMode: "binary",
+        allowedRequestProtobufFields: [true],
+      }],
+    },
+  }));
+  assert.equal(boolProtoPush.status, 400, "Boolean `true` must not coerce to protobuf field 1");
+
+  // 16j: Overlapping broad + specific endpoints resolve request allowlists regardless of rule order
+  const overlapStorage = createMockStorage();
+  const overlapEnv = {
+    BRIDGE_TOKEN: token,
+    ENDPOINTS_JSON: JSON.stringify([
+      // Broad rule FIRST (no allowlists)
+      { host: "api.overlap.test", method: "POST", pathPrefix: "/v1/", statuses: [200], responseMode: "json" },
+      // Specific rule SECOND (strict JSON field allowlist)
+      { host: "api.overlap.test", method: "POST", path: "/v1/action", statuses: [200], responseMode: "json", allowedRequestFields: ["target_id"] },
+      // Broad binary rule FIRST (no protobuf allowlist)
+      { host: "grpc.overlap.test", method: "POST", pathPrefix: "/svc/", statuses: [200], responseMode: "binary" },
+      // Specific binary rule SECOND (authorizes field 1)
+      { host: "grpc.overlap.test", method: "POST", path: "/svc/Sub", statuses: [200], responseMode: "binary", allowedRequestProtobufFields: [1] },
+    ]),
+  };
+  await callBridge(makeResponseCtx(overlapStorage, overlapEnv, {
+    method: "POST",
+    url: "https://api.overlap.test/v1/action",
+    reqContentType: "application/json",
+    reqBody: JSON.stringify({ target_id: "T99", unrelated_private: "DROP_ME" }),
+    body: { ok: true },
+  }));
+  const validVarint1 = Buffer.from([0, 0, 0, 0, 2, 0x08, 0x2a]);
+  await callBridge({
+    storage: overlapStorage,
+    env: overlapEnv,
+    request: {
+      method: "POST",
+      url: "https://grpc.overlap.test/svc/Sub",
+      headers: makeHeaders({ "Content-Type": "application/grpc" }),
+      async bytes() { return new Uint8Array(validVarint1); },
+    },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "application/grpc" }),
+      async bytes() { return new Uint8Array(grpcRespBytes); },
+    },
+  });
+  const overlapDrain = JSON.parse((await callBridge(makeControlCtx(overlapStorage, overlapEnv, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=10", token,
+  }))).body);
+  assert.equal(overlapDrain.entries.length, 2);
+  const overlapJSON = JSON.parse(overlapDrain.entries[0].request.postData.text);
+  assert.equal(overlapJSON.target_id, "T99");
+  assert.equal(overlapJSON.unrelated_private, undefined, "Specific rule allowlist must win over earlier broad rule");
+  assert.deepEqual(
+    Array.from(Buffer.from(overlapDrain.entries[1].request.postData.text, "base64")),
+    Array.from(validVarint1),
+    "Specific protobuf allowlist must still apply when preceded by broader binary rule"
+  );
 
   console.log("ALL_EGERN_BRIDGE_JS_TESTS_PASSED");
 }

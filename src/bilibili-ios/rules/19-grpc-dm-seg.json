@@ -1,0 +1,77 @@
+{
+  "id": "grpc-dm-seg",
+  "match": {
+    "input": "http.canonical",
+    "hosts": [
+      "grpc.biliapi.net",
+      "app.bilibili.com"
+    ],
+    "method": "POST",
+    "path": "/bilibili.community.service.dm.v1.DM/DmSegMobile",
+    "status": [
+      200
+    ],
+    "requestCodec": {
+      "byteStages": [
+        {
+          "id": "framing.grpc"
+        }
+      ],
+      "structuredDecoder": {
+        "id": "protobuf.wire"
+      }
+    },
+    "allowedRequestProtobufFields": [
+      1,
+      2,
+      4
+    ],
+    "responseCodec": {
+      "byteStages": [
+        {
+          "id": "framing.grpc"
+        }
+      ],
+      "structuredDecoder": {
+        "id": "protobuf.wire"
+      }
+    }
+  },
+  "vars": {
+    "chunks": {
+      "expr": "(() => { const req = input.request && input.request.json; const res = input.response && input.response.json; if (!req || !res) return []; const aid = req['1'] !== undefined ? String(req['1']).trim() : ''; if (!/^\\d+$/.test(aid)) return []; const rawCid = req['2'] !== undefined ? String(req['2']).trim() : ''; const cid = /^\\d+$/.test(rawCid) ? rawCid : ''; const segIdx = (typeof req['4'] === 'number' && isFinite(req['4']) && req['4'] >= 1) ? Math.trunc(req['4']) : 1; const toArr = (x) => Array.isArray(x) ? x : (x && typeof x === 'object' ? [x] : []); const elems = toArr(res['1']); if (!elems.length) return []; const byText = Object.create(null); for (const e of elems) { if (!e || typeof e !== 'object') continue; const c = typeof e['7'] === 'string' ? e['7'].replace(/\\s+/g, ' ').trim() : ''; if (c.length < 2 || c.length > 160) continue; const ms = (typeof e['2'] === 'number' && isFinite(e['2']) && e['2'] >= 0) ? Math.trunc(e['2']) : 0; const weight = (typeof e['9'] === 'number' && isFinite(e['9'])) ? e['9'] : 0; const key = c.toLowerCase(); const prev = byText[key]; if (prev) { prev.count += 1; if (weight > prev.weight) prev.weight = weight; if (ms < prev.ms) prev.ms = ms; } else { byText[key] = { text: c, ms, weight, count: 1 }; } } const items = Object.values(byText); if (!items.length) return []; items.sort((a, b) => (b.weight - a.weight) || (b.count - a.count) || (a.ms - b.ms)); const top = items.slice(0, 120); top.sort((a, b) => a.ms - b.ms); const fmt = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); const m = Math.floor(s / 60); const r = s % 60; return (m < 10 ? '0' : '') + m + ':' + (r < 10 ? '0' : '') + r; }; const lines = []; let totalLen = 0, minMs = undefined, maxMs = undefined; for (const d of top) { const line = '[' + fmt(d.ms) + '] ' + d.text + (d.count >= 3 ? (' (x' + d.count + ')') : ''); if (totalLen + line.length + 1 > 8000) break; lines.push(line); totalLen += line.length + 1; minMs = minMs === undefined ? d.ms : Math.min(minMs, d.ms); maxMs = maxMs === undefined ? d.ms : Math.max(maxMs, d.ms); } if (!lines.length) return []; const textID = cid ? ('danmaku:cid' + cid + ':seg' + segIdx) : ('danmaku:seg' + segIdx); return [{ aid, textID, text: lines.join('\\n'), startMs: minMs, endMs: maxMs }]; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.chunks"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "supplementalText",
+          "target": {
+            "model": "post",
+            "id": {
+              "expr": "'av:' + it.aid"
+            }
+          },
+          "textID": {
+            "expr": "it.textID"
+          },
+          "role": "danmaku_window",
+          "text": {
+            "expr": "it.text"
+          },
+          "startMs": {
+            "expr": "it.startMs"
+          },
+          "endMs": {
+            "expr": "it.endMs"
+          }
+        }
+      ]
+    }
+  ]
+}

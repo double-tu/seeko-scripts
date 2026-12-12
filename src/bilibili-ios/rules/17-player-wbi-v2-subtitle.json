@@ -1,0 +1,46 @@
+{
+  "id": "player-wbi-v2-subtitle",
+  "match": {
+    "input": "http.canonical",
+    "host": "api.bilibili.com",
+    "method": "GET",
+    "path": "/x/player/wbi/v2",
+    "status": [
+      200
+    ]
+  },
+  "vars": {
+    "links": {
+      "expr": "(() => { const res = input.response && input.response.json; if (!res || res.code !== 0 || !res.data || typeof res.data !== 'object') return []; const d = res.data; const q = (input.request && input.request.query) || {}; const aid = (d.aid !== undefined && /^\\d+$/.test(String(d.aid))) ? String(d.aid) : (/^\\d+$/.test(String(q.aid || '')) ? String(q.aid) : ''); if (!aid) return []; const cutU8 = (s, max) => { let b = 0, i = 0; while (i < s.length) { const c = s.charCodeAt(i); const step = (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) ? 2 : 1; const add = step === 2 ? 4 : (c < 0x80 ? 1 : (c < 0x800 ? 2 : 3)); if (b + add > max) break; b += add; i += step; } return s.slice(0, i).trim() || undefined; }; const subs = (d.subtitle && Array.isArray(d.subtitle.subtitles)) ? d.subtitle.subtitles : []; const out = [], seen = Object.create(null); for (const s of subs) { if (!s || typeof s !== 'object') continue; const url = typeof s.subtitle_url === 'string' ? s.subtitle_url.trim() : ''; if (!url || !(url.startsWith('https://') || url.startsWith('http://') || url.startsWith('//'))) continue; const key = url.replace(/^https?:/i, '').split('?')[0]; if (seen[key]) continue; seen[key] = 1; const lan = typeof s.lan === 'string' && s.lan.trim() ? cutU8(s.lan.trim(), 32) : undefined; const label = typeof s.lan_doc === 'string' && s.lan_doc.trim() ? cutU8(s.lan_doc.trim(), 64) : undefined; out.push({ aid, url, lan, label }); if (out.length >= 32) break; } return out; })()"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.links"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "resourceLink",
+          "target": {
+            "model": "post",
+            "id": {
+              "expr": "'av:' + it.aid"
+            }
+          },
+          "url": {
+            "expr": "it.url"
+          },
+          "kind": "subtitle",
+          "language": {
+            "expr": "it.lan"
+          },
+          "label": {
+            "expr": "it.label"
+          }
+        }
+      ]
+    }
+  ]
+}

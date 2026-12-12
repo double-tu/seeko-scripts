@@ -1,0 +1,125 @@
+{
+  "id": "grpc-continuous-play",
+  "match": {
+    "input": "http.canonical",
+    "hosts": [
+      "grpc.biliapi.net",
+      "app.bilibili.com"
+    ],
+    "method": "POST",
+    "path": "/bilibili.app.view.v1.View/ContinuousPlay",
+    "status": [
+      200
+    ],
+    "responseCodec": {
+      "byteStages": [
+        {
+          "id": "framing.grpc"
+        }
+      ],
+      "structuredDecoder": {
+        "id": "protobuf.wire"
+      }
+    }
+  },
+  "vars": {
+    "items": {
+      "expr": "(() => { const toArr = (x) => Array.isArray(x) ? x : (x && typeof x === 'object' ? [x] : []); const toInt = (v) => (typeof v === 'number' && isFinite(v)) ? Math.trunc(v) : undefined; const toDur = (sec) => { if (typeof sec !== 'number' || !isFinite(sec) || sec <= 0) return undefined; const h = Math.floor(sec / 3600); const m = Math.floor((sec % 3600) / 60); const s = Math.floor(sec % 60); const p2 = n => (n < 10 ? '0' : '') + n; return h > 0 ? (h + ':' + p2(m) + ':' + p2(s)) : (m + ':' + p2(s)); }; const toMedia = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('?')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); if (!u.startsWith('https://')) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || 'cover'; return [{ id, kind: 'image', role: 'cover', url: u }]; }; const list = toArr(input.response && input.response.json && input.response.json['1']); const out = [], seen = {}; for (const row of list) { if (!row || typeof row !== 'object') continue; if (row['7'] !== 'av') continue; const id = (row['8'] !== undefined && /^\\d+$/.test(String(row['8']).trim())) ? String(row['8']).trim() : (row['1'] !== undefined ? String(row['1']).trim() : ''); const title = typeof row['3'] === 'string' ? row['3'].trim() : ''; if (!id || !/^\\d+$/.test(id) || !title || seen[id]) continue; seen[id] = 1; const owner = (row['4'] && typeof row['4'] === 'object') ? row['4'] : {}; const author = typeof owner['2'] === 'string' && owner['2'].trim() ? owner['2'].trim() : undefined; const authorUserID = owner['1'] !== undefined ? String(owner['1']).trim() : undefined; const stat = (row['5'] && typeof row['5'] === 'object') ? row['5'] : {}; const views = toInt(stat['2']); const danmaku = toInt(stat['3']); const likes = toInt(stat['10']); const duration = toDur(row['6']); const body = [views !== undefined ? ('播放 ' + views) : '', danmaku !== undefined ? ('弹幕 ' + danmaku) : '', likes !== undefined ? ('点赞 ' + likes) : '', duration ? ('时长 ' + duration) : ''].filter(Boolean).join(' · ') || title; out.push({ id, title, body, author, authorUserID: authorUserID || undefined, views, danmaku, likes, duration, media: toMedia(row['2']), url: 'https://www.bilibili.com/video/av' + id }); if (out.length >= 40) break; } return out; })()"
+    },
+    "runGate": {
+      "expr": "vars.items.length > 0 ? [1] : []"
+    }
+  },
+  "each": [
+    {
+      "from": {
+        "expr": "vars.runGate"
+      },
+      "as": "g",
+      "emit": [
+        {
+          "type": "collectionRun",
+          "collection": {
+            "model": "feed",
+            "id": {
+              "expr": "'continuous-play'"
+            }
+          },
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "pageContext": {
+            "kind": "home",
+            "title": "B站连播推荐"
+          }
+        }
+      ]
+    },
+    {
+      "from": {
+        "expr": "vars.items"
+      },
+      "as": "it",
+      "emit": [
+        {
+          "type": "entity",
+          "model": "post",
+          "id": {
+            "expr": "'av:' + it.id"
+          },
+          "fields": {
+            "title": {
+              "expr": "it.title"
+            },
+            "body": {
+              "expr": "it.body",
+              "completeness": "preview"
+            },
+            "authorName": {
+              "expr": "it.author"
+            },
+            "canonicalURL": {
+              "expr": "it.url"
+            },
+            "media": {
+              "expr": "it.media"
+            },
+            "attribute.category": {
+              "expr": "'B站连播推荐'"
+            },
+            "attribute.duration": {
+              "expr": "it.duration"
+            },
+            "attribute.views": {
+              "expr": "it.views"
+            },
+            "attribute.danmaku": {
+              "expr": "it.danmaku"
+            },
+            "attribute.likes": {
+              "expr": "it.likes"
+            },
+            "attribute.authorUserID": {
+              "expr": "it.authorUserID"
+            }
+          }
+        },
+        {
+          "type": "memberOccurrence",
+          "runID": {
+            "expr": "input.context.sourceRecordId"
+          },
+          "member": {
+            "model": "post",
+            "id": {
+              "expr": "'av:' + it.id"
+            }
+          },
+          "position": {
+            "expr": "index"
+          }
+        }
+      ]
+    }
+  ]
+}
