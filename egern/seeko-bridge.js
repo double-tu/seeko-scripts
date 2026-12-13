@@ -15,7 +15,8 @@
 
 const PROTOCOL = "seeko.bridge/1";
 const PROVIDER = "egern";
-const SCRIPT_VERSION = "2026-12-10.3";
+const SCRIPT_VERSION = "2026-12-13.1";
+let partitionSeqCounter = 0;
 const BRIDGE_HOST = "bridge.seeko.internal";
 const META_KEY = "seeko_bridge_meta_v1";
 const ITEM_KEY_PREFIX = "seeko_bridge_item_v1_";
@@ -144,7 +145,6 @@ const PRUNABLE_JSON_KEYS = new Set([
   "recommend_info",
   "widget_info",
   "live_info",
-  "video_info_v2",
   "stream",
   "image_scene_list",
   "styles",
@@ -216,6 +216,7 @@ async function handleBridgeRequest(ctx, parsed) {
     const meta = loadMeta(ctx.storage);
     const dynamicConfig = loadDynamicConfig(ctx.storage);
     const moduleHosts = readModuleHosts(env);
+    const moduleEndpoints = readModuleEndpoints(env);
     const configuredCount = parsePositiveInt(env?.ENDPOINTS_COUNT, 0);
     const liveEndpointCount = dynamicConfig
       ? dynamicConfig.endpoints.length
@@ -224,12 +225,16 @@ async function handleBridgeRequest(ctx, parsed) {
         : (typeof env?.ENDPOINTS_JSON === "string" && env.ENDPOINTS_JSON.trim().length > 0
           ? readEndpoints(env).length
           : meta.endpointCount));
-    return jsonResponse(200, {
+    const statusPayload = {
       protocol: PROTOCOL,
       provider: PROVIDER,
       scriptVersion: SCRIPT_VERSION,
       ready: true,
       supportsDynamicConfig: true,
+      supportsSurfaceFiltering: true,
+      supportsConjunctivePaths: true,
+      supportsAnyStatus: true,
+      supportsPartitionedSSE: true,
       dynamicConfigVersion: dynamicConfig ? dynamicConfig.configVersion : null,
       dynamicConfigUpdatedAt: dynamicConfig ? dynamicConfig.updatedAt : null,
       moduleHosts,
@@ -247,10 +252,17 @@ async function handleBridgeRequest(ctx, parsed) {
       oldestSeq: meta.items.length > 0 ? meta.items[0].seq : null,
       newestSeq: meta.items.length > 0 ? meta.items[meta.items.length - 1].seq : null,
       updatedAt: meta.updatedAt,
-    });
+    };
+    if (moduleEndpoints !== null) {
+      statusPayload.moduleEndpoints = moduleEndpoints;
+      statusPayload.missingEndpoints = dynamicConfig
+        ? computeMissingEndpoints(dynamicConfig.endpoints, moduleEndpoints)
+        : [];
+    }
+    return jsonResponse(200, statusPayload);
   }
 
-  if (method === "POST" && path === "/v1/config") {
+  if (method === "POST" && (path === "/v1/config" || path === "/v1/config/v2")) {
     let payload = null;
     try {
       payload = await readRequestJSON(ctx.request);
@@ -267,6 +279,31 @@ async function handleBridgeRequest(ctx, parsed) {
         provider: PROVIDER,
         error: "invalid_endpoints",
       });
+    }
+    if (payload.requiredCapabilities !== undefined) {
+      const supported = new Set(["surfaceFiltering", "conjunctivePaths", "anyStatus"]);
+      if (!Array.isArray(payload.requiredCapabilities)) {
+        return jsonResponse(400, {
+          protocol: PROTOCOL,
+          provider: PROVIDER,
+          error: "invalid_required_capabilities",
+        });
+      }
+      const unsupported = [];
+      for (const cap of payload.requiredCapabilities) {
+        if (typeof cap !== "string" || !supported.has(cap)) {
+          unsupported.push(String(cap));
+        }
+      }
+      if (unsupported.length > 0) {
+        return jsonResponse(422, {
+          protocol: PROTOCOL,
+          provider: PROVIDER,
+          scriptVersion: SCRIPT_VERSION,
+          error: "unsupported_capabilities",
+          unsupportedCapabilities: unsupported,
+        });
+      }
     }
     if (payload.endpoints.length > MAX_DYNAMIC_ENDPOINTS) {
       return jsonResponse(400, {
@@ -298,16 +335,26 @@ async function handleBridgeRequest(ctx, parsed) {
     });
     const moduleHosts = readModuleHosts(env);
     const missingHosts = computeMissingHosts(sanitized, moduleHosts);
-    return jsonResponse(200, {
+    const moduleEndpoints = readModuleEndpoints(env);
+    const configPayload = {
       protocol: PROTOCOL,
       provider: PROVIDER,
       scriptVersion: SCRIPT_VERSION,
+      supportsSurfaceFiltering: true,
+      supportsConjunctivePaths: true,
+      supportsAnyStatus: true,
+      supportsPartitionedSSE: true,
       appliedEndpoints: sanitized.length,
       configVersion,
       updatedAt,
       moduleHosts,
       missingHosts,
-    });
+    };
+    if (moduleEndpoints !== null) {
+      configPayload.moduleEndpoints = moduleEndpoints;
+      configPayload.missingEndpoints = computeMissingEndpoints(sanitized, moduleEndpoints);
+    }
+    return jsonResponse(200, configPayload);
   }
 
   if (method === "GET" && path === "/v1/drain") {
@@ -315,6 +362,7 @@ async function handleBridgeRequest(ctx, parsed) {
     const afterSeq = parseNonNegativeInt(parsed.query.get("after"), 0);
     const requestedLimit = parsePositiveInt(parsed.query.get("limit"), DEFAULT_DRAIN_LIMIT);
     const limit = Math.min(requestedLimit, MAX_DRAIN_LIMIT);
+    const supportsPartitions = parsed.query.get("partitions") === "1";
 
     const eligible = meta.items.filter((item) => item.seq > afterSeq);
     const slice = eligible.slice(0, limit);
@@ -325,7 +373,12 @@ async function handleBridgeRequest(ctx, parsed) {
       lastSeq = ref.seq;
       const stored = storageGetJSON(ctx.storage, ITEM_KEY_PREFIX + ref.seq);
       if (stored && stored.request && stored.response) {
-        entries.push(stored);
+        if (!supportsPartitions && stored._partition !== undefined) {
+          const { _partition, ...legacyEntry } = stored;
+          entries.push(legacyEntry);
+        } else {
+          entries.push(stored);
+        }
       }
     }
 
@@ -434,13 +487,37 @@ async function handleCaptureResponse(ctx, parsed) {
   const rawContentType = getHeader(ctx.response.headers, "content-type");
   const contentType = rawContentType.toLowerCase();
   const mimeType = contentType ? contentType.split(";")[0].trim() : "";
+  const rawUA = getHeader(ctx.request.headers, "user-agent").trim();
+  const rawReferer = getHeader(ctx.request.headers, "referer").trim();
+  const classifiedSurface = classifyRequestSurface(rawUA, rawReferer, rawContentType, parsed.host);
+
+  const surfaceFilteredRules = matchedRules.filter((r) => {
+    if (!Array.isArray(r.allowedSurfaces)) return true;
+    return r.allowedSurfaces.includes(classifiedSurface);
+  });
+  if (surfaceFilteredRules.length === 0) {
+    return;
+  }
+
   const isJsonContentType = !contentType || contentType.includes("json") || contentType.includes("text/plain");
-  const matchedModes = new Set(matchedRules.map(resolveResponseMode));
+  const isEventStream = mimeType.includes("event-stream");
+  const isLikelyBinaryContentType = Boolean(mimeType) &&
+    !mimeType.startsWith("text/") &&
+    !mimeType.includes("json") &&
+    !mimeType.includes("event-stream") &&
+    !mimeType.includes("x-www-form-urlencoded");
+  const matchedModes = new Set(surfaceFilteredRules.map(resolveResponseMode));
+  const hasSSEFramerRule = surfaceFilteredRules.some((r) => r.streamFramer === "sse.events");
 
   let responseMode = null;
-  if (matchedModes.has("binary") && !isJsonContentType) {
+  if (matchedModes.has("text") && (
+    isEventStream ||
+    (hasSSEFramerRule && !isLikelyBinaryContentType)
+  )) {
+    responseMode = "text";
+  } else if (matchedModes.has("binary") && !isJsonContentType) {
     responseMode = "binary";
-  } else if (matchedModes.has("text") && (mimeType.includes("event-stream") || !isJsonContentType || !matchedModes.has("json"))) {
+  } else if (matchedModes.has("text") && (!isJsonContentType || !matchedModes.has("json"))) {
     responseMode = "text";
   } else if (matchedModes.has("json") && isJsonContentType) {
     responseMode = "json";
@@ -452,22 +529,23 @@ async function handleCaptureResponse(ctx, parsed) {
     return;
   }
 
-  const effectiveRules = matchedRules.filter((r) => {
+  let effectiveRules = surfaceFilteredRules.filter((r) => {
     const m = resolveResponseMode(r);
     return responseMode === "json" ? true : m === responseMode;
   });
 
   const limits = readLimits(env);
-  const isComments = parsed.path === "/api/sns/v5/note/comment/list" || parsed.path === "/api/sns/v3/note/comment/sub_comments";
+  const normalizedPath = normalizeExactPath(parsed.path);
+  const isComments = isCommentsPath(normalizedPath);
   const isSSEHint = responseMode === "text" && (
-    mimeType.includes("event-stream") ||
+    isEventStream ||
     parsed.path.toLowerCase().includes("sse") ||
     effectiveRules.some((r) => r.streamFramer === "sse.events")
   );
   // Allow 4x maxEntryBytes raw pre-split budget for `text` responses (same as JSON) so
   // SSE endpoints whose path/content-type omit "sse"/"event-stream" (e.g. Taobao MTOP detail)
   // are still read and cleanly partitioned by `prepareSSEBodies`.
-  const maxRawBytes = responseMode === "json"
+  const maxRawBytes = (responseMode === "json" || (matchedModes.has("json") && isComments))
     ? (isComments ? Math.max(limits.maxTotalBytes * 2, limits.maxEntryBytes * 8) : limits.maxEntryBytes * 4)
     : (responseMode === "text" ? limits.maxEntryBytes * 4 : limits.maxEntryBytes);
   const contentLengthHeader = getHeader(ctx.response.headers, "content-length");
@@ -481,6 +559,7 @@ async function handleCaptureResponse(ctx, parsed) {
 
   let responseContents;
   let trimmed = false;
+  let isPartitionedSSE = false;
 
   if (responseMode === "binary") {
     const bytes = await readResponseBytes(ctx.response);
@@ -507,11 +586,21 @@ async function handleCaptureResponse(ctx, parsed) {
       recordRejection(ctx.storage, "body_too_large", parsed.host, `${utf8ByteLength(rawBody)}B`);
       return;
     }
-    const looksLikeSSE = isSSEHint || /(?:^|\r?\n)data:/.test(rawBody.slice(0, 4096));
-    if (looksLikeSSE) {
+    const hasSSEFraming = /(?:^|\r?\n)data:/.test(rawBody.slice(0, 4096));
+    if (!isEventStream && !hasSSEFraming && matchedModes.has("json") && isJsonContentType && isValidJSON(rawBody)) {
+      effectiveRules = surfaceFilteredRules;
+      const prepared = prepareJSONBodies(rawBody, limits, normalizedPath);
+      if (prepared.reason) { recordRejection(ctx.storage, prepared.reason, parsed.host); return; }
+      trimmed = Boolean(prepared.trimmed);
+      responseContents = prepared.bodies.map((text) => ({
+        mimeType: "application/json",
+        text,
+      }));
+    } else if (isSSEHint || hasSSEFraming) {
       const prepared = prepareSSEBodies(rawBody, limits);
       if (prepared.reason) { recordRejection(ctx.storage, prepared.reason, parsed.host); return; }
       trimmed = Boolean(prepared.trimmed);
+      isPartitionedSSE = prepared.bodies.length > 1;
       responseContents = prepared.bodies.map((text) => ({
         mimeType: mimeType || "text/event-stream",
         text,
@@ -532,7 +621,7 @@ async function handleCaptureResponse(ctx, parsed) {
       recordRejection(ctx.storage, "body_too_large", parsed.host, `${rawBody.length}B`);
       return;
     }
-    const prepared = prepareJSONBodies(rawBody, limits, parsed.path);
+    const prepared = prepareJSONBodies(rawBody, limits, normalizedPath);
     if (prepared.reason) { recordRejection(ctx.storage, prepared.reason, parsed.host); return; }
     trimmed = Boolean(prepared.trimmed);
     responseContents = prepared.bodies.map((text) => ({
@@ -546,7 +635,7 @@ async function handleCaptureResponse(ctx, parsed) {
     method,
     url: sanitizedUrl,
   };
-  const ua = getHeader(ctx.request.headers, "user-agent").trim();
+  const ua = rawUA;
   if (ua && ua.length <= 512) {
     requestObj.headers = [{ name: "User-Agent", value: ua }];
   }
@@ -656,15 +745,34 @@ async function handleCaptureResponse(ctx, parsed) {
       content: null,
     },
   };
+  if (classifiedSurface && classifiedSurface !== "unknown") {
+    baseEntry._surface = classifiedSurface;
+  }
   if (trimmed) {
     baseEntry._trimmedByBridge = true;
   }
 
   // Admit the whole response batch before evicting anything; partitions cannot evict each other.
-  const entries = responseContents.map((content) => ({
-    ...baseEntry,
-    response: { ...baseEntry.response, content },
-  }));
+  // Also enforce Seeko's 4 MiB reassembled streaming ceiling so an unimportable partition never evicts older captures.
+  const MAX_STREAMING_REASSEMBLED_BYTES = 4 * 1024 * 1024;
+  if (isPartitionedSSE && responseContents.reduce((n, c) => n + utf8ByteLength(c.text || ""), 0) > MAX_STREAMING_REASSEMBLED_BYTES) {
+    recordRejection(ctx.storage, "body_too_large", parsed.host); return;
+  }
+  const partitionId = isPartitionedSSE ? makePartitionId() : null;
+  const entries = responseContents.map((content, index) => {
+    const entry = {
+      ...baseEntry,
+      response: { ...baseEntry.response, content },
+    };
+    if (partitionId) {
+      entry._partition = {
+        id: partitionId,
+        index,
+        total: responseContents.length,
+      };
+    }
+    return entry;
+  });
   if (entries.length > limits.maxItems || entries.reduce((n, value) => n + utf8ByteLength(JSON.stringify(value)) + 32, 0) > limits.maxTotalBytes) {
     recordRejection(ctx.storage, "partition_budget_exceeded", parsed.host); return;
   }
@@ -762,7 +870,7 @@ function readEndpoints(env) {
   if (typeof raw === "string" && raw.trim().length > 0) {
     try {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed)) {
         return parsed;
       }
     } catch (_err) {
@@ -803,11 +911,18 @@ function sanitizeEndpointRule(raw) {
   const pathPrefix = typeof raw.pathPrefix === "string" && raw.pathPrefix.length > 0 ? raw.pathPrefix : undefined;
   const pathTemplate = typeof raw.pathTemplate === "string" && raw.pathTemplate.length > 0 ? raw.pathTemplate : undefined;
   if (!path && !pathPrefix && !pathTemplate) return null;
-  const statuses = Array.isArray(raw.statuses) && raw.statuses.length > 0
-    ? raw.statuses.map((s) => Number(s)).filter((n) => Number.isInteger(n) && n >= 100 && n <= 599)
-    : [200];
-  if (statuses.length === 0) return null;
+  const anyStatus = raw.anyStatus === true;
+  let statuses;
+  if (anyStatus) {
+    statuses = [];
+  } else {
+    statuses = Array.isArray(raw.statuses) && raw.statuses.length > 0
+      ? raw.statuses.map((s) => Number(s)).filter((n) => Number.isInteger(n) && n >= 100 && n <= 599)
+      : [200];
+    if (statuses.length === 0) return null;
+  }
   const out = { host, method, statuses };
+  if (anyStatus) out.anyStatus = true;
   if (path) out.path = path;
   if (pathPrefix) out.pathPrefix = pathPrefix;
   if (pathTemplate) out.pathTemplate = pathTemplate;
@@ -826,6 +941,12 @@ function sanitizeEndpointRule(raw) {
   }
   if (typeof raw.responseMode === "string" && raw.responseMode.trim().length > 0) {
     out.responseMode = raw.responseMode.trim().toLowerCase();
+  }
+  if (raw.streamFramer !== undefined && raw.streamFramer !== null) {
+    if (typeof raw.streamFramer !== "string") return null;
+    const sf = raw.streamFramer.trim().toLowerCase();
+    if (sf.length > 64) return null;
+    if (sf.length > 0) out.streamFramer = sf;
   }
   if (raw.allowedRequestProtobufFields !== undefined) {
     if (!Array.isArray(raw.allowedRequestProtobufFields) || raw.allowedRequestProtobufFields.length === 0 || raw.allowedRequestProtobufFields.length > 128) {
@@ -853,7 +974,112 @@ function sanitizeEndpointRule(raw) {
     if (rf.length !== raw.allowedRequestFields.length) return null;
     out.allowedRequestFields = rf;
   }
+  if (raw.allowedSurfaces !== undefined) {
+    if (!Array.isArray(raw.allowedSurfaces) || raw.allowedSurfaces.length === 0 || raw.allowedSurfaces.length > 16) {
+      return null;
+    }
+    const normalizedSurfaces = raw.allowedSurfaces.map((s) => (typeof s === "string" ? s.trim().toLowerCase() : ""));
+    if (!normalizedSurfaces.every((s) => KNOWN_SURFACES.has(s))) {
+      return null;
+    }
+    out.allowedSurfaces = [...new Set(normalizedSurfaces)].sort();
+  }
   return out;
+}
+
+const KNOWN_SURFACES = new Set([
+  "ios_app",
+  "wechat_mp",
+  "alipay_mp",
+  "douyin_mp",
+  "harmony_mp",
+  "web_h5",
+  "web_desktop",
+  "unknown",
+]);
+
+function extractHTTPRefererHost(rawReferer) {
+  if (typeof rawReferer !== "string") return "";
+  const trimmed = rawReferer.trim();
+  if (!trimmed) return "";
+  const match = trimmed.match(/^(https?):\/\/([^/?#@\s]+)(?:[/?#]|$)/i);
+  if (!match) return "";
+  const authority = match[2];
+  if (authority.startsWith("[")) return "";
+  const colonIdx = authority.lastIndexOf(":");
+  const host = (colonIdx > 0 ? authority.slice(0, colonIdx) : authority).toLowerCase();
+  return host;
+}
+
+function refererHostMatchesDomain(refHost, domain) {
+  return Boolean(refHost) && (refHost === domain || refHost.endsWith("." + domain));
+}
+
+function classifyRequestSurface(userAgent, referer, contentType, host) {
+  const ua = String(userAgent || "").toLowerCase();
+  const refHost = extractHTTPRefererHost(referer);
+  const ct = String(contentType || "").toLowerCase();
+  const h = String(host || "").toLowerCase();
+
+  if (refererHostMatchesDomain(refHost, "servicewechat.com") || (ua.includes("micromessenger") && ua.includes("miniprogram"))) {
+    return "wechat_mp";
+  }
+  if (refererHostMatchesDomain(refHost, "hybrid.alipay-eco.com") || (ua.includes("alipayclient") && ua.includes("miniprogram"))) {
+    return "alipay_mp";
+  }
+  if (refererHostMatchesDomain(refHost, "tmaservice.developer.toutiao.com") || ua.includes("toutiaomicroapp") || ua.includes("bytedancewebview")) {
+    return "douyin_mp";
+  }
+  if (ua.includes("openharmony") || ua.includes("arkweb")) {
+    return "harmony_mp";
+  }
+  if (h === "mp.weixin.qq.com" && ua.includes("micromessenger") && hasRecognizableIOSAppSignal(ua)) {
+    return "ios_app";
+  }
+  const isExplicitBrowserUA =
+    ua.includes("safari/") ||
+    ua.includes("chrome/") ||
+    ua.includes("firefox/") ||
+    ua.includes("crios/") ||
+    ua.includes("fxios/") ||
+    ua.includes("edgios/") ||
+    ua.includes("edg/");
+  if (ct.includes("text/html") || isExplicitBrowserUA) {
+    if (ua.includes("iphone") || ua.includes("android") || ua.includes("mobile") || h.startsWith("m.") || h.startsWith("h5.")) {
+      return "web_h5";
+    }
+    if (ua.includes("macintosh") || ua.includes("windows nt") || ua.includes("x11;")) {
+      return "web_desktop";
+    }
+    return "web_h5";
+  }
+  if (hasRecognizableIOSAppSignal(ua)) {
+    return "ios_app";
+  }
+  return "unknown";
+}
+
+function hasRecognizableIOSAppSignal(lowerUA) {
+  const trimmed = String(lowerUA || "").trim();
+  if (!trimmed) return false;
+  const hasAppleMobileDevice =
+    trimmed.includes("iphone") || trimmed.includes("ipad") || trimmed.includes("ipod");
+  if (
+    trimmed.includes("android") ||
+    trimmed.includes("windows nt") ||
+    trimmed.includes("macintosh") ||
+    trimmed.includes("macos") ||
+    trimmed.includes("x11;") ||
+    trimmed.includes("linux") ||
+    trimmed.includes("cros")
+  ) {
+    return false;
+  }
+  const hasIOSToken = /(?:^|[^a-z0-9])ios(?:[^a-z0-9]|$)/.test(trimmed);
+  if (trimmed.includes("mac os x") && !hasAppleMobileDevice && !hasIOSToken) {
+    return false;
+  }
+  return hasAppleMobileDevice || trimmed.includes("cfnetwork/") || hasIOSToken;
 }
 
 function readModuleHosts(env) {
@@ -880,12 +1106,38 @@ function readModuleHosts(env) {
   return Array.from(normalized).sort();
 }
 
+function hostPatternCovers(coveringPattern, requiredPattern) {
+  const cov = String(coveringPattern || "").trim().toLowerCase();
+  const req = String(requiredPattern || "").trim().toLowerCase();
+  if (!cov || !req) return false;
+  if (cov === req) return true;
+  if (!cov.includes("*")) return false;
+  if (!req.includes("*")) {
+    if (req.startsWith(".")) return false;
+    return matchesHostPattern(cov, req);
+  }
+  const covDot = cov.indexOf(".");
+  const reqDot = req.indexOf(".");
+  if (covDot < 0 || reqDot < 0) return false;
+  const covRest = cov.slice(covDot + 1);
+  const reqRest = req.slice(reqDot + 1);
+  if (!covRest || covRest !== reqRest || covRest.includes("*")) return false;
+  const covFirst = cov.slice(0, covDot);
+  const reqFirst = req.slice(0, reqDot);
+  const covParts = covFirst.split("*");
+  const reqParts = reqFirst.split("*");
+  if (covParts.length !== 2 || reqParts.length !== 2) return false;
+  const [covPrefix, covSuffix] = covParts;
+  const [reqPrefix, reqSuffix] = reqParts;
+  if (!/^[a-z0-9-]*$/.test(reqPrefix) || !/^[a-z0-9-]*$/.test(reqSuffix)) return false;
+  return reqPrefix.startsWith(covPrefix) && reqSuffix.endsWith(covSuffix);
+}
+
 function hostCoveredByModuleHosts(requiredHost, moduleHosts) {
   const req = String(requiredHost || "").trim().toLowerCase();
   if (!req) return true;
   for (const mh of moduleHosts) {
-    if (mh === req) return true;
-    if (mh.includes("*") && !req.includes("*") && matchesHostPattern(mh, req)) return true;
+    if (hostPatternCovers(mh, req)) return true;
   }
   return false;
 }
@@ -897,6 +1149,194 @@ function computeMissingHosts(endpoints, moduleHosts) {
     const h = String(rule?.host || "").trim().toLowerCase();
     if (!h || h === BRIDGE_HOST) continue;
     if (!hostCoveredByModuleHosts(h, moduleHosts)) missing.add(h);
+  }
+  return Array.from(missing).sort();
+}
+
+function readModuleEndpoints(env) {
+  const raw = env?.MODULE_ENDPOINTS;
+  if (typeof raw !== "string" || raw.trim().length === 0) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(raw.trim());
+  } catch (_err) {
+    return null;
+  }
+  if (!Array.isArray(parsed)) return null;
+  const out = [];
+  const seen = new Set();
+  for (const item of parsed) {
+    if (!item || typeof item !== "object") continue;
+    const host = String(item.host || "").trim().toLowerCase();
+    if (!host || host === BRIDGE_HOST) continue;
+    const path = typeof item.path === "string" && item.path.length > 0 ? item.path : undefined;
+    const pathPrefix = typeof item.pathPrefix === "string" && item.pathPrefix.length > 0 ? item.pathPrefix : undefined;
+    const pathTemplate = typeof item.pathTemplate === "string" && item.pathTemplate.length > 0 ? item.pathTemplate : undefined;
+    if (!path && !pathPrefix && !pathTemplate) continue;
+    const key = JSON.stringify([host, path ? normalizeExactPath(path) : null, pathPrefix ?? null, pathTemplate ?? null]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const entry = { host };
+    if (path) entry.path = path;
+    if (pathPrefix) entry.pathPrefix = pathPrefix;
+    if (pathTemplate) entry.pathTemplate = pathTemplate;
+    out.push(entry);
+  }
+  return out;
+}
+
+function splitPathTemplateSegments(template) {
+  if (typeof template !== "string" || !template.startsWith("/")) return null;
+  const parts = template.slice(1).split("/");
+  const out = [];
+  const seenParams = new Set();
+  for (const seg of parts) {
+    if (/^\{[A-Za-z_][A-Za-z0-9_]{0,31}\}$/.test(seg)) {
+      const name = seg.slice(1, -1);
+      if (seenParams.has(name)) return null;
+      seenParams.add(name);
+      out.push({ param: true, text: seg });
+    } else if (seg.includes("{") || seg.includes("}")) {
+      return null;
+    } else {
+      out.push({ param: false, text: seg });
+    }
+  }
+  return out;
+}
+
+function pathTemplateCovers(covTemplate, reqTemplate) {
+  if (covTemplate === reqTemplate) return true;
+  const covSegs = splitPathTemplateSegments(covTemplate);
+  const reqSegs = splitPathTemplateSegments(reqTemplate);
+  if (!covSegs || !reqSegs || covSegs.length !== reqSegs.length) return false;
+  for (let i = 0; i < covSegs.length; i += 1) {
+    const c = covSegs[i];
+    const r = reqSegs[i];
+    if (c.param) {
+      if (!r.param && r.text.length === 0) return false;
+    } else if (r.param || c.text !== r.text) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function runtimeExactPathSpellings(exactPath, rule) {
+  const norm = normalizeExactPath(exactPath);
+  const base = norm === "/" ? ["/"] : [norm, norm + "/"];
+  const hasPrefix = typeof rule?.pathPrefix === "string" && rule.pathPrefix.length > 0;
+  const hasTemplate = typeof rule?.pathTemplate === "string" && rule.pathTemplate.length > 0;
+  return base.filter((sp) => {
+    if (hasPrefix && !sp.startsWith(rule.pathPrefix)) return false;
+    if (hasTemplate && !matchesPathTemplate(rule.pathTemplate, sp)) return false;
+    return true;
+  });
+}
+
+function moduleEndpointCoversRequired(mod, req) {
+  if (!mod || !req) return false;
+  if (!hostPatternCovers(mod.host, req.host)) return false;
+
+  const modHasPath = typeof mod.path === "string" && mod.path.length > 0;
+  const modHasTemplate = typeof mod.pathTemplate === "string" && mod.pathTemplate.length > 0;
+  const modHasPrefix = typeof mod.pathPrefix === "string" && mod.pathPrefix.length > 0;
+  if (!modHasPath && !modHasTemplate && !modHasPrefix) return false;
+
+  const reqHasPath = typeof req.path === "string" && req.path.length > 0;
+  const reqHasTemplate = typeof req.pathTemplate === "string" && req.pathTemplate.length > 0;
+  const reqHasPrefix = typeof req.pathPrefix === "string" && req.pathPrefix.length > 0;
+  if (!reqHasPath && !reqHasTemplate && !reqHasPrefix) return false;
+
+  if (modHasPath) {
+    if (!reqHasPath) return false;
+    if (normalizeExactPath(req.path) !== normalizeExactPath(mod.path)) return false;
+  }
+
+  if (modHasTemplate) {
+    let covered = false;
+    if (reqHasPath) {
+      const candidates = runtimeExactPathSpellings(req.path, req);
+      if (candidates.length > 0 && candidates.every((sp) => matchesPathTemplate(mod.pathTemplate, sp))) {
+        covered = true;
+      }
+    } else if (reqHasTemplate && pathTemplateCovers(mod.pathTemplate, req.pathTemplate)) {
+      covered = true;
+    }
+    if (!covered) return false;
+  }
+
+  if (modHasPrefix) {
+    let covered = false;
+    if (reqHasPath) {
+      const candidates = runtimeExactPathSpellings(req.path, req);
+      if (candidates.length > 0 && candidates.every((sp) => sp.startsWith(mod.pathPrefix))) {
+        covered = true;
+      }
+    } else if (mod.pathPrefix === "/") {
+      covered = true;
+    } else {
+      if (reqHasPrefix && req.pathPrefix.startsWith(mod.pathPrefix)) {
+        covered = true;
+      }
+      if (!covered && reqHasTemplate) {
+        const braceIdx = req.pathTemplate.indexOf("{");
+        const staticPrefix = braceIdx >= 0 ? req.pathTemplate.slice(0, braceIdx) : req.pathTemplate;
+        if (staticPrefix.startsWith(mod.pathPrefix)) {
+          covered = true;
+        }
+      }
+    }
+    if (!covered) return false;
+  }
+
+  return true;
+}
+
+function formatEndpointLabel(rule) {
+  const host = String(rule?.host || "").trim().toLowerCase();
+  if (typeof rule?.path === "string" && rule.path.length > 0) {
+    return `${host}${normalizeExactPath(rule.path)}`;
+  }
+  if (typeof rule?.pathTemplate === "string" && rule.pathTemplate.length > 0) {
+    return `${host}${rule.pathTemplate}`;
+  }
+  if (typeof rule?.pathPrefix === "string" && rule.pathPrefix.length > 0) {
+    return `${host}${rule.pathPrefix}*`;
+  }
+  return `${host}/*`;
+}
+
+function moduleEndpointCoversExactSpelling(mod, reqHost, spelling) {
+  if (!mod || !hostPatternCovers(mod.host, reqHost)) return false;
+  const modHasPath = typeof mod.path === "string" && mod.path.length > 0;
+  const modHasTemplate = typeof mod.pathTemplate === "string" && mod.pathTemplate.length > 0;
+  const modHasPrefix = typeof mod.pathPrefix === "string" && mod.pathPrefix.length > 0;
+  if (!modHasPath && !modHasTemplate && !modHasPrefix) return false;
+  if (modHasPath && normalizeExactPath(spelling) !== normalizeExactPath(mod.path)) return false;
+  if (modHasTemplate && !matchesPathTemplate(mod.pathTemplate, spelling)) return false;
+  if (modHasPrefix && !spelling.startsWith(mod.pathPrefix)) return false;
+  return true;
+}
+
+function computeMissingEndpoints(requiredEndpoints, moduleEndpoints) {
+  if (!Array.isArray(moduleEndpoints)) return [];
+  const missing = new Set();
+  for (const req of requiredEndpoints || []) {
+    const h = String(req?.host || "").trim().toLowerCase();
+    if (!h || h === BRIDGE_HOST) continue;
+    let covered = false;
+    if (typeof req?.path === "string" && req.path.length > 0) {
+      const candidates = runtimeExactPathSpellings(req.path, req);
+      covered =
+        candidates.length > 0 &&
+        candidates.every((sp) => moduleEndpoints.some((mod) => moduleEndpointCoversExactSpelling(mod, h, sp)));
+    } else {
+      covered = moduleEndpoints.some((mod) => moduleEndpointCoversRequired(mod, req));
+    }
+    if (!covered) {
+      missing.add(formatEndpointLabel(req));
+    }
   }
   return Array.from(missing).sort();
 }
@@ -914,9 +1354,21 @@ function matchesPathTemplate(template, path) {
 }
 
 function resolveResponseMode(rule) {
-  const mode = String(rule?.responseMode || "json").toLowerCase();
+  const mode = String(rule?.responseMode || "").toLowerCase();
   if (mode === "binary" || mode === "text") return mode;
+  if (mode === "json") return "json";
+  if (typeof rule?.streamFramer === "string" && rule.streamFramer.trim().length > 0) return "text";
   return "json";
+}
+
+function isCommentsPath(path) {
+  const normalized = normalizeExactPath(path);
+  return normalized === "/api/sns/v5/note/comment/list" || normalized === "/api/sns/v3/note/comment/sub_comments";
+}
+
+function makePartitionId() {
+  partitionSeqCounter = (partitionSeqCounter + 1) >>> 0;
+  return `${Date.now().toString(36)}-${partitionSeqCounter}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 function normalizeExactPath(p) {
@@ -935,17 +1387,17 @@ function findMatchingEndpoints(endpoints, method, host, path, status, query = nu
     const ruleMethod = String(rule.method || "").toUpperCase();
     if (ruleMethod && ruleMethod !== "*" && ruleMethod !== method) continue;
 
-    if (typeof rule.path === "string" && rule.path.length > 0) {
-      if (normalizedPath !== normalizeExactPath(rule.path)) continue;
-    } else if (typeof rule.pathTemplate === "string" && rule.pathTemplate.length > 0) {
-      if (!matchesPathTemplate(rule.pathTemplate, path)) continue;
-    } else if (typeof rule.pathPrefix === "string" && rule.pathPrefix.length > 0) {
-      if (!path.startsWith(rule.pathPrefix)) continue;
-    } else {
-      continue;
-    }
+    const hasPath = typeof rule.path === "string" && rule.path.length > 0;
+    const hasPathTemplate = typeof rule.pathTemplate === "string" && rule.pathTemplate.length > 0;
+    const hasPathPrefix = typeof rule.pathPrefix === "string" && rule.pathPrefix.length > 0;
+    if (!hasPath && !hasPathTemplate && !hasPathPrefix) continue;
+    if (hasPath && normalizedPath !== normalizeExactPath(rule.path)) continue;
+    if (hasPathTemplate && !matchesPathTemplate(rule.pathTemplate, path)) continue;
+    if (hasPathPrefix && !path.startsWith(rule.pathPrefix)) continue;
 
-    if (Array.isArray(rule.statuses) && rule.statuses.length > 0) {
+    if (rule.anyStatus === true) {
+      if (!Number.isInteger(status) || status < 100 || status > 599) continue;
+    } else if (Array.isArray(rule.statuses) && rule.statuses.length > 0) {
       if (!rule.statuses.includes(status)) continue;
     } else if (status !== 200) {
       continue;
@@ -1001,8 +1453,8 @@ function sanitizeJsonValue(value, depth = 0) {
 
 function sanitizeJsonBody(rawJson) {
   try {
-    const parsed = JSON.parse(rawJson);
-    return JSON.stringify(sanitizeJsonValue(parsed, 0));
+    const { value: parsed, sentinel } = parsePreservingBigInts(rawJson);
+    return stringifyRestoringBigInts(sanitizeJsonValue(parsed, 0), sentinel);
   } catch (_err) {
     return null;
   }
@@ -1039,9 +1491,9 @@ function filterFormByAllowedFields(rawForm, allowedFields) {
 }
 
 function filterJsonByAllowedFields(rawJson, allowedFields) {
-  let parsed;
+  let parsed, sentinel;
   try {
-    parsed = JSON.parse(rawJson);
+    ({ value: parsed, sentinel } = parsePreservingBigInts(rawJson));
   } catch (_err) {
     return null;
   }
@@ -1079,7 +1531,7 @@ function filterJsonByAllowedFields(rawJson, allowedFields) {
   }
   if (!keptAny) return null;
   try {
-    return JSON.stringify(out);
+    return stringifyRestoringBigInts(out, sentinel);
   } catch (_err) {
     return null;
   }
@@ -1288,24 +1740,157 @@ function recordRejection(storage, reason, host = null, detail = null) {
   saveMeta(storage, meta);
 }
 
+function isJSONWhitespace(code) {
+  return code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d;
+}
+
+function isBigIntPrecedingChar(code) {
+  return isJSONWhitespace(code) || code === 0x5b || code === 0x2c || code === 0x3a;
+}
+
+function isBigIntFollowingChar(code) {
+  return code === 0x2c || code === 0x5d || code === 0x7d;
+}
+
+function makeBigIntSentinel(raw) {
+  let nonce;
+  do {
+    nonce = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}${Math.random().toString(36).slice(2, 10)}`;
+  } while (raw.includes(nonce));
+  return `__SEEKO_I64_${nonce}:`;
+}
+
+function parsePreservingBigInts(raw) {
+  if (typeof raw !== "string") {
+    throw new SyntaxError("Expected JSON string");
+  }
+  const len = raw.length;
+  let i = 0;
+  let lastFlush = 0;
+  let parts = null;
+  let sentinel = null;
+
+  while (i < len) {
+    const ch = raw.charCodeAt(i);
+    if (ch === 0x22) { // '"'
+      i += 1;
+      while (i < len) {
+        const sc = raw.charCodeAt(i);
+        if (sc === 0x5c) { // '\\'
+          i += 2;
+        } else if (sc === 0x22) { // '"'
+          i += 1;
+          break;
+        } else {
+          i += 1;
+        }
+      }
+      continue;
+    }
+
+    if (ch === 0x2d || (ch >= 0x31 && ch <= 0x39)) {
+      if (i === 0 || isBigIntPrecedingChar(raw.charCodeAt(i - 1))) {
+        const start = i;
+        let j = i;
+        if (ch === 0x2d) j += 1;
+        if (j < len) {
+          const firstDigit = raw.charCodeAt(j);
+          if (firstDigit >= 0x31 && firstDigit <= 0x39) {
+            const digitsStart = j;
+            j += 1;
+            while (j < len) {
+              const dc = raw.charCodeAt(j);
+              if (dc >= 0x30 && dc <= 0x39) {
+                j += 1;
+              } else {
+                break;
+              }
+            }
+            const digitCount = j - digitsStart;
+            if (digitCount >= 16) {
+              let nextIdx = j;
+              let validBoundary = true;
+              if (nextIdx < len) {
+                const immediate = raw.charCodeAt(nextIdx);
+                if (immediate === 0x2e || immediate === 0x65 || immediate === 0x45) {
+                  validBoundary = false;
+                } else if (isJSONWhitespace(immediate)) {
+                  while (nextIdx < len && isJSONWhitespace(raw.charCodeAt(nextIdx))) {
+                    nextIdx += 1;
+                  }
+                  if (nextIdx < len && !isBigIntFollowingChar(raw.charCodeAt(nextIdx))) {
+                    validBoundary = false;
+                  }
+                } else if (!isBigIntFollowingChar(immediate)) {
+                  validBoundary = false;
+                }
+              }
+              if (validBoundary) {
+                const tok = raw.slice(start, j);
+                if (!Number.isSafeInteger(Number(tok))) {
+                  if (sentinel === null) {
+                    sentinel = makeBigIntSentinel(raw);
+                    parts = [];
+                  }
+                  parts.push(raw.slice(lastFlush, start), '"' + sentinel + tok + '__"');
+                  lastFlush = j;
+                }
+              }
+              i = nextIdx;
+              continue;
+            }
+            i = j;
+            continue;
+          }
+        }
+      }
+    }
+
+    i += 1;
+  }
+
+  if (parts === null) {
+    return { value: JSON.parse(raw), sentinel: null };
+  }
+  parts.push(raw.slice(lastFlush));
+  return { value: JSON.parse(parts.join("")), sentinel };
+}
+
+function stringifyRestoringBigInts(value, sentinel) {
+  const json = JSON.stringify(value);
+  if (typeof json !== "string" || !sentinel) return json;
+  const re = new RegExp(`"${sentinel}(-?[1-9][0-9]*)__"`, "g");
+  return json.replace(re, "$1");
+}
+
 function prepareJSONBodies(rawText, limits, path) {
-  const isComments = path === "/api/sns/v5/note/comment/list" || path === "/api/sns/v3/note/comment/sub_comments";
+  const isComments = isCommentsPath(path);
   const maxRawBytes = isComments
     ? Math.max(limits.maxTotalBytes * 2, limits.maxEntryBytes * 8)
     : limits.maxEntryBytes * 4;
   if (typeof rawText !== "string") return { reason: "invalid_json" };
-  if (rawText.length > maxRawBytes || utf8ByteLength(rawText) > maxRawBytes) {
+  const rawBytes = utf8ByteLength(rawText);
+  if (rawText.length > maxRawBytes || rawBytes > maxRawBytes) {
     return { reason: "body_too_large" };
   }
-  let parsed;
-  try { parsed = JSON.parse(rawText); } catch (_err) { return { reason: "invalid_json" }; }
+  let parsed, sentinel;
+  try {
+    ({ value: parsed, sentinel } = parsePreservingBigInts(rawText));
+  } catch (_err) {
+    return { reason: "invalid_json" };
+  }
   if (!parsed || typeof parsed !== "object") return { reason: "invalid_json" };
   if (isComments && Array.isArray(parsed.data?.comments)) {
-    return prepareCommentBodies(parsed, limits);
+    return prepareCommentBodies(parsed, limits, sentinel);
   }
-  const compact = JSON.stringify(parsed);
-  if (utf8ByteLength(compact) <= limits.maxEntryBytes) return { bodies: [compact], trimmed: false };
-  const prunedText = JSON.stringify(pruneTrackingFields(parsed, 0));
+  if (rawBytes <= limits.maxEntryBytes) {
+    return { bodies: [rawText], trimmed: false };
+  }
+  const compact = stringifyRestoringBigInts(parsed, sentinel);
+  if (utf8ByteLength(compact) <= limits.maxEntryBytes) {
+    return { bodies: [compact], trimmed: false };
+  }
+  const prunedText = stringifyRestoringBigInts(pruneTrackingFields(parsed, 0), sentinel);
   return utf8ByteLength(prunedText) <= limits.maxEntryBytes
     ? { bodies: [prunedText], trimmed: true } : { reason: "body_too_large" };
 }
@@ -1328,14 +1913,20 @@ function compactComment(comment) {
   return result;
 }
 
-function prepareCommentBodies(parsed, limits) {
-  const originalText = JSON.stringify(parsed);
+function prepareCommentBodies(parsed, limits, sentinel = null) {
+  const originalText = stringifyRestoringBigInts(parsed, sentinel);
   parsed = pruneTrackingFields(parsed, 0);
   const envelope = { ...parsed, data: { ...parsed.data, comments: [] } };
-  const encode = rows => JSON.stringify({ ...envelope, data: { ...envelope.data, comments: rows } });
+  const encode = rows => stringifyRestoringBigInts({ ...envelope, data: { ...envelope.data, comments: rows } }, sentinel);
+  const unwrapSentinel = v => {
+    if (sentinel && typeof v === "string" && v.startsWith(sentinel) && v.endsWith("__")) {
+      return v.slice(sentinel.length, -2);
+    }
+    return v;
+  };
   const count = row => 1 + (Array.isArray(row?.sub_comments) ? row.sub_comments.length : 0);
   const serializedIdentityBytes = image => {
-    const values = [image?.fileid, image?.file_id, image?.id];
+    const values = [image?.fileid, image?.file_id, image?.id].map(unwrapSentinel);
     for (const url of [image?.url_size_large, image?.url]) {
       if (typeof url !== "string") continue;
       const path = url.split(/[?#]/, 1)[0];
@@ -1394,20 +1985,29 @@ function prepareSSEBodies(rawBody, limits) {
   }
   // Normalize CRLF and CR-only line endings to match Swift SSEEventStreamFramer (P1-09).
   const normalized = rawBody.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  const blocks = normalized.split(/\n\n+/).map((b) => b.trim()).filter(Boolean);
+  const endsWithBoundary = /\n\n$/.test(normalized);
+  const rawSegments = normalized.split(/\n\n+/);
+  const blocks = [];
+  for (let idx = 0; idx < rawSegments.length; idx += 1) {
+    const isLastSegment = idx === rawSegments.length - 1;
+    const seg = rawSegments[idx].replace(/^\n+/, "");
+    if (!seg.trim()) continue;
+    blocks.push({
+      text: isLastSegment ? seg : seg.replace(/\n+$/, ""),
+      terminated: !isLastSegment || endsWithBoundary,
+    });
+  }
   if (blocks.length === 0) return { reason: "empty_body" };
-  // Reserve 2 bytes for the trailing `\n\n` event terminator so emitted chunks never exceed limits.maxEntryBytes.
-  const maxPayloadBytes = Math.max(0, limits.maxEntryBytes - 2);
-  const compactBlock = (block) => {
+  const compactBlock = (block, maxPayloadBytes) => {
     if (utf8ByteLength(block) <= maxPayloadBytes) return block;
-    // Prune tracking keys inside oversized JSON `data:` lines.
+    // Prune tracking keys inside oversized JSON `data:` lines while preserving >53-bit integers.
     const lines = block.split("\n").map((line) => {
       if (!line.startsWith("data:")) return line;
       const payload = line.slice(5).trim();
       if (!payload.startsWith("{") && !payload.startsWith("[")) return line;
       try {
-        const parsed = JSON.parse(payload);
-        return "data:" + JSON.stringify(pruneTrackingFields(parsed, 0));
+        const { value: parsed, sentinel } = parsePreservingBigInts(payload);
+        return "data:" + stringifyRestoringBigInts(pruneTrackingFields(parsed, 0), sentinel);
       } catch (_err) {
         return line;
       }
@@ -1417,26 +2017,61 @@ function prepareSSEBodies(rawBody, limits) {
   const bodies = [];
   let current = "";
   let currentBytes = 0;
-  for (const rawBlock of blocks) {
-    const block = compactBlock(rawBlock);
+  let currentTerminated = true;
+  for (const item of blocks) {
+    const trailerBytes = item.terminated ? 2 : 0;
+    const maxPayloadBytes = Math.max(0, limits.maxEntryBytes - trailerBytes);
+    const block = compactBlock(item.text, maxPayloadBytes);
     const blockBytes = utf8ByteLength(block);
     if (blockBytes > maxPayloadBytes) {
       return { reason: "body_too_large" };
     }
     const sep = current ? "\n\n" : "";
     const sepBytes = sep.length;
-    if (current && currentBytes + sepBytes + blockBytes > maxPayloadBytes) {
-      bodies.push(current + "\n\n");
+    if (current && currentBytes + sepBytes + blockBytes + trailerBytes > limits.maxEntryBytes) {
+      bodies.push(current + (currentTerminated ? "\n\n" : ""));
       current = block;
       currentBytes = blockBytes;
+      currentTerminated = item.terminated;
     } else {
       current = current ? current + sep + block : block;
       currentBytes += sepBytes + blockBytes;
+      currentTerminated = item.terminated;
     }
   }
-  if (current) bodies.push(current + "\n\n");
+  if (current) bodies.push(current + (currentTerminated ? "\n\n" : ""));
   if (bodies.length === 0) return { reason: "empty_body" };
   return { bodies, trimmed: bodies.length > 1 || bodies[0] !== rawBody };
+}
+
+function isFiniteDurationScalar(val) {
+  if (typeof val === "number") {
+    return Number.isFinite(val);
+  }
+  if (typeof val === "string") {
+    const trimmed = val.trim();
+    if (!trimmed) return false;
+    return Number.isFinite(Number(trimmed));
+  }
+  return false;
+}
+
+function compactVideoInfoV2(v) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const kept = {};
+  const capaDur = v.capa && typeof v.capa === "object" && !Array.isArray(v.capa) ? v.capa.duration : undefined;
+  if (isFiniteDurationScalar(capaDur)) {
+    kept.capa = { duration: capaDur };
+  }
+  const videoDur =
+    v.media && typeof v.media === "object" && !Array.isArray(v.media) &&
+    v.media.video && typeof v.media.video === "object" && !Array.isArray(v.media.video)
+      ? v.media.video.duration
+      : undefined;
+  if (isFiniteDurationScalar(videoDur)) {
+    kept.media = { video: { duration: videoDur } };
+  }
+  return Object.keys(kept).length > 0 ? kept : undefined;
 }
 
 function pruneTrackingFields(value, depth) {
@@ -1448,6 +2083,11 @@ function pruneTrackingFields(value, depth) {
   }
   const out = {};
   for (const [k, v] of Object.entries(value)) {
+    if (k === "video_info_v2") {
+      const compacted = compactVideoInfoV2(v);
+      if (compacted !== undefined) out[k] = compacted;
+      continue;
+    }
     if (PRUNABLE_JSON_KEYS.has(k)) continue;
     if (k === "uri" && typeof v === "string" && v.length > 512 && v.includes("player_preload=")) {
       out[k] = v

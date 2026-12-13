@@ -149,14 +149,86 @@ function regexForPathTemplate(template) {
   return parts.join("");
 }
 
+function profileIdentity(sourceNamespace, alias) {
+  const ns = String(sourceNamespace);
+  const al = String(alias);
+  if (!/[.%/]/.test(ns) && !/[.%/]/.test(al)) {
+    return `mapping.${ns}.${al}`;
+  }
+  const escape = (value) =>
+    value.replace(/%/g, "%25").replace(/\./g, "%2E").replace(/\//g, "%2F");
+  return `mapping/${escape(ns)}/${escape(al)}`;
+}
+
+const ALL_SURFACES = [
+  "ios_app",
+  "wechat_mp",
+  "alipay_mp",
+  "douyin_mp",
+  "harmony_mp",
+  "web_h5",
+  "web_desktop",
+  "unknown",
+];
+const KNOWN_SURFACES = new Set(ALL_SURFACES);
+
+function effectiveAllowedSurfaces(pkg, match) {
+  const pkgSet = new Set();
+  if (typeof pkg?.surface === "string") {
+    const s = pkg.surface.trim().toLowerCase();
+    if (KNOWN_SURFACES.has(s) && s !== "unknown") pkgSet.add(s);
+  }
+  if (Array.isArray(pkg?.surfaces)) {
+    for (const raw of pkg.surfaces) {
+      if (typeof raw !== "string") continue;
+      const s = raw.trim().toLowerCase();
+      if (KNOWN_SURFACES.has(s) && s !== "unknown") pkgSet.add(s);
+    }
+  }
+  const hasPkgConstraint = pkgSet.size > 0;
+  const ruleHasExplicitSurfaces = Array.isArray(match?.surfaces);
+  let ruleSet = null;
+  if (ruleHasExplicitSurfaces) {
+    ruleSet = new Set();
+    for (const raw of match.surfaces) {
+      if (typeof raw !== "string") continue;
+      const s = raw.trim().toLowerCase();
+      if (KNOWN_SURFACES.has(s)) ruleSet.add(s);
+    }
+  }
+  let remaining;
+  if (hasPkgConstraint && ruleSet !== null) {
+    remaining = new Set([...pkgSet].filter((s) => ruleSet.has(s)));
+  } else if (hasPkgConstraint) {
+    remaining = new Set(pkgSet);
+  } else if (ruleSet !== null) {
+    remaining = new Set(ruleSet);
+  } else {
+    remaining = new Set(ALL_SURFACES);
+  }
+  if (remaining.size === 0) return [];
+  if (!ruleHasExplicitSurfaces && hasPkgConstraint) {
+    remaining.add("unknown");
+  }
+  if (remaining.size === ALL_SURFACES.length) {
+    return undefined;
+  }
+  return [...remaining].sort();
+}
+
+function normalizeExactPath(p) {
+  if (typeof p !== "string") return "";
+  return p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p;
+}
+
 function derivedResponseMode(match) {
   const codec = match?.responseCodec;
   if (!codec || typeof codec !== "object") return undefined;
   if (Array.isArray(codec.byteStages) && codec.byteStages.length > 0) return "binary";
   const decoderID = String(codec.structuredDecoder?.id || "json").toLowerCase();
   if (decoderID === "dianping.nvobject" || decoderID === "protobuf.wire") return "binary";
-  if (codec.streamFramer || decoderID === "html.embeddedjson") return "text";
-  if (decoderID !== "json" && decoderID !== "form.urlencoded") return "binary";
+  if (codec.streamFramer || decoderID === "html.embeddedjson" || decoderID === "form.urlencoded") return "text";
+  if (decoderID !== "json") return "binary";
   return undefined;
 }
 
@@ -166,6 +238,9 @@ function extractEndpoints(artifacts) {
   for (const pkg of artifacts) {
     for (const r of pkg.rules || []) {
       const m = r?.match || {};
+      if (m.input !== undefined && m.input !== "http.json" && m.input !== "http.canonical") continue;
+      const allowedSurfaces = effectiveAllowedSurfaces(pkg, m);
+      if (Array.isArray(allowedSurfaces) && allowedSurfaces.length === 0) continue;
       const hosts = [];
       if (typeof m.host === "string" && m.host.trim()) hosts.push(m.host.trim().toLowerCase());
       if (Array.isArray(m.hosts)) {
@@ -177,11 +252,19 @@ function extractEndpoints(artifacts) {
       const method = String(m.method || "*").toUpperCase();
       const p = typeof m.path === "string" && m.path.length > 0 ? m.path : undefined;
       const pathTemplate = typeof m.pathTemplate === "string" && m.pathTemplate.length > 0 ? m.pathTemplate : undefined;
-      const pathPrefix = typeof m.pathPrefix === "string" && m.pathPrefix.length > 0 ? m.pathPrefix : undefined;
-      if (!p && !pathTemplate && !pathPrefix) continue;
-      const statuses = Array.isArray(m.status) && m.status.length > 0
-        ? m.status.map(Number).filter(Number.isInteger)
-        : [200];
+      const explicitPathPrefix = typeof m.pathPrefix === "string" && m.pathPrefix.length > 0 ? m.pathPrefix : undefined;
+      const pathPrefix = !p && !pathTemplate && !explicitPathPrefix ? "/" : explicitPathPrefix;
+      let statuses;
+      let anyStatus;
+      if (Array.isArray(m.status)) {
+        const parsedStatuses = [...new Set(m.status.map(Number).filter((n) => Number.isInteger(n) && n >= 100 && n <= 599))].sort((a, b) => a - b);
+        if (parsedStatuses.length === 0) continue;
+        statuses = parsedStatuses;
+        anyStatus = undefined;
+      } else {
+        statuses = [];
+        anyStatus = true;
+      }
       let queryEquals;
       if (m.queryEquals && typeof m.queryEquals === "object") {
         const qe = {};
@@ -191,9 +274,14 @@ function extractEndpoints(artifacts) {
         if (Object.keys(qe).length > 0) queryEquals = qe;
       }
       const queryExists = Array.isArray(m.queryExists) && m.queryExists.length > 0
-        ? m.queryExists.filter((x) => typeof x === "string" && x.length > 0)
+        ? [...new Set(m.queryExists.filter((x) => typeof x === "string" && x.length > 0))].sort()
         : undefined;
       const responseMode = derivedResponseMode(m);
+      const streamFramer =
+        typeof m.responseCodec?.streamFramer?.id === "string" &&
+        m.responseCodec.streamFramer.id.trim().length > 0
+          ? m.responseCodec.streamFramer.id.trim().toLowerCase()
+          : undefined;
       const allowedRequestProtobufFields =
         m.requestCodec?.structuredDecoder?.id === "protobuf.wire" &&
         Array.isArray(m.allowedRequestProtobufFields) &&
@@ -204,12 +292,24 @@ function extractEndpoints(artifacts) {
         Array.isArray(m.allowedRequestFields) && m.allowedRequestFields.length > 0
           ? [...new Set(m.allowedRequestFields.filter((x) => typeof x === "string" && /^[A-Za-z0-9_.-]{1,128}$/.test(x) && !x.startsWith(".") && !x.endsWith(".") && !x.includes("..")))].sort()
           : undefined;
-      const qeKey = queryEquals
-        ? Object.keys(queryEquals).sort().map((k) => `${k}=${queryEquals[k]}`).join("&")
-        : "";
-      const qxKey = queryExists ? [...queryExists].sort().join(",") : "";
+      const sortedQE = queryEquals
+        ? Object.keys(queryEquals).sort().map((k) => [k, queryEquals[k]])
+        : null;
+      const sortedQX = queryExists ? [...queryExists].sort() : null;
       for (const host of hosts) {
-        const key = `${method}|${host}|${p || ""}|${pathTemplate || ""}|${pathPrefix || ""}|${statuses.join(",")}|${qeKey}|${qxKey}|${responseMode || "json"}`;
+        const key = JSON.stringify([
+          method,
+          host,
+          p ?? null,
+          pathTemplate ?? null,
+          pathPrefix ?? null,
+          anyStatus ? "*" : statuses,
+          sortedQE,
+          sortedQX,
+          responseMode ?? "json",
+          streamFramer ?? null,
+          allowedSurfaces ?? "*",
+        ]);
         if (seen.has(key)) {
           const existing = seen.get(key);
           if (allowedRequestProtobufFields?.length) {
@@ -221,14 +321,17 @@ function extractEndpoints(artifacts) {
           continue;
         }
         const ep = { host, method, statuses };
+        if (anyStatus) ep.anyStatus = true;
         if (p) ep.path = p;
         if (pathPrefix) ep.pathPrefix = pathPrefix;
         if (pathTemplate) ep.pathTemplate = pathTemplate;
         if (queryEquals) ep.queryEquals = queryEquals;
         if (queryExists) ep.queryExists = queryExists;
         if (responseMode) ep.responseMode = responseMode;
+        if (streamFramer) ep.streamFramer = streamFramer;
         if (allowedRequestProtobufFields?.length) ep.allowedRequestProtobufFields = allowedRequestProtobufFields;
         if (allowedRequestFields?.length) ep.allowedRequestFields = allowedRequestFields;
+        if (allowedSurfaces) ep.allowedSurfaces = allowedSurfaces;
         seen.set(key, ep);
         out.push(ep);
       }
@@ -346,12 +449,29 @@ function buildEgernModuleYAML(artifacts, rawBase) {
   ].filter(Boolean).join("\n");
 
   const byHost = new Map();
+  const moduleEndpoints = [];
+  const seenModuleEndpoints = new Set();
   for (const ep of endpoints) {
-    if (!byHost.has(ep.host)) byHost.set(ep.host, new Set());
-    let pathPattern;
+    let pathPattern = null;
     if (ep.path) {
-      const normalized = ep.path.length > 1 && ep.path.endsWith("/") ? ep.path.slice(0, -1) : ep.path;
-      pathPattern = normalized === "/" ? "/" : `${regexEscape(normalized)}/?`;
+      const normalized = normalizeExactPath(ep.path);
+      if (!ep.pathPrefix && !ep.pathTemplate) {
+        pathPattern = normalized === "/" ? "/" : `${regexEscape(normalized)}/?`;
+      } else {
+        const spellings = normalized === "/" ? ["/"] : [normalized, `${normalized}/`];
+        const templateRe = ep.pathTemplate ? new RegExp(`^${regexForPathTemplate(ep.pathTemplate)}$`) : null;
+        const matchedSpellings = spellings.filter((sp) => {
+          if (ep.pathPrefix && !sp.startsWith(ep.pathPrefix)) return false;
+          if (templateRe && !templateRe.test(sp)) return false;
+          return true;
+        });
+        if (matchedSpellings.length === 0) continue;
+        pathPattern = matchedSpellings.length === 2
+          ? `${regexEscape(normalized)}/?`
+          : regexEscape(matchedSpellings[0]);
+      }
+    } else if (ep.pathTemplate && ep.pathPrefix) {
+      pathPattern = `(?=${regexEscape(ep.pathPrefix)})${regexForPathTemplate(ep.pathTemplate)}`;
     } else if (ep.pathTemplate) {
       pathPattern = regexForPathTemplate(ep.pathTemplate);
     } else if (ep.pathPrefix) {
@@ -359,8 +479,24 @@ function buildEgernModuleYAML(artifacts, rawBase) {
     } else {
       pathPattern = "/.*";
     }
+    if (!byHost.has(ep.host)) byHost.set(ep.host, new Set());
     byHost.get(ep.host).add(pathPattern);
+
+    const normPath = ep.path ? normalizeExactPath(ep.path) : undefined;
+    const modKey = JSON.stringify([ep.host, normPath ?? null, ep.pathPrefix ?? null, ep.pathTemplate ?? null]);
+    if (!seenModuleEndpoints.has(modKey)) {
+      seenModuleEndpoints.add(modKey);
+      const descriptor = { host: ep.host };
+      if (normPath) descriptor.path = normPath;
+      if (ep.pathPrefix) descriptor.pathPrefix = ep.pathPrefix;
+      if (ep.pathTemplate) descriptor.pathTemplate = ep.pathTemplate;
+      moduleEndpoints.push(descriptor);
+    }
   }
+  moduleEndpoints.sort((a, b) =>
+    JSON.stringify([a.host, a.path ?? "", a.pathPrefix ?? "", a.pathTemplate ?? ""])
+      .localeCompare(JSON.stringify([b.host, b.path ?? "", b.pathPrefix ?? "", b.pathTemplate ?? ""]))
+  );
   const HTTP_ALLOWED_HOSTS = new Set(["aisubtitle.hdslb.com"]);
   const httpsAlternatives = [];
   const httpOrHttpsAlternatives = [];
@@ -373,9 +509,11 @@ function buildEgernModuleYAML(artifacts, rawBase) {
       httpsAlternatives.push(`${regexForHostSelector(host)}(?::443)?${pathClause}`);
     }
   }
-  const responseMatchRegex = httpOrHttpsAlternatives.length > 0
+  const responseMatchRegex = httpOrHttpsAlternatives.length > 0 && httpsAlternatives.length > 0
     ? `^(?:https://(${httpsAlternatives.join("|")})|https?://(${httpOrHttpsAlternatives.join("|")}))(\\?.*)?$`
-    : `^https://(${httpsAlternatives.join("|")})(\\?.*)?$`;
+    : httpOrHttpsAlternatives.length > 0
+      ? `^https?://(${httpOrHttpsAlternatives.join("|")})(\\?.*)?$`
+      : `^https://(${httpsAlternatives.join("|")})(\\?.*)?$`;
 
   const escapedCaptureHosts = captureHosts.map(regexForHostSelector).join("|");
   const altSvcMatchRegex = `^https://(${escapedCaptureHosts})(?::443)?/.*`;
@@ -394,6 +532,7 @@ function buildEgernModuleYAML(artifacts, rawBase) {
 
   const scriptURL = `${rawBase}/egern/seeko-bridge.js`;
   const moduleHostsJSON = JSON.stringify([...captureHosts].sort());
+  const moduleEndpointsJSON = JSON.stringify(moduleEndpoints);
   const endpointsJSON = JSON.stringify(endpoints);
 
   return [
@@ -439,7 +578,7 @@ function buildEgernModuleYAML(artifacts, rawBase) {
     "scriptings:",
     "  - http_request:",
     '      name: "Seeko Bridge Control API"',
-    '      match: "^https?://bridge\\\\.seeko\\\\.internal/v1/(status|drain|ack|clear|config)(\\\\?.*)?$"',
+    '      match: "^https?://bridge\\\\.seeko\\\\.internal/v1/(status|drain|ack|clear|config(?:/v2)?)(\\\\?.*)?$"',
     `      script_url: "${yamlEscape(scriptURL)}"`,
     "      body_required: true",
     "      timeout: 10",
@@ -451,6 +590,7 @@ function buildEgernModuleYAML(artifacts, rawBase) {
     '        MAX_ENTRY_BYTES: "850000"',
     `        ENDPOINTS_COUNT: "${endpoints.length}"`,
     `        MODULE_HOSTS: "${yamlEscape(moduleHostsJSON)}"`,
+    `        MODULE_ENDPOINTS: "${yamlEscape(moduleEndpointsJSON)}"`,
     "",
     "  - http_response:",
     '      name: "Seeko Passive Buffer Capture"',
@@ -466,6 +606,7 @@ function buildEgernModuleYAML(artifacts, rawBase) {
     '        MAX_TOTAL_BYTES: "12000000"',
     '        MAX_ENTRY_BYTES: "850000"',
     `        MODULE_HOSTS: "${yamlEscape(moduleHostsJSON)}"`,
+    `        MODULE_ENDPOINTS: "${yamlEscape(moduleEndpointsJSON)}"`,
     `        ENDPOINTS_JSON: "${yamlEscape(endpointsJSON)}"`,
     "",
   ].join("\n");
@@ -516,7 +657,7 @@ async function main() {
 
     for (const [alias, model] of Object.entries(artifact.models || {})) {
       const { cm, sha256: modelSha, fields } = canonicalModelDigest(model);
-      const modelKey = `mapping.${artifact.sourceNamespace}.${alias}@v${cm.version}`;
+      const modelKey = `${profileIdentity(artifact.sourceNamespace, alias)}@v${cm.version}`;
       const locked = nextLock.models[modelKey];
       if (locked && locked.sha256 !== modelSha) {
         schemaErrors.push(
@@ -597,7 +738,13 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+export { profileIdentity, derivedResponseMode, extractEndpoints, buildEgernModuleYAML };
+
+const isDirectRun =
+  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isDirectRun) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

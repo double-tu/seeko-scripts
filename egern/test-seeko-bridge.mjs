@@ -1029,6 +1029,788 @@ async function runTests() {
     "Specific protobuf allowlist must still apply when preceded by broader binary rule"
   );
 
+  // 19. Surface enforcement before buffering (`allowedSurfaces`) + privacy-preserving `_surface` hint (R01-C-02 / Codex R2 P1)
+  const surfStorage = createMockStorage();
+  const surfEnv = {
+    BRIDGE_TOKEN: token,
+    ENDPOINTS_JSON: JSON.stringify([
+      {
+        host: "api.shared.example",
+        method: "POST",
+        path: "/v1/shared",
+        statuses: [200],
+        allowedSurfaces: ["ios_app"],
+        allowedRequestFields: ["note_id"],
+      },
+      {
+        host: "api.mp.example",
+        method: "GET",
+        path: "/v1/mp",
+        statuses: [200],
+        allowedSurfaces: ["wechat_mp", "web_h5"],
+      },
+    ]),
+  };
+  let mpBodyRead = false;
+  await callBridge({
+    env: surfEnv,
+    storage: surfStorage,
+    request: {
+      method: "POST",
+      url: "https://api.shared.example/v1/shared",
+      headers: makeHeaders({
+        "User-Agent": "MicroMessenger/8.0",
+        "Referer": "https://servicewechat.com/wx123456/1/page-frame.html",
+        "Content-Type": "application/json",
+      }),
+      async text() {
+        mpBodyRead = true;
+        return '{"note_id":"n1"}';
+      },
+    },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "application/json" }),
+      async text() {
+        mpBodyRead = true;
+        return '{"ok":true}';
+      },
+    },
+  });
+  assert.equal(mpBodyRead, false, "Opted-out wechat_mp surface must be dropped BEFORE reading response/request bodies");
+
+  // Allowed ios_app on same shared endpoint IS captured with `_surface: "ios_app"`
+  await callBridge({
+    env: surfEnv,
+    storage: surfStorage,
+    request: {
+      method: "POST",
+      url: "https://api.shared.example/v1/shared",
+      headers: makeHeaders({ "User-Agent": "SeekoApp/1.0 (iPhone; iOS 18.2)", "Content-Type": "application/json" }),
+      async text() { return '{"note_id":"n2","extra":"drop"}'; },
+    },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "application/json" }),
+      async text() { return '{"ok":true}'; },
+    },
+  });
+  // Unrecognized CLI / desktop HTTP clients classify as unknown and are blocked by ios_app-only endpoints
+  for (const cliUA of ["curl/8.4.0", "axios/1.7.0", "python-requests/2.31.0"]) {
+    await callBridge({
+      env: surfEnv,
+      storage: surfStorage,
+      request: {
+        method: "POST",
+        url: "https://api.shared.example/v1/shared",
+        headers: makeHeaders({ "User-Agent": cliUA, "Content-Type": "application/json" }),
+        async text() { return '{"note_id":"blocked"}'; },
+      },
+      response: {
+        status: 200,
+        headers: makeHeaders({ "Content-Type": "application/json" }),
+        async text() { return '{"blocked":true}'; },
+      },
+    });
+  }
+  // WeChat MP on allowed endpoint emits `_surface: "wechat_mp"` without storing Referer;
+  // spoofed query-param Referer on Safari UA classifies as `web_h5` (not `wechat_mp`)
+  await callBridge({
+    env: surfEnv,
+    storage: surfStorage,
+    request: {
+      method: "GET",
+      url: "https://api.mp.example/v1/mp",
+      headers: makeHeaders({
+        "User-Agent": "MicroMessenger/8.0",
+        "Referer": "https://servicewechat.com/wx123456/1/page-frame.html",
+      }),
+    },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "application/json" }),
+      async text() { return '{"from":"mp"}'; },
+    },
+  });
+  await callBridge({
+    env: surfEnv,
+    storage: surfStorage,
+    request: {
+      method: "GET",
+      url: "https://api.mp.example/v1/mp",
+      headers: makeHeaders({
+        "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1",
+        "Referer": "https://evil.example/share?from=servicewechat.com",
+      }),
+    },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "application/json" }),
+      async text() { return '{"from":"safari"}'; },
+    },
+  });
+  const surfDrain = JSON.parse((await callBridge(makeControlCtx(surfStorage, surfEnv, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=10", token,
+  }))).body);
+  assert.equal(surfDrain.entries.length, 3);
+  assert.equal(surfDrain.entries[0]._surface, "ios_app");
+  assert.equal(surfDrain.entries[1]._surface, "wechat_mp");
+  assert.equal(
+    (surfDrain.entries[1].request.headers || []).some((h) => h.name.toLowerCase() === "referer"),
+    false,
+    "Raw Referer must never be persisted"
+  );
+  assert.equal(surfDrain.entries[2]._surface, "web_h5");
+  const surfStatus = JSON.parse((await callBridge(makeControlCtx(surfStorage, surfEnv, {
+    url: "https://bridge.seeko.internal/v1/status", token,
+  }))).body);
+  assert.equal(surfStatus.supportsSurfaceFiltering, true);
+  assert.equal(surfStatus.supportsConjunctivePaths, true);
+  assert.equal(surfStatus.supportsAnyStatus, true);
+
+  // 19. R10-C-04: anyStatus: true accepts non-200 status codes (e.g. 201) matching Native NE semantics
+  const anyStatusStorage = createMockStorage();
+  const anyStatusEnv = { BRIDGE_TOKEN: token };
+  const anyPush = await callBridge(makeControlCtx(anyStatusStorage, anyStatusEnv, {
+    method: "POST",
+    url: "https://bridge.seeko.internal/v1/config",
+    token,
+    body: {
+      configVersion: "cfg-any-status",
+      endpoints: [
+        { host: "api.any.example", method: "POST", path: "/v1/create", statuses: [], anyStatus: true },
+        { host: "api.any.example", method: "GET", pathTemplate: "/v1/{kind}/items", pathPrefix: "/v1/public/", statuses: [200] },
+      ],
+    },
+  }));
+  assert.equal(anyPush.status, 200);
+  const anyPushBody = JSON.parse(anyPush.body);
+  assert.equal(anyPushBody.supportsConjunctivePaths, true);
+  assert.equal(anyPushBody.supportsAnyStatus, true);
+  await callBridge(makeResponseCtx(anyStatusStorage, anyStatusEnv, {
+    method: "POST",
+    url: "https://api.any.example/v1/create",
+    status: 201,
+    body: { ok: true },
+  }));
+  // Conjunctive pathTemplate + pathPrefix rejects /v1/private/items and admits /v1/public/items
+  await callBridge(makeResponseCtx(anyStatusStorage, anyStatusEnv, {
+    method: "GET",
+    url: "https://api.any.example/v1/private/items",
+    status: 200,
+    body: { secret: true },
+  }));
+  await callBridge(makeResponseCtx(anyStatusStorage, anyStatusEnv, {
+    method: "GET",
+    url: "https://api.any.example/v1/public/items",
+    status: 200,
+    body: { public: true },
+  }));
+  const anyDrain = JSON.parse((await callBridge(makeControlCtx(anyStatusStorage, anyStatusEnv, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=10", token,
+  }))).body);
+  assert.equal(anyDrain.entries.length, 2);
+  assert.equal(anyDrain.entries[0].response.status, 201);
+  assert.ok(anyDrain.entries[1].request.url.endsWith("/v1/public/items"));
+
+  // 20. /v1/config/v2 rejects unsupported requiredCapabilities BEFORE writing storage
+  const capStorage = createMockStorage();
+  const capEnv = { BRIDGE_TOKEN: token };
+  const badCapPush = await callBridge(makeControlCtx(capStorage, capEnv, {
+    method: "POST",
+    url: "https://bridge.seeko.internal/v1/config/v2",
+    token,
+    body: {
+      configVersion: "cfg-future-cap",
+      requiredCapabilities: ["surfaceFiltering", "futureCapabilityV99"],
+      endpoints: [{ host: "api.future.example", method: "GET", path: "/v1/feed", statuses: [200] }],
+    },
+  }));
+  assert.equal(badCapPush.status, 422);
+  assert.equal(capStorage.get("seeko_bridge_dynamic_config_v1"), null, "Unsupported capabilities must be rejected before writing storage");
+
+  const okCapPush = await callBridge(makeControlCtx(capStorage, capEnv, {
+    method: "POST",
+    url: "https://bridge.seeko.internal/v1/config/v2",
+    token,
+    body: {
+      configVersion: "cfg-v2-ok",
+      requiredCapabilities: ["surfaceFiltering", "conjunctivePaths", "anyStatus"],
+      endpoints: [{ host: "api.v2.example", method: "GET", path: "/v1/feed", statuses: [], anyStatus: true, allowedSurfaces: ["ios_app"] }],
+    },
+  }));
+  assert.equal(okCapPush.status, 200);
+  assert.equal(JSON.parse(okCapPush.body).appliedEndpoints, 1);
+
+  // 21. Explicit empty ENDPOINTS_JSON and inert RFC-2606 sentinel never fall back to DEFAULT_ENDPOINTS
+  for (const staticEnvJSON of [
+    "[]",
+    JSON.stringify([{ host: "disabled.seeko.invalid", method: "HEAD", path: "/__disabled__", statuses: [599] }]),
+  ]) {
+    const emptyStaticStorage = createMockStorage();
+    const emptyStaticEnv = { BRIDGE_TOKEN: token, ENDPOINTS_JSON: staticEnvJSON };
+    await callBridge(makeResponseCtx(emptyStaticStorage, emptyStaticEnv, {
+      method: "GET",
+      url: "https://rec.xiaohongshu.com/api/sns/v6/homefeed",
+      body: { data: { items: [{ id: "should-not-capture" }] } },
+    }));
+    const emptyStaticStatus = JSON.parse((await callBridge(makeControlCtx(emptyStaticStorage, emptyStaticEnv, {
+      url: "https://bridge.seeko.internal/v1/status", token,
+    }))).body);
+    assert.equal(emptyStaticStatus.queuedCount, 0, "Empty or sentinel ENDPOINTS_JSON must never fall back to DEFAULT_ENDPOINTS");
+  }
+
+  // 22. R23-C-02: Lossless 64-bit integer preservation across ALL 6 JSON parse/stringify paths + malformed rejection
+  const bigStorage = createMockStorage();
+  const bigEnv = {
+    BRIDGE_TOKEN: token,
+    MAX_ENTRY_BYTES: "16384",
+    ENDPOINTS_JSON: JSON.stringify([
+      { host: "api.big.test", method: "GET", path: "/v1/small", statuses: [200] },
+      { host: "api.big.test", method: "GET", path: "/v1/prune", statuses: [200] },
+      { host: "edith.xiaohongshu.com", method: "GET", path: "/api/sns/v5/note/comment/list", statuses: [200] },
+      { host: "api.big.test", method: "POST", path: "/v1/sse", statuses: [200], responseMode: "text", streamFramer: "sse.events" },
+      { host: "api.big.test", method: "POST", path: "/v1/post-sanitize", statuses: [200] },
+      { host: "api.big.test", method: "POST", path: "/v1/post-allow", statuses: [200], allowedRequestFields: ["rpid", "oid", "nested.neg"] },
+    ]),
+  };
+  const POS_I64 = "9007199254740993";
+  const NEG_I64 = "-9007199254740993";
+  const U64_MAX = "18446744073709551615";
+  const SAFE_MAX = "9007199254740991";
+
+  // Path (1): prepareJSONBodies normal verbatim fast path (plus floats, sci notation, escaped strings)
+  const smallBigRaw = `{"id":${POS_I64},"neg":${NEG_I64},"u64":${U64_MAX},"safe":${SAFE_MAX},"flt":1.5,"bigFlt":9007199254740993.5,"sci":1e20,"bigSci":9007199254740993e1,"str":"keep \\"9007199254740993\\" and \\\\","9007199254740993":"key"}`;
+  await callBridge(makeResponseCtx(bigStorage, bigEnv, {
+    url: "https://api.big.test/v1/small",
+    body: smallBigRaw,
+  }));
+
+  // Path (2): prepareJSONBodies prune path (> maxEntryBytes with prunable ads_info)
+  const pruneBigRaw = `{"review_id":${POS_I64},"neg_id":${NEG_I64},"flt":1.5,"sci":1e20,"ads_info":"${"a".repeat(20000)}"}`;
+  await callBridge(makeResponseCtx(bigStorage, bigEnv, {
+    url: "https://api.big.test/v1/prune",
+    body: pruneBigRaw,
+  }));
+
+  // Path (3): prepareCommentBodies (XHS comment list with 64-bit numeric IDs)
+  const commentBigRaw = `{"data":{"comments":[{"id":${POS_I64},"note_id":${U64_MAX},"content":"评论","pictures":[{"id":9007199254740999,"url":"https://sns-img.xhscdn.com/pic1"}],"sub_comments":[{"id":${NEG_I64},"content":"回复"}]}]}}`;
+  await callBridge(makeResponseCtx(bigStorage, bigEnv, {
+    url: "https://edith.xiaohongshu.com/api/sns/v5/note/comment/list?note_id=big1",
+    body: commentBigRaw,
+  }));
+
+  // Path (4): prepareSSEBodies.compactBlock (oversized JSON data: block requiring tracking-key pruning)
+  const sseBigBlock = `data:{"auctionNumId":${POS_I64},"negId":${NEG_I64},"flt":2.5,"ads_info":"${"z".repeat(20000)}"}\n\n`;
+  await callBridge({
+    storage: bigStorage,
+    env: bigEnv,
+    request: { method: "POST", url: "https://api.big.test/v1/sse", headers: makeHeaders({}) },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "text/event-stream" }),
+      async text() { return sseBigBlock; },
+    },
+  });
+
+  // Path (5): sanitizeJsonBody (POST JSON body without field allowlist)
+  await callBridge(makeResponseCtx(bigStorage, bigEnv, {
+    method: "POST",
+    url: "https://api.big.test/v1/post-sanitize",
+    reqContentType: "application/json",
+    reqBody: `{"goods_id":${POS_I64},"neg":${NEG_I64},"token":"SECRET_DROP","flt":1.5,"arr":[${U64_MAX},-9007199254740995]}`,
+    body: '{"ok":true}',
+  }));
+
+  // Path (6): filterJsonByAllowedFields (POST JSON body with explicit field allowlist)
+  await callBridge(makeResponseCtx(bigStorage, bigEnv, {
+    method: "POST",
+    url: "https://api.big.test/v1/post-allow",
+    reqContentType: "application/json",
+    reqBody: `{"rpid":${POS_I64},"oid":${U64_MAX},"nested":{"neg":${NEG_I64},"secret":"DROP"},"private_fp":"DROP"}`,
+    body: '{"ok":true}',
+  }));
+
+  const bigDrain = JSON.parse((await callBridge(makeControlCtx(bigStorage, bigEnv, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=20", token,
+  }))).body);
+  assert.equal(bigDrain.entries.length, 6, "All 6 bigint paths must capture cleanly");
+
+  // Verify Path (1): verbatim fast path preserves exact raw string & 64-bit ints
+  assert.equal(bigDrain.entries[0].response.content.text, smallBigRaw);
+
+  // Verify Path (2): pruned response preserves bare 64-bit ints, floats, sci, and strips ads_info
+  const prunedText = bigDrain.entries[1].response.content.text;
+  assert.ok(prunedText.includes(`"review_id":${POS_I64}`), "prune path must preserve positive >53-bit integer");
+  assert.ok(prunedText.includes(`"neg_id":${NEG_I64}`), "prune path must preserve negative >53-bit integer");
+  assert.ok(prunedText.includes('"flt":1.5'), "prune path must preserve floats");
+  assert.ok(!prunedText.includes("ads_info"), "prune path must strip ads_info");
+  assert.equal(bigDrain.entries[1]._trimmedByBridge, true);
+
+  // Verify Path (3): comment compaction preserves bare 64-bit ints
+  const commentBigText = bigDrain.entries[2].response.content.text;
+  assert.ok(commentBigText.includes(`"id":${POS_I64}`), "comment path must preserve comment id");
+  assert.ok(commentBigText.includes(`"note_id":${U64_MAX}`), "comment path must preserve note_id");
+  assert.ok(commentBigText.includes('"id":9007199254740999'), "comment path must preserve picture id");
+  assert.ok(commentBigText.includes(`"id":${NEG_I64}`), "comment path must preserve negative sub_comment id");
+
+  // Verify Path (4): SSE compactBlock preserves bare 64-bit ints and strips ads_info
+  const sseBigText = bigDrain.entries[3].response.content.text;
+  assert.ok(sseBigText.includes(`"auctionNumId":${POS_I64}`), "SSE compactBlock must preserve positive 64-bit int");
+  assert.ok(sseBigText.includes(`"negId":${NEG_I64}`), "SSE compactBlock must preserve negative 64-bit int");
+  assert.ok(sseBigText.includes('"flt":2.5'), "SSE compactBlock must preserve floats");
+  assert.ok(!sseBigText.includes("ads_info"), "SSE compactBlock must prune ads_info");
+
+  // Verify Path (5): sanitizeJsonBody preserves bare 64-bit ints and strips sensitive keys
+  const sanitizedReqText = bigDrain.entries[4].request.postData.text;
+  assert.ok(sanitizedReqText.includes(`"goods_id":${POS_I64}`));
+  assert.ok(sanitizedReqText.includes(`"neg":${NEG_I64}`));
+  assert.ok(sanitizedReqText.includes(`[${U64_MAX},-9007199254740995]`));
+  assert.ok(!sanitizedReqText.includes("SECRET_DROP"));
+
+  // Verify Path (6): filterJsonByAllowedFields preserves bare 64-bit ints and strips non-allowlisted fields
+  const filteredReqText = bigDrain.entries[5].request.postData.text;
+  assert.ok(filteredReqText.includes(`"rpid":${POS_I64}`));
+  assert.ok(filteredReqText.includes(`"oid":${U64_MAX}`));
+  assert.ok(filteredReqText.includes(`"neg":${NEG_I64}`));
+  assert.ok(!filteredReqText.includes("DROP"));
+
+  // Malformed JSON containing >53-bit integers must STILL be rejected as invalid_json
+  const badBigStorage = createMockStorage();
+  for (const malformed of [
+    `{"id":0${POS_I64}}`,
+    `{${POS_I64}:1}`,
+    `{"a":1,${POS_I64} : 2}`,
+    `{"id":${POS_I64}abc}`,
+    `${POS_I64}`,
+  ]) {
+    await callBridge(makeResponseCtx(badBigStorage, bigEnv, {
+      url: "https://api.big.test/v1/small",
+      body: malformed,
+    }));
+  }
+  const badBigStatus = JSON.parse((await callBridge(makeControlCtx(badBigStorage, bigEnv, {
+    url: "https://bridge.seeko.internal/v1/status", token,
+  }))).body);
+  assert.equal(badBigStatus.queuedCount, 0, "Malformed JSON with bigints must never be enqueued");
+  assert.equal(badBigStatus.rejectedCount, 5);
+  assert.equal(badBigStatus.lastRejectionReason, "invalid_json");
+
+  // 23. R04-C-03 + R23-C-01: SSE tail fidelity (no synthetic \n\n on unterminated tail) + _partition batch metadata
+  const ssePartStorage = createMockStorage();
+  const ssePartEnv = {
+    BRIDGE_TOKEN: token,
+    MAX_ENTRY_BYTES: "16384",
+    ENDPOINTS_JSON: JSON.stringify([
+      { host: "stream.example.test", method: "POST", path: "/sse", statuses: [200], responseMode: "text", streamFramer: "sse.events" },
+    ]),
+  };
+  // 23a: Oversized SSE with UNTERMINATED trailing event (no trailing blank line)
+  const unterminatedEv1 = `data:{"seq":1,"pad":"${"a".repeat(10000)}"}\r\n\r\n`;
+  const unterminatedEv2 = `data:{"seq":2,"pad":"${"b".repeat(10000)}"}`;
+  await callBridge({
+    storage: ssePartStorage,
+    env: ssePartEnv,
+    request: { method: "POST", url: "https://stream.example.test/sse", headers: makeHeaders({}) },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "text/event-stream" }),
+      async text() { return unterminatedEv1 + unterminatedEv2; },
+    },
+  });
+  // 23b: Oversized SSE with single trailing \n (still NOT a blank-line event boundary)
+  const singleLFEv1 = `data:{"seq":3,"pad":"${"c".repeat(10000)}"}\n\n`;
+  const singleLFEv2 = `data:{"seq":4,"pad":"${"d".repeat(10000)}"}\n`;
+  await callBridge({
+    storage: ssePartStorage,
+    env: ssePartEnv,
+    request: { method: "POST", url: "https://stream.example.test/sse", headers: makeHeaders({}) },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "text/event-stream" }),
+      async text() { return singleLFEv1 + singleLFEv2; },
+    },
+  });
+  // 23c: Small single-chunk SSE must NOT attach _partition
+  await callBridge({
+    storage: ssePartStorage,
+    env: ssePartEnv,
+    request: { method: "POST", url: "https://stream.example.test/sse", headers: makeHeaders({}) },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "text/event-stream" }),
+      async text() { return 'data:{"single":true}\n\n'; },
+    },
+  });
+  const ssePartLegacyDrain = JSON.parse((await callBridge(makeControlCtx(ssePartStorage, ssePartEnv, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=10", token,
+  }))).body);
+  assert.equal(ssePartLegacyDrain.entries.length, 5);
+  assert.equal(ssePartLegacyDrain.entries[0]._partition, undefined, "Legacy /v1/drain without partitions=1 must omit _partition");
+
+  const ssePartDrain = JSON.parse((await callBridge(makeControlCtx(ssePartStorage, ssePartEnv, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=10&partitions=1", token,
+  }))).body);
+  assert.equal(ssePartDrain.entries.length, 5);
+  // Check 23a pair
+  const pA0 = ssePartDrain.entries[0];
+  const pA1 = ssePartDrain.entries[1];
+  assert.ok(pA0.response.content.text.endsWith("\n\n"), "Complete first SSE block keeps \\n\\n terminator");
+  assert.ok(!pA1.response.content.text.endsWith("\n\n"), "Unterminated trailing SSE event must NOT get synthetic \\n\\n");
+  assert.equal(pA0.response.content.text + pA1.response.content.text, unterminatedEv1.replace(/\r\n/g, "\n") + unterminatedEv2);
+  assert.equal(typeof pA0._partition?.id, "string");
+  assert.equal(pA0._partition.id, pA1._partition.id);
+  assert.deepEqual([pA0._partition.index, pA0._partition.total], [0, 2]);
+  assert.deepEqual([pA1._partition.index, pA1._partition.total], [1, 2]);
+  // Check 23b pair (single \n tail stays unterminated, distinct partition id from 23a)
+  const pB0 = ssePartDrain.entries[2];
+  const pB1 = ssePartDrain.entries[3];
+  assert.ok(pB0.response.content.text.endsWith("\n\n"));
+  assert.ok(!pB1.response.content.text.endsWith("\n\n"), "Single trailing \\n must NOT become \\n\\n");
+  assert.equal(pB0.response.content.text + pB1.response.content.text, singleLFEv1 + singleLFEv2);
+  assert.notEqual(pB0._partition.id, pA0._partition.id);
+  assert.equal(pB0._partition.id, pB1._partition.id);
+  assert.deepEqual([pB0._partition.index, pB0._partition.total], [0, 2]);
+  assert.deepEqual([pB1._partition.index, pB1._partition.total], [1, 2]);
+  // Check 23c single chunk has no _partition
+  assert.equal(ssePartDrain.entries[4]._partition, undefined, "Single-chunk SSE must not attach _partition");
+  // Multi-chunk JSON comment partitions must NOT attach _partition
+  assert.equal(prepared.entries[0]._partition, undefined, "JSON comment partitions must not attach SSE _partition");
+
+  // 24. R36-C-01: Trailing-slash normalization on XHS comment endpoints triggers comment compaction & partitioning
+  const slashCommentStorage = createMockStorage();
+  const slashCommentEnv = { BRIDGE_TOKEN: token, MAX_ENTRY_BYTES: "240000" };
+  const slashComments = Array.from({ length: 50 }, (_, i) => ({
+    id: `sc${i}`,
+    note_id: "note-slash",
+    content: `Slash ${i} ` + "评".repeat(2000),
+    sub_comments: [],
+  }));
+  await callBridge(makeResponseCtx(slashCommentStorage, slashCommentEnv, {
+    url: "https://edith.xiaohongshu.com/api/sns/v5/note/comment/list/?note_id=note-slash",
+    body: { data: { comments: slashComments } },
+  }));
+  await callBridge(makeResponseCtx(slashCommentStorage, slashCommentEnv, {
+    url: "https://edith.xiaohongshu.com/api/sns/v3/note/comment/sub_comments/?comment_id=sc0",
+    body: { data: { comments: Array.from({ length: 45 }, (_, i) => ({ id: `ss${i}`, content: "子".repeat(2000) })) } },
+  }));
+  const slashDrain = JSON.parse((await callBridge(makeControlCtx(slashCommentStorage, slashCommentEnv, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=20", token,
+  }))).body);
+  assert.ok(slashDrain.entries.length >= 4, "Trailing-slash /comment/list/ and /sub_comments/ must partition instead of failing body_too_large");
+  assert.equal(slashDrain.droppedCount, 0);
+
+  // 25. R36-C-02: Selective video_info_v2 duration retention during pruning
+  const videoStorage = createMockStorage();
+  const videoEnv = { BRIDGE_TOKEN: token, MAX_ENTRY_BYTES: "16384" };
+  await callBridge(makeResponseCtx(videoStorage, videoEnv, {
+    url: "https://rec.xiaohongshu.com/api/sns/v4/note/videofeed",
+    body: {
+      data: [
+        {
+          id: "vid1",
+          video_info_v2: {
+            capa: { duration: 42, huge_capa_meta: "c".repeat(12000) },
+            media: {
+              stream: { h264: [{ master_url: "https://cdn.example/huge.mp4", blob: "s".repeat(12000) }] },
+              video: { duration: 42000, bitrate: 2048000, codec: "h264" },
+            },
+            image: { first_frame: "https://cdn.example/frame.jpg" },
+          },
+        },
+        {
+          id: "vid2",
+          video_info_v2: {
+            capa: { duration: "18.5" },
+            media: { stream: { h265: ["drop"] } },
+          },
+        },
+        {
+          id: "vid3",
+          video_info_v2: {
+            capa: { duration: "" },
+            media: { video: { duration: "not-a-number" }, stream: { h264: ["drop"] } },
+          },
+        },
+      ],
+    },
+  }));
+  const videoDrain = JSON.parse((await callBridge(makeControlCtx(videoStorage, videoEnv, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=10", token,
+  }))).body);
+  assert.equal(videoDrain.entries.length, 1);
+  assert.equal(videoDrain.entries[0]._trimmedByBridge, true);
+  const videoJson = JSON.parse(videoDrain.entries[0].response.content.text);
+  assert.deepEqual(videoJson.data[0].video_info_v2, {
+    capa: { duration: 42 },
+    media: { video: { duration: 42000 } },
+  });
+  assert.deepEqual(videoJson.data[1].video_info_v2, {
+    capa: { duration: "18.5" },
+  });
+  assert.equal(videoJson.data[2].video_info_v2, undefined, "video_info_v2 without finite duration must be omitted");
+
+  // 26. R45-C-02 residuals: text/event-stream beats binary; streamFramer="sse.events" beats json on text/plain; binary stays binary
+  const r45Storage = createMockStorage();
+  const r45Env = { BRIDGE_TOKEN: token, MAX_ENTRY_BYTES: "16384" };
+  const r45Push = await callBridge(makeControlCtx(r45Storage, r45Env, {
+    method: "POST",
+    url: "https://bridge.seeko.internal/v1/config",
+    token,
+    body: {
+      configVersion: "cfg-r45",
+      endpoints: [
+        // Broad binary rule + specific text rule (no streamFramer) -> text/event-stream must pick text
+        { host: "api.r45.test", method: "POST", pathPrefix: "/bin-overlap/", statuses: [200], responseMode: "binary" },
+        { host: "api.r45.test", method: "POST", path: "/bin-overlap/stream", statuses: [200], responseMode: "text" },
+        // Broad JSON rule + specific SSE rule with streamFramer -> text/plain SSE must pick text, not json
+        { host: "api.r45.test", method: "POST", pathPrefix: "/json-overlap/", statuses: [200], responseMode: "json" },
+        { host: "api.r45.test", method: "POST", path: "/json-overlap/detail", statuses: [200], responseMode: "text", streamFramer: "sse.events" },
+        // Broad binary rule + specific SSE rule -> application/octet-stream must still pick binary
+        { host: "api.r45.test", method: "POST", pathPrefix: "/mixed/", statuses: [200], responseMode: "binary" },
+        { host: "api.r45.test", method: "POST", path: "/mixed/ep", statuses: [200], responseMode: "text", streamFramer: "sse.events" },
+      ],
+    },
+  }));
+  assert.equal(r45Push.status, 200);
+  // Invalid non-string streamFramer fails closed with 400
+  const badFramerPush = await callBridge(makeControlCtx(r45Storage, r45Env, {
+    method: "POST",
+    url: "https://bridge.seeko.internal/v1/config",
+    token,
+    body: {
+      endpoints: [{ host: "api.r45.test", method: "POST", path: "/bad", statuses: [200], streamFramer: 123 }],
+    },
+  }));
+  assert.equal(badFramerPush.status, 400);
+
+  // 26a: binary + text overlap with text/event-stream (> maxEntryBytes to confirm 4x SSE budget & splitting!)
+  const r45SseA = `data:{"k":1,"p":"${"a".repeat(9000)}"}\n\n`;
+  const r45SseB = `data:{"k":2,"p":"${"b".repeat(9000)}"}\n\n`;
+  await callBridge({
+    storage: r45Storage,
+    env: r45Env,
+    request: { method: "POST", url: "https://api.r45.test/bin-overlap/stream", headers: makeHeaders({}) },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "text/event-stream; charset=utf-8" }),
+      async text() { return r45SseA + r45SseB; },
+    },
+  });
+  // 26b: json + streamFramer="sse.events" overlap with text/plain SSE
+  await callBridge({
+    storage: r45Storage,
+    env: r45Env,
+    request: { method: "POST", url: "https://api.r45.test/json-overlap/detail", headers: makeHeaders({}) },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "text/plain; charset=utf-8" }),
+      async text() { return 'data:{"item":1}\n\n'; },
+    },
+  });
+  // 26c: binary + streamFramer="sse.events" overlap with binary octet-stream -> stays binary
+  const rawBin = new Uint8Array([0x01, 0x02, 0x03, 0x04]);
+  await callBridge({
+    storage: r45Storage,
+    env: r45Env,
+    request: { method: "POST", url: "https://api.r45.test/mixed/ep", headers: makeHeaders({}) },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "application/octet-stream" }),
+      async bytes() { return rawBin; },
+    },
+  });
+  const r45Drain = JSON.parse((await callBridge(makeControlCtx(r45Storage, r45Env, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=10&partitions=1", token,
+  }))).body);
+  assert.equal(r45Drain.entries.length, 4, "2 split SSE chunks + 1 text/plain SSE + 1 binary");
+  assert.equal(r45Drain.entries[0].response.content.encoding, undefined, "text/event-stream must NOT fall into binary");
+  assert.equal(r45Drain.entries[0].response.content.mimeType, "text/event-stream");
+  assert.equal(r45Drain.entries[0]._partition.total, 2);
+  assert.equal(r45Drain.entries[2].response.content.text, 'data:{"item":1}\n\n', "streamFramer SSE on text/plain must NOT fail invalid_json");
+  assert.equal(r45Drain.entries[3].response.content.encoding, "base64", "Binary octet-stream must remain binary");
+
+  // 27. R12-C-04 (wildcard-covers-wildcard) + R01-C-05 (MODULE_ENDPOINTS static path coverage)
+  const covStorage = createMockStorage();
+  const covEnv = {
+    BRIDGE_TOKEN: token,
+    MODULE_HOSTS: JSON.stringify(["api*.example.com", "*.sub.example.org", "edith.xiaohongshu.com"]),
+    MODULE_ENDPOINTS: JSON.stringify([
+      { host: "api*.example.com", path: "/v1/feed" },
+      { host: "api*.example.com", pathTemplate: "/questions/{id}/feeds" },
+      { host: "api*.example.com", pathTemplate: "/items/{id}-{slug}" },
+      { host: "api*.example.com", pathTemplate: "/union/{id}" },
+      { host: "api*.example.com", pathPrefix: "/union/123/" },
+      { host: "api*.example.com", pathPrefix: "/v1/public/" },
+      { host: "api*.example.com", pathPrefix: "/v1/strict/", pathTemplate: "/v1/strict/{id}" },
+      { host: "*.sub.example.org", pathPrefix: "/api/" },
+      { host: "edith.xiaohongshu.com", path: "/api/sns/v1/note/imagefeed" },
+    ]),
+  };
+  const covPreStatus = JSON.parse((await callBridge(makeControlCtx(covStorage, covEnv, {
+    url: "https://bridge.seeko.internal/v1/status", token,
+  }))).body);
+  assert.equal(Array.isArray(covPreStatus.moduleEndpoints), true);
+  assert.equal(covPreStatus.moduleEndpoints.length, 9);
+  assert.deepEqual(covPreStatus.missingEndpoints, [], "Status before dynamic push reports empty missingEndpoints");
+
+  const covPush = await callBridge(makeControlCtx(covStorage, covEnv, {
+    method: "POST",
+    url: "https://bridge.seeko.internal/v1/config/v2",
+    token,
+    body: {
+      configVersion: "cfg-cov",
+      requiredCapabilities: ["surfaceFiltering", "conjunctivePaths", "anyStatus"],
+      endpoints: [
+        // Covered hosts & paths (including exact path covered by union of template + trailing-slash prefix):
+        { host: "api1*.example.com", method: "GET", path: "/v1/feed/", statuses: [200] },
+        { host: "api9.example.com", method: "GET", path: "/questions/123/feeds", pathTemplate: "/questions/{id}/feeds", statuses: [200] },
+        { host: "api1.example.com", method: "GET", path: "/union/123", statuses: [200] },
+        { host: "api1*.example.com", method: "GET", pathTemplate: "/questions/{questionID}/feeds", statuses: [200] },
+        { host: "api1.example.com", method: "GET", pathPrefix: "/v1/public/items/", statuses: [200] },
+        { host: "api1.example.com", method: "GET", pathTemplate: "/v1/{kind}/items", pathPrefix: "/v1/public/", statuses: [200] },
+        { host: "edge*.sub.example.org", method: "GET", path: "/api/v2/list", statuses: [200] },
+        // Missing hosts (wildcard widening / extra label / prefix mismatch):
+        { host: "*.example.com", method: "GET", path: "/v1/feed", statuses: [200] },
+        { host: "api1*.deep.example.com", method: "GET", path: "/v1/feed", statuses: [200] },
+        { host: "other*.example.com", method: "GET", path: "/v1/feed", statuses: [200] },
+        // Covered host, MISSING paths (including pure exact path whose trailing-slash spelling is missed by static pathTemplate,
+        // and compound-literal template `/items/{id}-{slug}` must NOT cover unconstrained `/items/{id}`):
+        { host: "api9.example.com", method: "GET", path: "/questions/999/feeds", statuses: [200] },
+        { host: "api1.example.com", method: "GET", pathTemplate: "/items/{id}", statuses: [200] },
+        { host: "edith.xiaohongshu.com", method: "GET", path: "/api/sns/v9/new-endpoint", statuses: [200] },
+        { host: "api1.example.com", method: "GET", path: "/v1/public", statuses: [200] },
+        { host: "api1.example.com", method: "GET", pathTemplate: "/v1/{kind}/other", statuses: [200] },
+        { host: "api1.example.com", method: "GET", pathPrefix: "/v2/", statuses: [200] },
+      ],
+    },
+  }));
+  assert.equal(covPush.status, 200);
+  const covPushBody = JSON.parse(covPush.body);
+  assert.deepEqual(
+    covPushBody.missingHosts,
+    ["*.example.com", "api1*.deep.example.com", "other*.example.com"],
+    "Wildcard-covers-wildcard must accept api1*.example.com and edge*.sub.example.org while rejecting wider/mismatched patterns"
+  );
+  assert.deepEqual(covPushBody.missingEndpoints, [
+    "*.example.com/v1/feed",
+    "api1*.deep.example.com/v1/feed",
+    "api1.example.com/items/{id}",
+    "api1.example.com/v1/public",
+    "api1.example.com/v1/{kind}/other",
+    "api1.example.com/v2/*",
+    "api9.example.com/questions/999/feeds",
+    "edith.xiaohongshu.com/api/sns/v9/new-endpoint",
+    "other*.example.com/v1/feed",
+  ]);
+  const covPostStatus = JSON.parse((await callBridge(makeControlCtx(covStorage, covEnv, {
+    url: "https://bridge.seeko.internal/v1/status", token,
+  }))).body);
+  assert.deepEqual(covPostStatus.missingEndpoints, covPushBody.missingEndpoints);
+  // Legacy env without MODULE_ENDPOINTS omits moduleEndpoints & missingEndpoints
+  assert.equal(preStatus.moduleEndpoints, undefined);
+  assert.equal(preStatus.missingEndpoints, undefined);
+
+  // 28. WeChat iOS Official Account article WebView (`mp.weixin.qq.com` only) -> ios_app;
+  // unrelated hosts in WeChat's iOS browser stay `web_h5` (respecting web_h5 opt-out!)
+  const wxStorage = createMockStorage();
+  const wxEnv = {
+    BRIDGE_TOKEN: token,
+    ENDPOINTS_JSON: JSON.stringify([
+      { host: "mp.weixin.qq.com", method: "POST", path: "/mp/getainfo", statuses: [200], allowedSurfaces: ["ios_app", "unknown"] },
+      { host: "www.zhihu.com", method: "GET", path: "/api/v4/questions/1", statuses: [200], allowedSurfaces: ["ios_app", "unknown"] },
+    ]),
+  };
+  const wxIOSUA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.56 Safari/604.1";
+  await callBridge({
+    env: wxEnv,
+    storage: wxStorage,
+    request: {
+      method: "POST",
+      url: "https://mp.weixin.qq.com/mp/getainfo",
+      headers: makeHeaders({ "User-Agent": wxIOSUA }),
+    },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "application/json" }),
+      async text() { return '{"ainfos":[{"title":"公众号文章"}]}'; },
+    },
+  });
+  await callBridge({
+    env: wxEnv,
+    storage: wxStorage,
+    request: {
+      method: "GET",
+      url: "https://www.zhihu.com/api/v4/questions/1",
+      headers: makeHeaders({ "User-Agent": wxIOSUA }),
+    },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "application/json" }),
+      async text() { return '{"id":1}'; },
+    },
+  });
+  await callBridge({
+    env: wxEnv,
+    storage: wxStorage,
+    request: {
+      method: "POST",
+      url: "https://mp.weixin.qq.com/mp/getainfo",
+      headers: makeHeaders({
+        "User-Agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Mobile Safari/537.36 MicroMessenger/8.0.56",
+      }),
+    },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "application/json" }),
+      async text() { return '{"ainfos":[{"title":"Android webview"}]}'; },
+    },
+  });
+  const wxDrain = JSON.parse((await callBridge(makeControlCtx(wxStorage, wxEnv, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=10", token,
+  }))).body);
+  assert.equal(wxDrain.entries.length, 1, "Only mp.weixin.qq.com in WeChat iOS browser is ios_app; third-party hosts & Android stay web_h5");
+  assert.equal(wxDrain.entries[0]._surface, "ios_app");
+
+  // 29. JSON + SSE overlap inspects body once for both text/plain and application/json
+  const overlapBodyStorage = createMockStorage();
+  const overlapBodyEnv = {
+    BRIDGE_TOKEN: token,
+    MAX_ENTRY_BYTES: "400",
+    ENDPOINTS_JSON: JSON.stringify([
+      { host: "api.ambig.test", method: "POST", path: "/v1/data", statuses: [200] },
+      { host: "api.ambig.test", method: "POST", path: "/v1/data", statuses: [200], responseMode: "text", streamFramer: "sse.events" },
+    ]),
+  };
+  await callBridge({
+    env: overlapBodyEnv,
+    storage: overlapBodyStorage,
+    request: { method: "POST", url: "https://api.ambig.test/v1/data", headers: makeHeaders({ "User-Agent": "App/1.0 CFNetwork/1498" }) },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "text/plain; charset=utf-8" }),
+      async text() {
+        return JSON.stringify({ data: { title: "ok", trace_id: "t".repeat(350), log_pb: "l".repeat(350) } });
+      },
+    },
+  });
+  await callBridge({
+    env: overlapBodyEnv,
+    storage: overlapBodyStorage,
+    request: { method: "POST", url: "https://api.ambig.test/v1/data", headers: makeHeaders({ "User-Agent": "App/1.0 CFNetwork/1498" }) },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "application/json; charset=utf-8" }),
+      async text() { return 'data:{"stream":1}\n\n'; },
+    },
+  });
+  const overlapBodyDrain = JSON.parse((await callBridge(makeControlCtx(overlapBodyStorage, overlapBodyEnv, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=10", token,
+  }))).body);
+  assert.equal(overlapBodyDrain.entries.length, 2, "Both valid JSON (compacted) and SSE body under application/json must succeed");
+  assert.equal(overlapBodyDrain.entries[0].response.content.mimeType, "application/json");
+  assert.equal(overlapBodyDrain.entries[1].response.content.text, 'data:{"stream":1}\n\n');
+
   console.log("ALL_EGERN_BRIDGE_JS_TESTS_PASSED");
 }
 

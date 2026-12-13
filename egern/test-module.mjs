@@ -64,10 +64,11 @@ assert.equal(response.max_size, 2097152);
 assert.ok(request.update_interval > 0 && request.update_interval <= 300);
 assert.ok(response.update_interval > 0 && response.update_interval <= 300);
 
-// Control API includes /v1/config for dynamic hot-push
+// Control API includes /v1/config and /v1/config/v2 for dynamic hot-push
 assert.ok(new RegExp(request.match).test("https://bridge.seeko.internal/v1/status"));
 assert.ok(new RegExp(request.match).test("http://bridge.seeko.internal/v1/drain?limit=2"));
 assert.ok(new RegExp(request.match).test("https://bridge.seeko.internal/v1/config"));
+assert.ok(new RegExp(request.match).test("https://bridge.seeko.internal/v1/config/v2"));
 assert.ok(!new RegExp(request.match).test("https://bridge.seeko.internal.evil.test/v1/status"));
 
 // Exact-endpoint response matcher only intercepts declared capture paths,
@@ -94,12 +95,29 @@ const parsedModuleHosts = JSON.parse(request.env.MODULE_HOSTS);
 assert.ok(Array.isArray(parsedModuleHosts) && parsedModuleHosts.includes("api.m.jd.com") && parsedModuleHosts.includes("mp.weixin.qq.com"));
 assert.ok(!parsedModuleHosts.includes("bridge.seeko.internal"));
 
+// MODULE_ENDPOINTS must be emitted on both scripts and match static response endpoints
+const parsedReqModuleEndpoints = JSON.parse(request.env.MODULE_ENDPOINTS);
+const parsedResModuleEndpoints = JSON.parse(response.env.MODULE_ENDPOINTS);
+assert.ok(Array.isArray(parsedReqModuleEndpoints) && parsedReqModuleEndpoints.length > 0);
+assert.deepEqual(parsedReqModuleEndpoints, parsedResModuleEndpoints);
+const parsedEndpoints = JSON.parse(response.env.ENDPOINTS_JSON);
+const sseEndpoints = parsedEndpoints.filter((ep) => ep.streamFramer === "sse.events");
+assert.ok(sseEndpoints.length >= 2, "SSE endpoints must propagate streamFramer='sse.events'");
+
 // Module env overrides each script's env according to Egern's documented precedence.
 const token = "synthetic-local-pairing-token";
 const moduleEnv = { BRIDGE_TOKEN: token, MAX_ITEMS: "23" };
+const storageMap = new Map();
+const mockStorage = {
+  get(k) { return storageMap.has(k) ? storageMap.get(k) : null; },
+  set(k, v) { storageMap.set(k, String(v)); },
+  getJSON(k) { return storageMap.has(k) ? JSON.parse(storageMap.get(k)) : null; },
+  setJSON(k, v) { storageMap.set(k, JSON.stringify(v)); },
+  delete(k) { storageMap.delete(k); },
+};
 const result = await bridgeHandler({
   env: { ...request.env, ...moduleEnv },
-  storage: { getJSON() { return null; } },
+  storage: mockStorage,
   request: { method: "GET", url: "https://bridge.seeko.internal/v1/status",
     headers: new Headers({ "X-Seeko-Token": token }) },
   respond(resp) { return { directResponse: resp }; },
@@ -109,5 +127,33 @@ const statusBody = JSON.parse(result.directResponse.body);
 assert.equal(statusBody.maxItems, 23);
 assert.equal(statusBody.supportsDynamicConfig, true);
 assert.ok(Array.isArray(statusBody.moduleHosts) && statusBody.moduleHosts.includes("api.m.jd.com"));
+assert.deepEqual(statusBody.missingEndpoints, []);
+assert.equal(statusBody.moduleEndpoints.length, parsedReqModuleEndpoints.length);
+
+// Hot-pushing a new path on an existing host must flag missingEndpoints even when missingHosts is empty
+const pushUncovered = await bridgeHandler({
+  env: { ...request.env, ...moduleEnv },
+  storage: mockStorage,
+  request: {
+    method: "POST",
+    url: "https://bridge.seeko.internal/v1/config/v2",
+    headers: new Headers({ "X-Seeko-Token": token }),
+    async json() {
+      return {
+        configVersion: "cfg-module-check",
+        requiredCapabilities: ["surfaceFiltering", "conjunctivePaths", "anyStatus"],
+        endpoints: [
+          { host: "edith.xiaohongshu.com", method: "GET", path: "/api/sns/v1/note/imagefeed", statuses: [200] },
+          { host: "edith.xiaohongshu.com", method: "GET", path: "/api/sns/v99/uncovered", statuses: [200] },
+        ],
+      };
+    },
+  },
+  respond(resp) { return { directResponse: resp }; },
+});
+assert.equal(pushUncovered.directResponse.status, 200);
+const pushUncoveredBody = JSON.parse(pushUncovered.directResponse.body);
+assert.deepEqual(pushUncoveredBody.missingHosts, []);
+assert.deepEqual(pushUncoveredBody.missingEndpoints, ["edith.xiaohongshu.com/api/sns/v99/uncovered"]);
 
 console.log("EGERN_PARSED_MODULE_CONTRACT_PASSED");

@@ -9,6 +9,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import {
+  profileIdentity,
+  derivedResponseMode,
+  extractEndpoints,
+  buildEgernModuleYAML,
+} from "./build-rules.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
@@ -476,5 +482,92 @@ if (fs.existsSync(fixturesRoot)) {
     }
   }
 }
+
+// 4. Unit tests for build-rules.mjs generator parity (R05-C-05, R10-C-03, R10-C-04, R12-C-01..03, R45-C-02, R01-C-05)
+// R05-C-05: disjoint escaped profileIdentity
+assert.equal(profileIdentity("xhs", "post"), "mapping.xhs.post");
+assert.equal(profileIdentity("shop.order", "item"), "mapping/shop%2Eorder/item");
+assert.equal(profileIdentity("shop", "order.item"), "mapping/shop/order%2Eitem");
+assert.notEqual(profileIdentity("shop.order", "item"), profileIdentity("shop", "order.item"));
+assert.equal(profileIdentity("a%b", "c/d"), "mapping/a%25b/c%2Fd");
+
+// R12-C-03: form.urlencoded maps to text unless byteStages present
+assert.equal(derivedResponseMode({ responseCodec: { structuredDecoder: { id: "form.urlencoded" } } }), "text");
+assert.equal(
+  derivedResponseMode({ responseCodec: { byteStages: [{ id: "gzip" }], structuredDecoder: { id: "form.urlencoded" } } }),
+  "binary"
+);
+assert.equal(derivedResponseMode({ responseCodec: { streamFramer: { id: "sse.events" } } }), "text");
+
+// R10-C-03, R10-C-04, R12-C-01, R12-C-02, R45-C-02, R01-C-05: extractEndpoints + YAML generation
+const syntheticPkg = {
+  id: "synthetic-parity",
+  sourceNamespace: "synthetic",
+  rules: [
+    // R10-C-03 + R10-C-04: host with omitted path predicates -> pathPrefix="/"; omitted status -> anyStatus:true
+    { id: "r-wildcard-path-status", match: { input: "http.json", host: "api.syn.test", method: "GET" } },
+    // R10-C-04: explicit empty status: [] skips rule
+    { id: "r-empty-status", match: { input: "http.json", host: "api.syn.test", path: "/skipped", status: [] } },
+    // R12-C-02: queryEquals delimiter collision resistance
+    { id: "r-qe-1", match: { input: "http.json", host: "api.syn.test", path: "/q", status: [200], queryEquals: { mode: "full&sort=hot" } } },
+    { id: "r-qe-2", match: { input: "http.json", host: "api.syn.test", path: "/q", status: [200], queryEquals: { mode: "full", sort: "hot" } } },
+    // R12-C-01: conjunctive pathPrefix + pathTemplate
+    { id: "r-conj", match: { input: "http.json", host: "api.syn.test", pathPrefix: "/v1/public/", pathTemplate: "/v1/{kind}/items", status: [200] } },
+    // R45-C-02 + R12-C-03: streamFramer + form.urlencoded
+    {
+      id: "r-sse",
+      match: {
+        input: "http.canonical",
+        host: "api.syn.test",
+        path: "/sse",
+        status: [200],
+        responseCodec: { streamFramer: { id: "sse.events" }, structuredDecoder: { id: "json" } },
+      },
+    },
+    {
+      id: "r-form",
+      match: {
+        input: "http.canonical",
+        host: "api.syn.test",
+        path: "/form",
+        status: [200],
+        responseCodec: { structuredDecoder: { id: "form.urlencoded" } },
+      },
+    },
+  ],
+};
+const synEps = extractEndpoints([syntheticPkg]);
+assert.equal(synEps.length, 6, "Expected 6 rules (empty status skipped; both colliding queryEquals retained)");
+assert.equal(synEps[0].pathPrefix, "/");
+assert.deepEqual(synEps[0].statuses, []);
+assert.equal(synEps[0].anyStatus, true);
+assert.equal(synEps.filter((e) => e.path === "/q").length, 2, "Structured dedup must not collide queryEquals");
+const sseEp = synEps.find((e) => e.path === "/sse");
+assert.equal(sseEp.responseMode, "text");
+assert.equal(sseEp.streamFramer, "sse.events");
+const formEp = synEps.find((e) => e.path === "/form");
+assert.equal(formEp.responseMode, "text");
+
+const synYamlText = buildEgernModuleYAML([
+  {
+    id: "conj-only",
+    sourceNamespace: "conj",
+    rules: [
+      { id: "c1", match: { input: "http.json", host: "api.conj.test", pathPrefix: "/v1/public/", pathTemplate: "/v1/{kind}/items", status: [200] } },
+    ],
+  },
+], "https://example.test");
+const synYaml = JSON.parse(execFileSync("ruby", ["-ryaml", "-rjson", "-e",
+  "puts JSON.generate(YAML.safe_load(STDIN.read))"], { input: synYamlText, encoding: "utf8" }));
+const synResp = synYaml.scriptings.find((s) => s.http_response).http_response;
+const synReq = synYaml.scriptings.find((s) => s.http_request).http_request;
+const conjRe = new RegExp(synResp.match);
+assert.ok(conjRe.test("https://api.conj.test/v1/public/items"), "Conjunctive YAML regex must match /v1/public/items");
+assert.ok(!conjRe.test("https://api.conj.test/v1/private/items"), "Conjunctive YAML regex must reject /v1/private/items");
+assert.deepEqual(
+  JSON.parse(synReq.env.MODULE_ENDPOINTS),
+  [{ host: "api.conj.test", pathPrefix: "/v1/public/", pathTemplate: "/v1/{kind}/items" }]
+);
+assert.equal(synReq.env.MODULE_ENDPOINTS, synResp.env.MODULE_ENDPOINTS);
 
 console.log(`RULE_TESTS_PASSED (${packagesById.size} packages validated)`);
