@@ -10,6 +10,12 @@
     ]
   },
   "vars": {
+    "_exactInt": {
+      "expr": "(v => { if (typeof v === 'number') return (Number.isInteger(v) && v >= 0 && v <= 9007199254740991) ? v : undefined; if (typeof v === 'string') { const s = v.trim(); if (/^\\d+(?:,\\d+)*$/.test(s)) { const n = Number(s.replace(/,/g, '')); if (Number.isInteger(n) && n >= 0 && n <= 9007199254740991) return n; } } return undefined; })"
+    },
+    "_ts": {
+      "expr": "(t => (typeof t === 'number' && isFinite(t) && t > 0) ? (t > 1e12 ? Math.floor(t / 1000) : Math.floor(t)) : undefined)"
+    },
     "slug": {
       "expr": "input.endpoint.pathParams.slug"
     },
@@ -30,6 +36,9 @@
     },
     "items": {
       "expr": "(Array.isArray(input.response.json.data) ? input.response.json.data : []).map(x => x && x.target).filter(o => o && o.id && ['answer','article','question','pin','zvideo'].includes(String(o.type || '').toLowerCase()))"
+    },
+    "zLikeMetrics": {
+      "expr": "(() => { const out = [], seen = Object.create(null); const cap = Math.max(0, 490 - 1 - vars.items.length * 2); for (const o of vars.items) { if (out.length >= cap) break; const id = vars.kindPrefix(o.type) + String(o.id); if (!id || seen[id]) continue; const v = vars._exactInt(o.voteup_count ?? o.like_count); if (typeof v === 'number') { seen[id] = 1; out.push({ id, v }); } } return out; })()"
     }
   },
   "each": [
@@ -57,7 +66,7 @@
               "expr": "(o.author && o.author.name) || undefined"
             },
             "publishedAt": {
-              "expr": "typeof (o.created_time ?? o.created) === 'number' && (o.created_time ?? o.created) > 0 ? (o.created_time ?? o.created) : undefined"
+              "expr": "vars._ts(o.created_time ?? o.created)"
             },
             "canonicalURL": {
               "expr": "vars.canonURL(o.type, o.id)"
@@ -87,6 +96,29 @@
           "position": {
             "expr": "index"
           }
+        }
+      ]
+    },
+    {
+      "from": {
+        "expr": "vars.zLikeMetrics"
+      },
+      "as": "m",
+      "emit": [
+        {
+          "type": "metricSample",
+          "subject": {
+            "model": "post",
+            "id": {
+              "expr": "m.id"
+            }
+          },
+          "name": "likes",
+          "value": {
+            "expr": "m.v"
+          },
+          "unit": "count",
+          "precision": "exact"
         }
       ]
     }

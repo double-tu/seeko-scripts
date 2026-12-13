@@ -17,7 +17,7 @@
       "expr": "(u => { if (typeof u !== 'string') return undefined; const s = u.split('?')[0].split('#')[0].replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(s) ? s : undefined; })"
     },
     "dec": {
-      "expr": "(v => typeof v === 'number' && isFinite(v) && v >= 0 ? String(Math.round(v * 100) / 100) : undefined)"
+      "expr": "(v => { if (typeof v === 'number') return (isFinite(v) && v >= 0) ? String(Math.round(v * 100) / 100) : undefined; if (typeof v === 'string') { const s = v.replace(/,/g, '').trim(); if (!s || /(?:^|[^\\d.])-\\s*[¥￥$]?\\s*\\d/.test(s)) return undefined; const m = /\\d+(?:\\.\\d+)?/.exec(s); if (m) { const n = Number(m[0]); if (isFinite(n) && n >= 0) return m[0]; } } return undefined; })"
     }
   },
   "each": [
@@ -63,6 +63,9 @@
               "expr": "'shop'"
             },
             "attribute.price": {
+              "expr": "vars.dec(n.p.average_price_tip ?? n.p.avg_price_tip)"
+            },
+            "attribute.minOrderPrice": {
               "expr": "vars.dec(n.p.min_price)"
             }
           }

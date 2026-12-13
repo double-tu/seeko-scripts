@@ -29,7 +29,7 @@
           "collection": {
             "model": "space",
             "id": {
-              "expr": "'fav-folders'"
+              "expr": "(() => { const q = input.request.query && input.request.query.up_mid; const s = q !== undefined && q !== null ? String(q).trim() : ''; return s ? ('fav-folders:' + s) : 'fav-folders'; })()"
             }
           },
           "runID": {
@@ -40,7 +40,7 @@
             "subject": {
               "model": "space",
               "id": {
-                "expr": "'fav-folders'"
+                "expr": "(() => { const q = input.request.query && input.request.query.up_mid; const s = q !== undefined && q !== null ? String(q).trim() : ''; return s || 'fav-folders'; })()"
               }
             },
             "title": "B站收藏夹"

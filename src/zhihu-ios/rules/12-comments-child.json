@@ -10,6 +10,12 @@
     "pathTemplate": "/comment_v5/comment/{commentID}/child_comment"
   },
   "vars": {
+    "_exactInt": {
+      "expr": "(v => { if (typeof v === 'number') return (Number.isInteger(v) && v >= 0 && v <= 9007199254740991) ? v : undefined; if (typeof v === 'string') { const s = v.trim(); if (/^\\d+(?:,\\d+)*$/.test(s)) { const n = Number(s.replace(/,/g, '')); if (Number.isInteger(n) && n >= 0 && n <= 9007199254740991) return n; } } return undefined; })"
+    },
+    "_ts": {
+      "expr": "(t => (typeof t === 'number' && isFinite(t) && t > 0) ? (t > 1e12 ? Math.floor(t / 1000) : Math.floor(t)) : undefined)"
+    },
     "rootID": {
       "expr": "(() => { const m = /^\\/comment_v5\\/comment\\/(\\d+)\\/child_comment$/.exec(input.endpoint.path); return m ? m[1] : undefined; })()"
     },
@@ -17,7 +23,7 @@
       "expr": "(s => typeof s === 'string' ? s.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|div|li|h[1-6]|blockquote)>/gi, '\\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#39;/g, \"'\").replace(/\\n{3,}/g, '\\n\\n').trim() : '')"
     },
     "ipOf": {
-      "expr": "(c => { const tag = Array.isArray(c.comment_tag) ? c.comment_tag.find(t => t && t.type === 'ip_info' && typeof t.text === 'string' && t.text.trim()) : undefined; return tag ? tag.text.trim().slice(0, 64) : undefined; })"
+      "expr": "(c => { const tag = Array.isArray(c.comment_tag) ? c.comment_tag.find(t => t && t.type === 'ip_info' && typeof t.text === 'string' && t.text.trim()) : undefined; return tag ? Array.from(tag.text.trim()).slice(0, 64).join('') : undefined; })"
     },
     "num": {
       "expr": "(v => typeof v === 'number' && isFinite(v) && v >= 0 ? Math.round(v) : undefined)"
@@ -67,7 +73,7 @@
               },
               "fields": {
                 "title": {
-                  "expr": "vars.strip(r.content).slice(0, 80)"
+                  "expr": "Array.from(vars.strip(r.content)).slice(0, 80).join('')"
                 },
                 "body": {
                   "expr": "vars.strip(r.content)",
@@ -77,7 +83,7 @@
                   "expr": "(r.author && r.author.name) || undefined"
                 },
                 "publishedAt": {
-                  "expr": "typeof r.created_time === 'number' && r.created_time > 0 ? r.created_time : undefined"
+                  "expr": "vars._ts(r.created_time)"
                 },
                 "attribute.authorUserID": {
                   "expr": "(r.author && r.author.id) ? String(r.author.id) : undefined"
@@ -119,6 +125,31 @@
               "position": {
                 "expr": "index"
               }
+            }
+          ],
+          "each": [
+            {
+              "from": {
+                "expr": "(() => { const v = vars._exactInt(r.like_count); return typeof v === 'number' ? [v] : []; })()"
+              },
+              "as": "lk",
+              "emit": [
+                {
+                  "type": "metricSample",
+                  "subject": {
+                    "model": "comment",
+                    "id": {
+                      "expr": "String(r.id)"
+                    }
+                  },
+                  "name": "likes",
+                  "value": {
+                    "expr": "lk"
+                  },
+                  "unit": "count",
+                  "precision": "exact"
+                }
+              ]
             }
           ]
         }

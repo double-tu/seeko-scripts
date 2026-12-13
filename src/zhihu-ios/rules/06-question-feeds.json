@@ -10,6 +10,12 @@
     "pathTemplate": "/questions/{questionID}/feeds"
   },
   "vars": {
+    "_exactInt": {
+      "expr": "(v => { if (typeof v === 'number') return (Number.isInteger(v) && v >= 0 && v <= 9007199254740991) ? v : undefined; if (typeof v === 'string') { const s = v.trim(); if (/^\\d+(?:,\\d+)*$/.test(s)) { const n = Number(s.replace(/,/g, '')); if (Number.isInteger(n) && n >= 0 && n <= 9007199254740991) return n; } } return undefined; })"
+    },
+    "_ts": {
+      "expr": "(t => (typeof t === 'number' && isFinite(t) && t > 0) ? (t > 1e12 ? Math.floor(t / 1000) : Math.floor(t)) : undefined)"
+    },
     "answers": {
       "expr": "(/^\\/questions\\/(\\d+)\\/feeds$/.test(input.endpoint.path) && Array.isArray(input.response.json.data)) ? input.response.json.data.map(x => x && x.target).filter(n => n && n.type === 'answer' && n.id && (n.excerpt || n.content)) : []"
     },
@@ -45,7 +51,7 @@
               "expr": "(n.author && n.author.name) || undefined"
             },
             "publishedAt": {
-              "expr": "typeof n.created_time === 'number' && n.created_time > 0 ? n.created_time : undefined"
+              "expr": "vars._ts(n.created_time)"
             },
             "canonicalURL": {
               "expr": "(n.question && n.question.id ? 'https://www.zhihu.com/question/' + String(n.question.id) + '/answer/' : 'https://www.zhihu.com/answer/') + String(n.id)"
@@ -60,9 +66,34 @@
               "expr": "vars.num(n.comment_count)"
             },
             "attribute.ipLocation": {
-              "expr": "typeof n.ip_info === 'string' && n.ip_info.trim() ? n.ip_info.replace(/^发布于\\s*/, '').trim().slice(0, 64) : undefined"
+              "expr": "typeof n.ip_info === 'string' && n.ip_info.trim() ? Array.from(n.ip_info.replace(/^发布于\\s*/, '').trim()).slice(0, 64).join('') : undefined"
             }
           }
+        }
+      ],
+      "each": [
+        {
+          "from": {
+            "expr": "(() => { const v = vars._exactInt(n.voteup_count); return typeof v === 'number' ? [v] : []; })()"
+          },
+          "as": "lk",
+          "emit": [
+            {
+              "type": "metricSample",
+              "subject": {
+                "model": "post",
+                "id": {
+                  "expr": "'answer:' + String(n.id)"
+                }
+              },
+              "name": "likes",
+              "value": {
+                "expr": "lk"
+              },
+              "unit": "count",
+              "precision": "exact"
+            }
+          ]
         }
       ]
     }

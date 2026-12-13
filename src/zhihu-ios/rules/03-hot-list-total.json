@@ -44,8 +44,8 @@
             "media": {
               "expr": "(() => { const u = n.target.image_area && n.target.image_area.url; if (typeof u !== 'string') return undefined; const clean = u.split('?')[0].split('#')[0]; if (!/^https?:\\/\\//.test(clean)) return undefined; const id = clean.slice(clean.lastIndexOf('/') + 1).slice(0, 128); return id ? [{ id, kind: 'image', role: 'cover', url: clean }] : undefined; })()"
             },
-            "attribute.comments": {
-              "expr": "typeof (n.feed_specific && n.feed_specific.answer_count) === 'number' ? Math.round(n.feed_specific.answer_count) : undefined"
+            "attribute.answers": {
+              "expr": "typeof (n.feed_specific && n.feed_specific.answer_count) === 'number' && isFinite(n.feed_specific.answer_count) && n.feed_specific.answer_count >= 0 ? Math.round(n.feed_specific.answer_count) : undefined"
             }
           }
         },

@@ -10,8 +10,11 @@
     ]
   },
   "vars": {
+    "_exactInt": {
+      "expr": "(v => { if (typeof v === 'number') return (Number.isInteger(v) && v >= 0 && v <= 9007199254740991) ? v : undefined; if (typeof v === 'string') { const s = v.trim(); if (/^\\d+(?:,\\d+)*$/.test(s)) { const n = Number(s.replace(/,/g, '')); if (Number.isInteger(n) && n >= 0 && n <= 9007199254740991) return n; } } return undefined; })"
+    },
     "uid": {
-      "expr": "input.request.query.user_id || 'me'"
+      "expr": "((input.request.query && typeof input.request.query.user_id === 'string' && input.request.query.user_id.trim()) ? input.request.query.user_id.trim() : '') || 'me'"
     },
     "notes": {
       "expr": "(((input.response.json.data || {}).notes) || []).filter(n => n && typeof n.id === 'string' && n.id && (n.display_title || n.title || n.desc))"
@@ -66,13 +69,13 @@
               "expr": "vars.parseCount(n.shared_count ?? n.share_count ?? (n.interact_info && n.interact_info.share_count))"
             },
             "attribute.ipLocation": {
-              "expr": "typeof n.ip_location==='string'&&n.ip_location.trim()?n.ip_location.trim().slice(0,64):undefined"
+              "expr": "typeof n.ip_location==='string'&&n.ip_location.trim()?Array.from(n.ip_location.trim()).slice(0,64).join(''):undefined"
             },
             "attribute.viewerLiked": {
-              "expr": "n.inlikes === false ? undefined : true"
+              "expr": "(n.inlikes === true || n.inlikes === false) ? n.inlikes : undefined"
             },
             "attribute.viewerCollected": {
-              "expr": "n.infavs === true ? true : undefined"
+              "expr": "(n.infavs === true || n.infavs === false) ? n.infavs : undefined"
             },
             "attribute.authorUserID": {
               "expr": "(n.user && (n.user.userid || n.user.user_id || n.user.id)) ? String(n.user.userid || n.user.user_id || n.user.id) : undefined"
@@ -96,6 +99,31 @@
           "position": {
             "expr": "index"
           }
+        }
+      ],
+      "each": [
+        {
+          "from": {
+            "expr": "(() => { const v = vars._exactInt(n.liked_count ?? n.likes ?? n.like_count ?? (n.interact_info && n.interact_info.liked_count)); return typeof v === 'number' ? [v] : []; })()"
+          },
+          "as": "lk",
+          "emit": [
+            {
+              "type": "metricSample",
+              "subject": {
+                "model": "post",
+                "id": {
+                  "expr": "n.id"
+                }
+              },
+              "name": "likes",
+              "value": {
+                "expr": "lk"
+              },
+              "unit": "count",
+              "precision": "exact"
+            }
+          ]
         }
       ]
     }

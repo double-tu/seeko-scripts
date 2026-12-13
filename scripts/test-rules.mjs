@@ -151,7 +151,7 @@ for (const entry of registry.packages) {
       utf8Bytes <= 4096,
       `${entry.id} expression exceeds 4096 UTF-8 bytes (${utf8Bytes}): ${expr.slice(0, 80)}`
     );
-    assert.doesNotThrow(() => new Function("input", "vars", "index", "n", "g", "c", "r", "a", "ref", "x", "p", "s", "d", "f", "it", "o", "b", "row", "noteID", "pageContextRow", `return (${expr});`),
+    assert.doesNotThrow(() => new Function("input", "vars", "index", "n", "g", "c", "r", "a", "ref", "x", "p", "s", "d", "f", "it", "o", "b", "row", "noteID", "pageContextRow", "lk", `return (${expr});`),
       `Invalid JS expr in ${entry.id}: ${expr.slice(0, 80)}`);
   }
 
@@ -399,6 +399,52 @@ for (const entry of registry.packages) {
       const hasHostPath = emit.host !== undefined && emit.path !== undefined;
       assert.ok(hasUrl !== hasHostPath, `${entry.id}/${rule.id} resourceLink must declare either url or host+path`);
     }
+    const ALLOWED_METRIC_KEYS = new Set(["type", "subject", "name", "value", "unit", "precision"]);
+    const ALLOWED_METRIC_PRECISIONS = new Set(["exact", "approximate"]);
+    for (const { emit } of collectEmitsByType(rule, rule.id, "metricSample")) {
+      for (const k of Object.keys(emit)) {
+        assert.ok(ALLOWED_METRIC_KEYS.has(k), `${entry.id}/${rule.id} metricSample has unsupported key "${k}"`);
+      }
+      assert.ok(emit.subject && typeof emit.subject === "object", `${entry.id}/${rule.id} metricSample must declare subject`);
+      const subjectModel = pkg.models?.[emit.subject.model];
+      assert.ok(subjectModel, `${entry.id}/${rule.id} metricSample subject references unknown model "${emit.subject.model}"`);
+      assert.ok(
+        emit.subject.id !== undefined && (typeof emit.subject.id === "string" || typeof emit.subject.id?.expr === "string"),
+        `${entry.id}/${rule.id} metricSample subject must declare id`
+      );
+      assert.ok(typeof emit.name === "string" && emit.name.length > 0, `${entry.id}/${rule.id} metricSample must declare non-empty string name`);
+      const metricDef = subjectModel.fields?.[`metric.${emit.name}`];
+      assert.ok(
+        metricDef,
+        `${entry.id}/${rule.id} metricSample references undeclared field "metric.${emit.name}" on model "${emit.subject.model}"`
+      );
+      assert.equal(
+        emit.unit,
+        metricDef.unit,
+        `${entry.id}/${rule.id} metricSample unit "${emit.unit}" must match models.${emit.subject.model}.fields["metric.${emit.name}"].unit "${metricDef.unit}"`
+      );
+      assert.ok(
+        ALLOWED_METRIC_PRECISIONS.has(emit.precision),
+        `${entry.id}/${rule.id} metricSample precision must be "exact" or "approximate" (got "${emit.precision}")`
+      );
+      if (metricDef.kind === "decimal") {
+        assert.notEqual(
+          emit.precision,
+          "exact",
+          `${entry.id}/${rule.id} metricSample for decimal metric.${emit.name} must not use precision="exact"`
+        );
+      }
+      assert.ok(emit.value !== undefined, `${entry.id}/${rule.id} metricSample must declare value`);
+    }
+    // Flag push-based loops assigning cover by raw loop index instead of output array length
+    // (pre-filtered `kept.map((m, j) => ({ ..., role: j === 0 ? 'cover' : 'inline' }))` is safe).
+    const rawIndexPushCoverRoleRe = /\.push\(\s*\{[^{}]*\brole\s*:\s*[A-Za-z_$][A-Za-z0-9_$]*\s*===?\s*0\s*\?\s*['"]cover['"]\s*:\s*['"]inline['"]/;
+    for (const expr of collectExpressions(rule)) {
+      assert.ok(
+        !rawIndexPushCoverRoleRe.test(expr),
+        `${entry.id}/${rule.id} must assign media cover role by filtered output array length (e.g. media.length === 0), not loop index === 0 (R34-C-01)`
+      );
+    }
   }
   for (const { ruleId, emit } of allEntityEmits) {
     if (!emit.parent) continue;
@@ -569,5 +615,630 @@ assert.deepEqual(
   [{ host: "api.conj.test", pathPrefix: "/v1/public/", pathTemplate: "/v1/{kind}/items" }]
 );
 assert.equal(synReq.env.MODULE_ENDPOINTS, synResp.env.MODULE_ENDPOINTS);
+
+// 5. Batch 13D regression smoke tests (wechat-mp-ios, dianping-ios, weibo-ios, pinduoduo-ios)
+function evalRuleRecords(pkg, ruleId, request, response) {
+  const rule = pkg.rules.find((r) => r.id === ruleId);
+  assert.ok(rule, `Missing rule ${pkg.id}/${ruleId}`);
+  const input = {
+    type: rule.match?.input || "http.canonical",
+    endpoint: {
+      method: request.method || rule.match?.method || "GET",
+      host: request.host || rule.match?.host || rule.match?.hosts?.[0] || "example.test",
+      path: request.path || rule.match?.path || "/",
+    },
+    request: { query: {}, form: {}, ...request },
+    response: { status: 200, ...response },
+    context: { sourceRecordId: "smoke-rec-1" },
+  };
+  function evalExpr(source, scope) {
+    const keys = Object.keys(scope);
+    const vals = keys.map((k) => scope[k]);
+    return new Function(...keys, `return (${source});`)(...vals);
+  }
+  function resolveValue(raw, scope) {
+    if (raw && typeof raw === "object" && !Array.isArray(raw) && Object.hasOwn(raw, "expr")) {
+      return evalExpr(raw.expr, scope);
+    }
+    if (Array.isArray(raw)) return raw.map((x) => resolveValue(x, scope));
+    if (raw && typeof raw === "object") {
+      const out = {};
+      for (const [k, v] of Object.entries(raw)) {
+        const rv = resolveValue(v, scope);
+        if (rv !== undefined) out[k] = rv;
+      }
+      return out;
+    }
+    return raw;
+  }
+  const records = [];
+  function walk(node, parentScope) {
+    const scope = { ...parentScope, vars: { ...(parentScope.vars || {}) } };
+    for (const [k, def] of Object.entries(node.vars || {})) {
+      scope.vars[k] = resolveValue(def, scope);
+    }
+    for (const raw of node.emit || []) {
+      const rec = {};
+      for (const [k, v] of Object.entries(raw)) {
+        if (k === "fields") {
+          const fields = {};
+          for (const [fk, fv] of Object.entries(v || {})) {
+            const resolved = resolveValue(fv, scope);
+            if (resolved !== undefined) fields[fk] = resolved;
+          }
+          rec.fields = fields;
+        } else if (k !== "references") {
+          rec[k] = resolveValue(v, scope);
+        }
+      }
+      records.push(rec);
+    }
+    for (const child of node.each || []) {
+      const rows = resolveValue(child.from, scope);
+      if (!Array.isArray(rows)) continue;
+      for (let i = 0; i < rows.length; i++) {
+        walk(child, { ...scope, [child.as]: rows[i], index: i });
+      }
+    }
+  }
+  walk(rule, { input, vars: {} });
+  return records;
+}
+
+// 5a. wechat-mp-ios: R53-C-02 (dots inside account name) & R66-C-01 (appmsgid on ai.url)
+{
+  const wxmpPkg = packagesById.get("wechat-mp-ios");
+  assert.ok(wxmpPkg, "Missing wechat-mp-ios package");
+  const lyricRecs = evalRuleRecords(
+    wxmpPkg,
+    "audiolyrics-article-body",
+    { query: { __biz: "MzA3", appmsgid: "2650001", idx: "1" } },
+    {
+      json: {
+        audio_lyrics: {
+          sentence_lyrics: [
+            { text: "大模型工程实践。公众号：科技 2.0。" },
+            { node_id: 1, text: "正文第一段。" },
+          ],
+        },
+      },
+    }
+  );
+  const lyricEntity = lyricRecs.find((r) => r.type === "entity");
+  assert.ok(lyricEntity, "wechat-mp-ios audiolyrics-article-body should emit entity");
+  assert.equal(lyricEntity.fields.title, "大模型工程实践");
+  assert.equal(lyricEntity.fields.authorName, "科技 2.0");
+
+  const ttsRecs = evalRuleRecords(
+    wxmpPkg,
+    "tts-article-meta",
+    { query: { action: "getttslistenitem" } },
+    {
+      json: {
+        tts_listenitem: {
+          article_info: {
+            url: "https://mp.weixin.qq.com/s?__biz=MzA3&appmsgid=2650009999&idx=1&sn=abc123",
+            title: "文章标题",
+            author: "AI.Lab",
+          },
+        },
+      },
+    }
+  );
+  const ttsEntity = ttsRecs.find((r) => r.type === "entity");
+  assert.ok(ttsEntity, "wechat-mp-ios tts-article-meta must extract appmsgid from ai.url");
+  assert.equal(ttsEntity.id, "appmsg:MzA3:2650009999:1");
+}
+
+// 5b. dianping-ios: R20-C-02 (anchored noteid), R52-C-01 (mixed price string), R21-C-01, R02-A-01, R48-C-02
+{
+  const dpPkg = packagesById.get("dianping-ios");
+  assert.ok(dpPkg, "Missing dianping-ios package");
+  const guideRecs = evalRuleRecords(
+    dpPkg,
+    "shop-guidelines",
+    { query: { shopuuid: "  shopA  " } },
+    {
+      json: {
+        "0xef84": {
+          shopGuideLines: [
+            {
+              title: "探店攻略",
+              content: "必点招牌菜",
+              schema: "dianping://feed?shopid=20001&noteid=30001",
+              feedPraiseInfo: { praiseCnt: 42 },
+            },
+          ],
+        },
+      },
+    }
+  );
+  const guideEntity = guideRecs.find((r) => r.type === "entity");
+  assert.equal(guideEntity?.id, "note:30001", "shop-guidelines must not match id= inside shopid=");
+  const guideMetric = guideRecs.find((r) => r.type === "metricSample");
+  assert.deepEqual(guideMetric, {
+    type: "metricSample",
+    subject: { model: "post", id: "note:30001" },
+    name: "likes",
+    value: 42,
+    unit: "count",
+    precision: "exact",
+  });
+  const guideRun = guideRecs.find((r) => r.type === "collectionRun");
+  assert.equal(guideRun?.collection?.id, "guidelines:shopA");
+
+  const catRecs = evalRuleRecords(
+    dpPkg,
+    "wxmp-category-list",
+    {},
+    {
+      json: {
+        cardList: [
+          {
+            shopCard: {
+              shopBase: { shopUuid: "s1", shopName: "川菜馆" },
+              content: [{ subContent: [{ text: "856条点评 · ¥128/人" }] }],
+            },
+          },
+          {
+            shopCard: {
+              shopBase: { shopUuid: "s2", shopName: "异常价门店" },
+              content: [{ subContent: [{ text: "856条点评 · -¥128/人" }] }],
+            },
+          },
+        ],
+      },
+    }
+  );
+  const catEntities = catRecs.filter((r) => r.type === "entity");
+  assert.equal(catEntities[0]?.fields["attribute.price"], "128", "wxmp-category-list must extract ¥128, not 856");
+  assert.equal(catEntities[1]?.fields["attribute.price"], undefined, "wxmp-category-list must reject negative -¥128");
+
+  const dishRecs = evalRuleRecords(
+    dpPkg,
+    "recommend-dishes",
+    { query: { shopuuid: "shopA" } },
+    {
+      json: {
+        "0xef84": {
+          recommendTagList: [{ tagId: "d1", tagName: "水煮鱼", recommendCount: 35, price: "-12" }],
+        },
+      },
+    }
+  );
+  const dishEntity = dishRecs.find((r) => r.type === "entity");
+  assert.ok(dishEntity?.fields.body.includes("35人推荐"));
+  assert.equal(dishEntity?.fields["attribute.sales"], undefined, "recommend-dishes must not map recommendCount to attribute.sales");
+  assert.equal(dishEntity?.fields["attribute.price"], undefined, "_dec must reject negative string price");
+}
+
+// 5c. weibo-ios: R22-C-01 (preserve < > in plaintext) & R04-C-04 (status-like business error vs success)
+{
+  const wbPkg = packagesById.get("weibo-ios");
+  assert.ok(wbPkg, "Missing weibo-ios package");
+  const detailRecs = evalRuleRecords(
+    wbPkg,
+    "status-detail",
+    {},
+    {
+      json: {
+        detailInfo: {
+          status: {
+            idstr: "501234567890",
+            longText: { longTextContent: "气温 < 0℃ 或 > 35℃" },
+            text: "气温 < 0℃ 或 > 35℃<a href=\"https://t.cn/x\">全文</a>",
+            attitudes_count: 88,
+          },
+        },
+      },
+    }
+  );
+  const detailEntity = detailRecs.find((r) => r.type === "entity");
+  assert.equal(detailEntity?.fields.body, "气温 < 0℃ 或 > 35℃", "weibo status-detail must preserve < > in plaintext longTextContent");
+  const detailMetric = detailRecs.find((r) => r.type === "metricSample");
+  assert.deepEqual(detailMetric, {
+    type: "metricSample",
+    subject: { model: "post", id: "status:501234567890" },
+    name: "likes",
+    value: 88,
+    unit: "count",
+    precision: "exact",
+  });
+
+  const likeErrRecs = evalRuleRecords(
+    wbPkg,
+    "status-like",
+    { form: { id: "501234567890" } },
+    { json: { error_code: 20101, error: "target weibo does not exist" } }
+  );
+  assert.equal(likeErrRecs.length, 1);
+  assert.equal(likeErrRecs[0].type, "actionEvent");
+  assert.equal(likeErrRecs[0].outcome, "failed", "status-like must emit outcome='failed' on explicit business error");
+
+  const likeEmptyRecs = evalRuleRecords(
+    wbPkg,
+    "status-like",
+    { form: { id: "501234567890" } },
+    { json: {} }
+  );
+  assert.equal(likeEmptyRecs.length, 0, "status-like must not emit confirmed on ambiguous empty response");
+
+  const likeOkRecs = evalRuleRecords(
+    wbPkg,
+    "status-like",
+    { form: { id: "501234567890" } },
+    { json: { ok: 1 } }
+  );
+  assert.equal(likeOkRecs.length, 1);
+  assert.equal(likeOkRecs[0].outcome, "confirmed");
+  assert.deepEqual(likeOkRecs[0].target, { model: "post", id: "status:501234567890" });
+}
+
+// 5d. pinduoduo-ios: R52-C-02 (mall-reviews JSON specs), R14-C-02 (goods-detail market_price separation), R47-C-02
+{
+  const pddPkg = packagesById.get("pinduoduo-ios");
+  assert.ok(pddPkg, "Missing pinduoduo-ios package");
+  const mallRecs = evalRuleRecords(
+    pddPkg,
+    "mall-reviews",
+    { query: { mall_id: "  9001  " } },
+    {
+      json: {
+        comment_result: {
+          mall_name: "官方旗舰店",
+          data: [
+            {
+              review_id: "rev1",
+              comment: "尺码合适",
+              specs: '[{"spec_key":"颜色","spec_value":"蓝色"},{"spec_key":"尺码","spec_value":"大号"}]',
+              favor_count: 15,
+              goods_info: { goods_id: "g100", goods_name: "纯棉T恤", price: "39.9", price_original: "-10" },
+            },
+          ],
+        },
+      },
+    }
+  );
+  const mallComment = mallRecs.find((r) => r.type === "entity" && r.model === "comment");
+  assert.equal(mallComment?.fields["attribute.sku"], "蓝色 / 大号", "mall-reviews must parse JSON specs array");
+  const mallPost = mallRecs.find((r) => r.type === "entity" && r.model === "post");
+  assert.equal(mallPost?.fields["attribute.originalPrice"], undefined, "mall-reviews parseDec must reject negative string");
+  const mallMetric = mallRecs.find((r) => r.type === "metricSample");
+  assert.deepEqual(mallMetric, {
+    type: "metricSample",
+    subject: { model: "comment", id: "rev1" },
+    name: "likes",
+    value: 15,
+    unit: "count",
+    precision: "exact",
+  });
+  const mallRun = mallRecs.find((r) => r.type === "collectionRun");
+  assert.equal(mallRun?.collection?.id, "mall-reviews:9001");
+
+  const detailMarketOnly = evalRuleRecords(
+    pddPkg,
+    "goods-detail",
+    {},
+    {
+      json: {
+        goods: { goods_id: "g200", goods_name: "测试商品", market_price: 9900 },
+        price: {},
+      },
+    }
+  );
+  const detailMarketEnt = detailMarketOnly.find((r) => r.type === "entity");
+  assert.equal(detailMarketEnt?.fields["attribute.price"], undefined, "goods-detail must never map market_price to attribute.price");
+  assert.equal(detailMarketEnt?.fields["attribute.originalPrice"], "99");
+  assert.ok(!detailMarketEnt?.fields.body.includes("拼单价"));
+
+  const detailNormalOnly = evalRuleRecords(
+    pddPkg,
+    "goods-detail",
+    {},
+    {
+      json: {
+        goods: { goods_id: "g201", goods_name: "测试商品2", market_price: 9900 },
+        price: { min_normal_price: 4990 },
+      },
+    }
+  );
+  const detailNormalEnt = detailNormalOnly.find((r) => r.type === "entity");
+  assert.equal(detailNormalEnt?.fields["attribute.price"], "49.9");
+  assert.equal(detailNormalEnt?.fields["attribute.originalPrice"], "99");
+  assert.ok(detailNormalEnt?.fields.body.includes("单买价 ¥49.9"));
+  assert.ok(!detailNormalEnt?.fields.body.includes("拼单价"));
+}
+
+// 5e. Batch 13 R2 regressions: mixed-currency hotel range, atomic flight fare pairing, wechat-mp Latin trailing dot, zhihu metricSample dedup & 200-item budget
+{
+  const ctripPkg = packagesById.get("ctrip-ios");
+  assert.ok(ctripPkg, "Missing ctrip-ios package");
+  const roomRecs = evalRuleRecords(
+    ctripPkg,
+    "wxmp-hotel-rooms",
+    { json: { masterHotelId: "1001" } },
+    {
+      json: {
+        data: {
+          hotelBasicInfo: { masterHotelId: "1001", cityName: "香港" },
+          calendarInfo: { checkInInfo: { date: "2026-12-20" }, checkOutInfo: { date: "2026-12-21" } },
+          physicRoomMap: {
+            "201": { baseRoomId: "201", name: "海景大床房" },
+            "202": { baseRoomId: "202", name: "标准双床房", price: { roomPriceText: "US$120" } },
+          },
+          saleRoomMap: {
+            s1: { physicalRoomId: "201", name: "含早", price: { roomPriceText: "HK$500", currency: "HKD" } },
+            s2: { physicalRoomId: "201", name: "不含早", price: { roomPriceText: "¥600", currency: "CNY" } },
+            s3: { physicalRoomId: "202", name: "钟点房 连住4小时", price: { roomPriceText: "¥180", currency: "CNY" } },
+          },
+        },
+      },
+    }
+  );
+  const room201 = roomRecs.find((r) => r.type === "entity" && r.id === "1001-201");
+  assert.ok(room201?.fields.body.includes("HKD 500起"), "Mixed-currency room offers must not compute cross-currency min~max range");
+  assert.ok(!room201?.fields.body.includes("~HKD 600"), "CNY offer must never be rendered as HKD maxP");
+  const room202 = roomRecs.find((r) => r.type === "entity" && r.id === "1001-202");
+  assert.equal(room202?.fields["attribute.currency"], "USD", "US$120 must parse as USD, never SGD");
+  assert.equal(room202?.fields["attribute.schedule"], "2026-12-20 → 2026-12-21", "Nightly fallback price must preserve nightly schedule even when hourly offer exists");
+  assert.ok(room202?.fields.body.includes("USD 120起") && room202?.fields.body.includes("钟点房 ¥180"));
+
+  const flightRecs = evalRuleRecords(
+    ctripPkg,
+    "flight-search-sse",
+    {},
+    {
+      json: {
+        events: [
+          {
+            data: {
+              itineraryList: [{
+                journeyList: [{
+                  duration: 120,
+                  transSectionList: [{
+                    flightInfo: { flightNo: "CA101", airlineCode: "CA" },
+                    departDateTime: "2026-12-20 08:00",
+                    arriveDateTime: "2026-12-20 10:00",
+                    departPoint: { cityName: "北京", airportCode: "PEK" },
+                    arrivePoint: { cityName: "上海", airportCode: "SHA" },
+                  }],
+                }],
+                policies: [
+                  { price: { adult: { totalPrice: "US$100" } } },
+                  { price: { adult: { totalPrice: 500 }, currency: "CNY" } },
+                ],
+              }],
+            },
+          },
+          {
+            data: {
+              itineraryList: [{
+                journeyList: [{
+                  duration: 120,
+                  transSectionList: [{
+                    flightInfo: { flightNo: "CA101", airlineCode: "CA" },
+                    departDateTime: "2026-12-20 08:00",
+                    arriveDateTime: "2026-12-20 10:00",
+                    departPoint: { cityName: "北京", airportCode: "PEK" },
+                    arrivePoint: { cityName: "上海", airportCode: "SHA" },
+                  }],
+                }],
+                policies: [{ price: { adult: { totalPrice: 900, tax: 120 }, currency: "CNY" } }],
+              }],
+            },
+          },
+          {
+            data: {
+              itineraryList: [{
+                journeyList: [{
+                  duration: 120,
+                  transSectionList: [{
+                    flightInfo: { flightNo: "CA101", airlineCode: "CA" },
+                    departDateTime: "2026-12-20 08:00",
+                    arriveDateTime: "2026-12-20 10:00",
+                    departPoint: { cityName: "北京", airportCode: "PEK" },
+                    arrivePoint: { cityName: "上海", airportCode: "SHA" },
+                  }],
+                }],
+                policies: [{ price: { adult: { totalPrice: 500, tax: 50 }, currency: "USD" } }],
+              }],
+            },
+          },
+        ],
+      },
+    }
+  );
+  const flightEnt = flightRecs.find((r) => r.type === "entity" && r.model === "post");
+  assert.equal(flightEnt?.fields["attribute.price"], "500", "CNY 500 must not be beaten by USD 100");
+  assert.equal(flightEnt?.fields["attribute.currency"], "CNY");
+  assert.ok(!flightEnt?.fields.body.includes("税费"), "Neither more-expensive CNY tax nor equal-amount USD tax may be grafted onto CNY 500");
+
+  const wechatPkg = packagesById.get("wechat-mp-ios");
+  assert.ok(wechatPkg, "Missing wechat-mp-ios package");
+  const wxLatinRecs = evalRuleRecords(
+    wechatPkg,
+    "audiolyrics-article-body",
+    { query: { __biz: "MzA=", appmsgid: "1001", idx: "1" } },
+    {
+      json: {
+        audio_lyrics: {
+          sentence_lyrics: [
+            { text: "Release notes 2.0. 公众号：AI.Lab." },
+            { node_id: "1", text: "正文内容" },
+          ],
+        },
+      },
+    }
+  );
+  const wxLatinEnt = wxLatinRecs.find((r) => r.type === "entity");
+  assert.equal(wxLatinEnt?.fields.title, "Release notes 2.0");
+  assert.equal(wxLatinEnt?.fields.authorName, "AI.Lab");
+
+  const zhihuPkg = packagesById.get("zhihu-ios");
+  assert.ok(zhihuPkg, "Missing zhihu-ios package");
+  const searchDupRecs = evalRuleRecords(
+    zhihuPkg,
+    "search-v3",
+    { query: { q: "test" } },
+    {
+      json: {
+        data: [
+          { type: "search_result", object: { id: "99", type: "answer", title: "Q1", excerpt: "A1", voteup_count: 10 } },
+          { type: "search_result", object: { id: "99", type: "answer", title: "Q1", excerpt: "A1", voteup_count: 12 } },
+        ],
+      },
+    }
+  );
+  const dupOccurrences = searchDupRecs.filter((r) => r.type === "memberOccurrence");
+  const dupMetrics = searchDupRecs.filter((r) => r.type === "metricSample");
+  assert.equal(dupOccurrences.length, 2, "Duplicate search-v3 positions must preserve both memberOccurrences");
+  assert.equal(dupMetrics.length, 1, "Duplicate search-v3 entity must emit at most one metricSample");
+
+  const topstory200 = evalRuleRecords(
+    zhihuPkg,
+    "topstory-recommend",
+    {},
+    {
+      json: {
+        dataV1: Array.from({ length: 200 }, (_, i) => ({
+          unify_content: {
+            content_info: {
+              content_type: "answer",
+              content_token: String(1000 + i),
+              detail: { title: `T${i}`, summary: `S${i}` },
+            },
+            statistics: { up_vote_count: i + 1 },
+          },
+        })),
+      },
+    }
+  );
+  assert.ok(topstory200.length <= 490, `200-item topstory-recommend must stay <= 490 records, got ${topstory200.length}`);
+  assert.equal(topstory200.filter((r) => r.type === "entity").length, 200);
+  // Batch 13 R4 regressions: unpriced policy replaced by USD fare, cheaper fare replaces cabin/tags, numeric hourly stays CNY, long JD query bounded collection ID
+  const roomNumericHourRecs = evalRuleRecords(
+    ctripPkg,
+    "wxmp-hotel-rooms",
+    { json: { masterHotelId: "1002" } },
+    {
+      json: {
+        data: {
+          hotelBasicInfo: { masterHotelId: "1002", cityName: "东京" },
+          physicRoomMap: {
+            "301": { baseRoomId: "301", name: "大床房", price: { roomPriceText: "US$200" } },
+            "302": { baseRoomId: "302", name: "特惠房" },
+          },
+          saleRoomMap: {
+            s1: { physicalRoomId: "301", name: "钟点房 连住4小时", price: 180 },
+            s2: { physicalRoomId: "302", name: "钟点房 连住4小时", price: 180 },
+            s3: { physicalRoomId: "302", name: "钟点房", price: 100 },
+          },
+        },
+      },
+    }
+  );
+  const room301 = roomNumericHourRecs.find((r) => r.type === "entity" && r.id === "1002-301");
+  assert.ok(room301?.fields.body.includes("USD 200起") && room301?.fields.body.includes("钟点房 ¥180") && !room301?.fields.body.includes("钟点房 USD 180"));
+  const room302 = roomNumericHourRecs.find((r) => r.type === "entity" && r.id === "1002-302");
+  assert.ok(room302?.fields.body.includes("钟点房 ¥100") && !room302?.fields.body.includes("连住4小时"), "Cheaper hourly offer without duration must not inherit losing offer's stay term");
+
+  const flightTieRecs = evalRuleRecords(
+    ctripPkg,
+    "flight-search-sse",
+    {},
+    {
+      json: {
+        events: [
+          {
+            data: {
+              itineraryList: [{
+                journeyList: [{ transSectionList: [{ flightInfo: { flightNo: "MU501" } }] }],
+                policies: [{ price: { totalPrice: 500 }, gradeInfoList: [{ gradeMultilingual: "经济舱" }] }],
+              }],
+            },
+          },
+          {
+            data: {
+              itineraryList: [{
+                journeyList: [{ transSectionList: [{ flightInfo: { flightNo: "MU501" } }] }],
+                policies: [{ price: { totalPrice: 500, totalTax: 80 }, gradeInfoList: [{ gradeMultilingual: "公务舱" }] }],
+              }],
+            },
+          },
+        ],
+      },
+    }
+  );
+  const flightMU = flightTieRecs.find((r) => r.type === "entity" && r.model === "post");
+  assert.ok(flightMU?.fields.body.includes("经济舱") && !flightMU?.fields.body.includes("税费"), "Equal-price tie must not copy tax from another fare class");
+
+  const flightUnpricedAndLabelRecs = evalRuleRecords(
+    ctripPkg,
+    "flight-search-sse",
+    {},
+    {
+      json: {
+        events: [
+          {
+            data: {
+              itineraryList: [{
+                journeyList: [{
+                  duration: 120,
+                  transSectionList: [{
+                    flightInfo: { flightNo: "UA202", airlineCode: "UA" },
+                    departDateTime: "2026-12-20 08:00",
+                    arriveDateTime: "2026-12-20 10:00",
+                    departPoint: { cityName: "上海", airportCode: "PVG" },
+                    arrivePoint: { cityName: "旧金山", airportCode: "SFO" },
+                  }],
+                }],
+                policies: [
+                  { price: {}, gradeInfoList: [{ gradeMultilingual: "空政策" }] },
+                  { price: { adult: { totalPrice: "US$800" } }, gradeInfoList: [{ gradeMultilingual: "公务舱" }], tagList: [{ content: "退改无忧" }] },
+                ],
+              }],
+            },
+          },
+          {
+            data: {
+              itineraryList: [{
+                journeyList: [{
+                  duration: 120,
+                  transSectionList: [{
+                    flightInfo: { flightNo: "UA202", airlineCode: "UA" },
+                    departDateTime: "2026-12-20 08:00",
+                    arriveDateTime: "2026-12-20 10:00",
+                    departPoint: { cityName: "上海", airportCode: "PVG" },
+                    arrivePoint: { cityName: "旧金山", airportCode: "SFO" },
+                  }],
+                }],
+                policies: [
+                  { price: { adult: { totalPrice: "US$500" } } },
+                ],
+              }],
+            },
+          },
+        ],
+      },
+    }
+  );
+  const flightUA = flightUnpricedAndLabelRecs.find((r) => r.type === "entity" && r.model === "post");
+  assert.equal(flightUA?.fields["attribute.currency"], "USD");
+  assert.ok(flightUA?.fields.title.includes("USD 500"), "Priced USD fare must replace unpriced policy and cheaper USD fare must win");
+  assert.ok(!flightUA?.fields.body.includes("公务舱") && !flightUA?.fields.body.includes("退改无忧"), "Cheaper unlabeled fare must clear prior losing fare cabin/tags");
+
+  const jdPkg = packagesById.get("jd-ios");
+  assert.ok(jdPkg, "Missing jd-ios package");
+  const longQuery = "超长搜索词测试".repeat(30); // 210 CJK chars = 630 UTF-8 bytes
+  const jdLongRecs = evalRuleRecords(
+    jdPkg,
+    "client-action-wares",
+    { query: { functionId: "search", keyword: longQuery } },
+    { json: { result: { wareInfo: [{ wareId: "12345", wname: "测试商品" }] } } }
+  );
+  const jdLongRun = jdLongRecs.find((r) => r.type === "collectionRun");
+  assert.equal(jdLongRun?.queryText, longQuery, "Full keyword must be preserved in queryText");
+  assert.ok(Buffer.byteLength("search:" + (jdLongRun?.collection?.id || ""), "utf8") <= 512, "JD search collection ID must stay <= 512 UTF-8 bytes");
+}
 
 console.log(`RULE_TESTS_PASSED (${packagesById.size} packages validated)`);

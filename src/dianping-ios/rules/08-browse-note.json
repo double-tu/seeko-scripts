@@ -36,11 +36,14 @@
     "_d": {
       "expr": "(input.response.json['0xef84'] && input.response.json['0xef84'].mainId) ? input.response.json['0xef84'] : null"
     },
+    "_exactInt": {
+      "expr": "(v => { if (typeof v === 'number') return (Number.isInteger(v) && v >= 0 && v <= 9007199254740991) ? v : undefined; if (typeof v === 'string') { const s = v.trim(); if (/^\\d+(?:,\\d+)*$/.test(s)) { const n = Number(s.replace(/,/g, '')); if (Number.isInteger(n) && n >= 0 && n <= 9007199254740991) return n; } } return undefined; })"
+    },
     "body": {
       "expr": "(() => { if (!vars._d) return undefined; const txt = typeof vars._d.content === 'string' ? vars._d.content.trim() : ''; const shops = Array.isArray(vars._d.relevantSpuDoList) ? vars._d.relevantSpuDoList.map(x => x && x.shopName).filter(Boolean).join('、') : ''; const tags = Array.isArray(vars._d.noteTagList) ? vars._d.noteTagList.map(t => t && t.tagname ? ('#' + t.tagname) : '').filter(Boolean).join(' ') : ''; return [txt, shops ? ('相关门店：' + shops) : '', tags].filter(Boolean).join('\\n') || undefined; })()"
     },
     "media": {
-      "expr": "(() => { if (!vars._d || !Array.isArray(vars._d.pictures)) return undefined; const out = []; vars._d.pictures.slice(0, 12).forEach((p, i) => { const u = vars._cleanUrl(p && (p.bigUrl || p.smallUrl || p.thumbUrl)); if (u) out.push({ id: 'pic:' + String(vars._d.mainId) + ':' + i, kind: 'image', role: i === 0 ? 'cover' : 'inline', url: u }); }); return out.length ? out : undefined; })()"
+      "expr": "(() => { if (!vars._d || !Array.isArray(vars._d.pictures)) return undefined; const out = [], seen = {}; vars._d.pictures.slice(0, 12).forEach((p, i) => { const u = vars._cleanUrl(p && (p.bigUrl || p.smallUrl || p.thumbUrl)); if (!u || seen[u]) return; seen[u] = 1; out.push({ id: 'pic:' + String(vars._d.mainId) + ':' + i, kind: 'image', role: out.length === 0 ? 'cover' : 'inline', url: u }); }); return out.length ? out : undefined; })()"
     },
     "title": {
       "expr": "(vars._d && (vars._d.title || (vars._d.share && Array.isArray(vars._d.share.shareByChannel) && vars._d.share.shareByChannel[0] && vars._d.share.shareByChannel[0].title) || (vars._d.content && Array.from(vars._d.content.trim()).slice(0, 80).join('')))) || undefined"
@@ -80,7 +83,7 @@
               "expr": "'探店笔记'"
             },
             "attribute.likes": {
-              "expr": "typeof d.likeCount === 'number' && d.likeCount >= 0 ? Math.round(d.likeCount) : undefined"
+              "expr": "vars._exactInt(d.likeCount)"
             },
             "attribute.comments": {
               "expr": "typeof d.commentCount === 'number' && d.commentCount >= 0 ? Math.round(d.commentCount) : undefined"
@@ -92,12 +95,37 @@
               "expr": "(d.feedUser && (d.feedUser.lUserId || d.feedUser.userId)) ? String(d.feedUser.lUserId || d.feedUser.userId) : undefined"
             },
             "attribute.ipLocation": {
-              "expr": "(typeof d.ipLocation === 'string' && d.ipLocation.trim()) ? d.ipLocation.replace(/^(?:IP\\s*属地|发布于|来自)[：:\\s]*/i, '').trim().slice(0, 64) : undefined"
+              "expr": "(typeof d.ipLocation === 'string' && d.ipLocation.trim()) ? (Array.from(d.ipLocation.replace(/^(?:IP\\s*属地|发布于|来自)[：:\\s]*/i, '').trim()).slice(0, 64).join('') || undefined) : undefined"
             },
             "attribute.shop": {
               "expr": "((d.share && typeof d.share.shopName === 'string' && d.share.shopName.trim()) ? d.share.shopName.trim() : (Array.isArray(d.relevantSpuDoList) && d.relevantSpuDoList[0] && typeof d.relevantSpuDoList[0].shopName === 'string' ? d.relevantSpuDoList[0].shopName.trim() : '')) || undefined"
             }
           }
+        }
+      ],
+      "each": [
+        {
+          "from": {
+            "expr": "(() => { const n = vars._exactInt(d.likeCount); return typeof n === 'number' ? [n] : []; })()"
+          },
+          "as": "lk",
+          "emit": [
+            {
+              "type": "metricSample",
+              "subject": {
+                "model": "post",
+                "id": {
+                  "expr": "'note:' + String(d.mainId)"
+                }
+              },
+              "name": "likes",
+              "value": {
+                "expr": "lk"
+              },
+              "unit": "count",
+              "precision": "exact"
+            }
+          ]
         }
       ]
     }

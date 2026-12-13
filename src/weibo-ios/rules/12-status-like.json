@@ -10,24 +10,30 @@
     "path": "/2/like/set_like",
     "status": [
       200
+    ],
+    "allowedRequestFields": [
+      "_status_id",
+      "id"
     ]
   },
   "each": [
     {
       "from": {
-        "expr": "(() => { const j = input.response.json || {}; const st = j.status; const f = input.request.form || {}; const q = input.request.query || {}; const sid = (st && (st.idstr || st.mid || st.id)) || f._status_id || f.id || q._status_id || q.id; return (sid && /^\\d+$/.test(String(sid).trim())) ? [String(sid).trim()] : []; })()"
+        "expr": "(() => { const res = input.response && input.response.json; if (!res || typeof res !== 'object') return []; const st = res.status && typeof res.status === 'object' ? res.status : null; const f = (input.request && input.request.form && typeof input.request.form === 'object') ? input.request.form : {}; const q = (input.request && input.request.query && typeof input.request.query === 'object') ? input.request.query : {}; const rawSid = (st && (st.idstr || st.mid || st.id)) || f._status_id || f.id || q._status_id || q.id; const sid = rawSid !== undefined && rawSid !== null ? String(rawSid).trim() : ''; if (!/^\\d+$/.test(sid)) return []; const hasErr = (res.errno !== undefined && res.errno !== null && res.errno !== 0 && res.errno !== '0') || (res.err_no !== undefined && res.err_no !== null && res.err_no !== 0 && res.err_no !== '0') || (res.error_code !== undefined && res.error_code !== null && res.error_code !== 0 && res.error_code !== '0') || (res.error !== undefined && res.error !== null && res.error !== '' && res.error !== false) || (res.errmsg !== undefined && res.errmsg !== null && res.errmsg !== '') || res.ok === 0 || res.ok === '0' || res.ok === false || res.success === false || res.result === false; if (hasErr) return [{ sid, outcome: 'failed' }]; const isOk = res.ok === 1 || res.ok === true || res.success === true || res.result === true || (res.errno === 0 && !res.error) || (res.err_no === 0 && !res.error) || Boolean(st && (st.idstr || st.mid || st.id)) || Boolean(res.id); return isOk ? [{ sid, outcome: 'confirmed' }] : []; })()"
       },
-      "as": "sid",
+      "as": "it",
       "emit": [
         {
           "type": "actionEvent",
           "action": "like",
           "polarity": "apply",
-          "outcome": "confirmed",
+          "outcome": {
+            "expr": "it.outcome"
+          },
           "target": {
             "model": "post",
             "id": {
-              "expr": "'status:' + sid"
+              "expr": "'status:' + it.sid"
             }
           }
         }

@@ -10,6 +10,15 @@
     ]
   },
   "vars": {
+    "_exactInt": {
+      "expr": "(v => { if (typeof v === 'number') return (Number.isInteger(v) && v >= 0 && v <= 9007199254740991) ? v : undefined; if (typeof v === 'string') { const s = v.trim(); if (/^\\d+(?:,\\d+)*$/.test(s)) { const n = Number(s.replace(/,/g, '')); if (Number.isInteger(n) && n >= 0 && n <= 9007199254740991) return n; } } return undefined; })"
+    },
+    "_ts": {
+      "expr": "(t => (typeof t === 'number' && isFinite(t) && t > 0) ? (t > 1e12 ? Math.floor(t / 1000) : Math.floor(t)) : undefined)"
+    },
+    "q": {
+      "expr": "(input.request.query && typeof input.request.query.q === 'string' && input.request.query.q.trim()) ? input.request.query.q.trim() : undefined"
+    },
     "strip": {
       "expr": "(s => typeof s === 'string' ? s.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|div|li|h[1-6]|blockquote)>/gi, '\\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#39;/g, \"'\").replace(/\\n{3,}/g, '\\n\\n').trim() : '')"
     },
@@ -27,6 +36,9 @@
     },
     "items": {
       "expr": "(Array.isArray(input.response.json.data) ? input.response.json.data : []).filter(x => x && x.type === 'search_result' && x.object && x.object.id && ['answer','article','question','pin','zvideo'].includes(String(x.object.type || '').toLowerCase())).map(x => ({ o: x.object, h: x.highlight || {} }))"
+    },
+    "zLikeMetrics": {
+      "expr": "(() => { const out = [], seen = Object.create(null); const cap = Math.max(0, 490 - 1 - vars.items.length * 2); for (const it of vars.items) { if (out.length >= cap) break; const o = it.o; const id = vars.kindPrefix(o.type) + String(o.id); if (!id || seen[id]) continue; const v = vars._exactInt(o.voteup_count ?? o.like_count); if (typeof v === 'number') { seen[id] = 1; out.push({ id, v }); } } return out; })()"
     }
   },
   "each": [
@@ -59,7 +71,7 @@
               "expr": "(vars.o.author && vars.o.author.name) || undefined"
             },
             "publishedAt": {
-              "expr": "typeof (vars.o.created_time ?? vars.o.created) === 'number' && (vars.o.created_time ?? vars.o.created) > 0 ? (vars.o.created_time ?? vars.o.created) : undefined"
+              "expr": "vars._ts(vars.o.created_time ?? vars.o.created)"
             },
             "canonicalURL": {
               "expr": "vars.canonURL(vars.o.type, vars.o.id)"
@@ -94,6 +106,29 @@
           }
         }
       ]
+    },
+    {
+      "from": {
+        "expr": "vars.zLikeMetrics"
+      },
+      "as": "m",
+      "emit": [
+        {
+          "type": "metricSample",
+          "subject": {
+            "model": "post",
+            "id": {
+              "expr": "m.id"
+            }
+          },
+          "name": "likes",
+          "value": {
+            "expr": "m.v"
+          },
+          "unit": "count",
+          "precision": "exact"
+        }
+      ]
     }
   ],
   "emit": [
@@ -102,19 +137,19 @@
       "collection": {
         "model": "search",
         "id": {
-          "expr": "input.request.query.q || input.context.sourceRecordId"
+          "expr": "vars.q || input.context.sourceRecordId"
         }
       },
       "runID": {
         "expr": "input.context.sourceRecordId"
       },
       "queryText": {
-        "expr": "input.request.query.q || undefined"
+        "expr": "vars.q"
       },
       "pageContext": {
         "kind": "search",
         "searchID": {
-          "expr": "input.request.query.search_hash_id || undefined"
+          "expr": "(input.request.query && typeof input.request.query.search_hash_id === 'string' && input.request.query.search_hash_id.trim()) ? input.request.query.search_hash_id.trim() : undefined"
         }
       }
     }

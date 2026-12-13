@@ -10,8 +10,14 @@
     ]
   },
   "vars": {
+    "_exactInt": {
+      "expr": "(v => { if (typeof v === 'number') return (Number.isInteger(v) && v >= 0 && v <= 9007199254740991) ? v : undefined; if (typeof v === 'string') { const s = v.trim(); if (/^\\d+(?:,\\d+)*$/.test(s)) { const n = Number(s.replace(/,/g, '')); if (Number.isInteger(n) && n >= 0 && n <= 9007199254740991) return n; } } return undefined; })"
+    },
+    "_ts": {
+      "expr": "((...vs) => { for (const t of vs) { if (typeof t === 'number' && isFinite(t) && t > 0) return t > 1e12 ? Math.floor(t / 1000) : Math.floor(t); } return undefined; })"
+    },
     "rootID": {
-      "expr": "input.request.query.comment_id"
+      "expr": "(input.request.query && typeof input.request.query.comment_id === 'string' && input.request.query.comment_id.trim()) ? input.request.query.comment_id.trim() : undefined"
     },
     "commentMedia": {
       "expr": "(function(r){var L=Array.isArray(r.images_list)?r.images_list:(Array.isArray(r.pictures)?r.pictures:undefined);var q=r.user||{};var A=typeof q.images==='string'?q.images:(typeof q.image==='string'?q.image:undefined);var U=q.userid||q.user_id||q.id;if(L===undefined&&A===undefined)return undefined;function C(u){if(typeof u!=='string')return undefined;u=u.split('?')[0].split('#')[0];if(u.indexOf('http://')!==0&&u.indexOf('https://')!==0)return undefined;var rest=u.slice(u.indexOf('://')+3);if(rest.indexOf('@')>=0||rest.length<1)return undefined;return u;}var K=Number(r.cover_image_index);if(!(K>=0&&Math.floor(K)===K))K=0;var O=[],S={};if(L!==undefined)(L||[]).forEach(function(m,i){if(!m||typeof m!=='object')return;var u=C(typeof m.url_size_large==='string'?m.url_size_large:(typeof m.url==='string'?m.url:undefined));var raw=m.fileid||m.file_id||m.id;var id=typeof raw==='string'?raw:(typeof raw==='number'&&Number.isSafeInteger(raw)?String(raw):'');if(!id&&u)id=u.slice(u.lastIndexOf('/')+1).split('!')[0];if(!id||!id.trim()||id.length>512||S[id])return;S[id]=1;var image={id:id,kind:'image',role:(i===K)?'cover':'inline'};if(u)image.url=u;O.push(image);});if(A!==undefined&&U){var aid='avatar:'+String(U);var au=C(A);if(au&&!S[aid]){S[aid]=1;O.unshift({id:aid,kind:'image',role:'avatar',url:au});}}return O.slice(0,32);})"
@@ -64,7 +70,7 @@
               },
               "fields": {
                 "title": {
-                  "expr": "typeof r.content === 'string' && r.content.trim() ? r.content.slice(0, 80) : '图片评论'"
+                  "expr": "typeof r.content === 'string' && r.content.trim() ? Array.from(r.content).slice(0, 80).join('') : '图片评论'"
                 },
                 "body": {
                   "expr": "typeof r.content === 'string' ? r.content : undefined",
@@ -74,7 +80,7 @@
                   "expr": "(r.user && r.user.nickname) || undefined"
                 },
                 "publishedAt": {
-                  "expr": "typeof r.time === 'number' && r.time > 0 ? r.time : undefined"
+                  "expr": "vars._ts(r.time)"
                 },
                 "attribute.authorUserID": {
                   "expr": "(r.user && r.user.userid) || undefined"
@@ -89,7 +95,7 @@
                   "expr": "vars.parseCount(r.sub_comment_count ?? r.sub_comments_count)"
                 },
                 "attribute.ipLocation": {
-                  "expr": "typeof r.ip_location==='string'&&r.ip_location.trim()?r.ip_location.trim().slice(0,64):undefined"
+                  "expr": "typeof r.ip_location==='string'&&r.ip_location.trim()?Array.from(r.ip_location.trim()).slice(0,64).join(''):undefined"
                 },
                 "attribute.isAuthor": {
                   "expr": "Array.isArray(r.show_tags_v2)&&r.show_tags_v2.some(t=>t&&t.type==='is_author')?true:undefined"
@@ -119,6 +125,31 @@
               "position": {
                 "expr": "index"
               }
+            }
+          ],
+          "each": [
+            {
+              "from": {
+                "expr": "(() => { const v = vars._exactInt(r.like_count ?? r.liked_count); return typeof v === 'number' ? [v] : []; })()"
+              },
+              "as": "lk",
+              "emit": [
+                {
+                  "type": "metricSample",
+                  "subject": {
+                    "model": "comment",
+                    "id": {
+                      "expr": "r.id"
+                    }
+                  },
+                  "name": "likes",
+                  "value": {
+                    "expr": "lk"
+                  },
+                  "unit": "count",
+                  "precision": "exact"
+                }
+              ]
             }
           ]
         }

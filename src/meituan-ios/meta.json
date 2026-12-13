@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "meituan-ios",
   "name": "美团",
-  "revision": 16,
+  "revision": 17,
   "sourceNamespace": "meituan",
   "surface": "ios_app",
   "media": {
@@ -66,9 +66,13 @@
     "post": {
       "kind": "core.post",
       "idPrefix": "meituan:",
-      "version": 3,
+      "version": 4,
       "fields": {
         "attribute.price": {
+          "kind": "decimal",
+          "unit": "CNY"
+        },
+        "attribute.minOrderPrice": {
           "kind": "decimal",
           "unit": "CNY"
         },
@@ -108,7 +112,7 @@
     "comment": {
       "kind": "core.comment",
       "idPrefix": "comment:",
-      "version": 5,
+      "version": 6,
       "fields": {
         "attribute.authorUserID": {
           "kind": "text"
@@ -118,6 +122,10 @@
         },
         "attribute.likes": {
           "kind": "number"
+        },
+        "metric.likes": {
+          "kind": "number",
+          "unit": "count"
         },
         "attribute.score": {
           "kind": "decimal"

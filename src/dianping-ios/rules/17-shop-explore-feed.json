@@ -31,7 +31,7 @@
   },
   "vars": {
     "items": {
-      "expr": "(() => { const cleanUrl = u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(c) ? c : undefined; }; const raw = input.response.json && input.response.json['0xef84']; let m = {}; if (typeof raw === 'string') { try { m = JSON.parse(raw) || {}; } catch (_) { m = {}; } } else if (raw && typeof raw === 'object') { m = raw; } const shopName = typeof m.title === 'string' && m.title.trim() ? m.title.trim() : undefined; const list = Array.isArray(m.noteList) ? m.noteList : []; const out = [], seen = {}; for (const n of list) { if (!n || typeof n !== 'object') continue; const id = String(n.bizId || n.contentId || '').trim(); const title = String(n.title || '').trim(); if (!id || !title || seen[id]) continue; seen[id] = 1; const author = typeof n.authorName === 'string' && n.authorName.trim() ? n.authorName.trim() : undefined; const uid = n.authorId ? String(n.authorId).trim() : undefined; const likes = typeof n.likeCount === 'number' && isFinite(n.likeCount) && n.likeCount >= 0 ? Math.trunc(n.likeCount) : undefined; const cover = cleanUrl(n.coverUrl); out.push({ id, title, body: [shopName, title].filter(Boolean).join(' · '), shopName, author, uid, likes, cover }); } return out.slice(0, 30); })()"
+      "expr": "(() => { const cleanUrl = u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(c) ? c : undefined; }; const toExactInt = (v) => { if (typeof v === 'number') return (Number.isInteger(v) && v >= 0 && v <= 9007199254740991) ? v : undefined; if (typeof v === 'string') { const s = v.trim(); if (/^\\d+(?:,\\d+)*$/.test(s)) { const n = Number(s.replace(/,/g, '')); if (Number.isInteger(n) && n >= 0 && n <= 9007199254740991) return n; } } return undefined; }; const raw = input.response.json && input.response.json['0xef84']; let m = {}; if (typeof raw === 'string') { try { m = JSON.parse(raw) || {}; } catch (_) { m = {}; } } else if (raw && typeof raw === 'object') { m = raw; } const shopName = typeof m.title === 'string' && m.title.trim() ? m.title.trim() : undefined; const list = Array.isArray(m.noteList) ? m.noteList : []; const out = [], seen = {}; for (const n of list) { if (!n || typeof n !== 'object') continue; const id = String(n.bizId || n.contentId || '').trim(); const title = String(n.title || '').trim(); if (!id || !title || seen[id]) continue; seen[id] = 1; const author = typeof n.authorName === 'string' && n.authorName.trim() ? n.authorName.trim() : undefined; const uid = n.authorId ? String(n.authorId).trim() : undefined; const likes = toExactInt(n.likeCount); const cover = cleanUrl(n.coverUrl); out.push({ id, title, body: [shopName, title].filter(Boolean).join(' · '), shopName, author, uid, likes, cover }); } return out.slice(0, 30); })()"
     }
   },
   "each": [
@@ -90,6 +90,31 @@
             "expr": "index"
           }
         }
+      ],
+      "each": [
+        {
+          "from": {
+            "expr": "typeof it.likes === 'number' ? [it.likes] : []"
+          },
+          "as": "lk",
+          "emit": [
+            {
+              "type": "metricSample",
+              "subject": {
+                "model": "post",
+                "id": {
+                  "expr": "'note:' + it.id"
+                }
+              },
+              "name": "likes",
+              "value": {
+                "expr": "lk"
+              },
+              "unit": "count",
+              "precision": "exact"
+            }
+          ]
+        }
       ]
     }
   ],
@@ -99,7 +124,7 @@
       "collection": {
         "model": "shop",
         "id": {
-          "expr": "input.request.query.shopuuid ? ('explore:' + String(input.request.query.shopuuid)) : input.context.sourceRecordId"
+          "expr": "(() => { const sid = input.request.query && input.request.query.shopuuid !== undefined ? String(input.request.query.shopuuid).trim() : ''; return sid ? ('explore:' + sid) : input.context.sourceRecordId; })()"
         }
       },
       "runID": {

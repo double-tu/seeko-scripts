@@ -10,11 +10,14 @@
     ]
   },
   "vars": {
+    "_cur": {
+      "expr": "((raw, cur) => { const c0 = typeof cur === 'string' ? cur.trim().toUpperCase() : ''; if (c0 && c0 !== 'CNY' && c0 !== 'RMB' && c0 !== '¥' && c0 !== '￥') return c0; if (typeof raw !== 'string') return c0 ? 'CNY' : undefined; const s = raw.trim(); if (!s) return undefined; const m = [[/\\bHKD\\b|(?:^|[^A-Za-z])HK\\s*\\$|港币|港元/i, 'HKD'], [/\\bTWD\\b|(?:^|[^A-Za-z])NT\\s*\\$|新台币|台币/i, 'TWD'], [/\\bMOP\\b|(?:^|[^A-Za-z])MOP\\s*\\$|澳门币|澳门元/i, 'MOP'], [/\\bUSD\\b|(?:^|[^A-Za-z])US\\s*\\$|美元/i, 'USD'], [/\\bSGD\\b|(?:^|[^A-Za-z])S(?:G)?\\s*\\$|新币|新加坡元/i, 'SGD'], [/\\bAUD\\b|(?:^|[^A-Za-z])A(?:U)?\\s*\\$|澳元/i, 'AUD'], [/\\bCAD\\b|(?:^|[^A-Za-z])C(?:A)?\\s*\\$|加元/i, 'CAD'], [/\\bEUR\\b|€|欧元/i, 'EUR'], [/\\bGBP\\b|£|英镑/i, 'GBP'], [/\\bJPY\\b|JP¥|日元/i, 'JPY'], [/\\bKRW\\b|₩|韩元/i, 'KRW'], [/\\bTHB\\b|฿|泰铢/i, 'THB'], [/\\bCHF\\b|瑞士法郎/i, 'CHF'], [/\\bMYR\\b|(?:^|[^A-Za-z])RM\\s*\\d/i, 'MYR'], [/\\$/, 'USD'], [/\\b(?:CNY|RMB)\\b|[¥￥]|人民币/i, 'CNY']]; for (const [re, code] of m) if (re.test(s)) return code; return c0 ? 'CNY' : undefined; })"
+    },
     "_dec": {
-      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v) && v >= 0) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const s = v.replace(/,/g, '').trim(); if (!s || /(?:^|[^\\d.])-\\s*(?:[A-Za-z¥￥$€£]*\\s*)?\\d/.test(s)) return undefined; const m = /\\d+(?:\\.\\d+)?/.exec(s); if (m) { const n = Number(m[0]); if (isFinite(n) && n >= 0) return m[0]; } } return undefined; })"
     },
     "items": {
-      "expr": "(() => { const out = [], seen = {}; const tabs = Array.isArray(input.response.json.data) ? input.response.json.data : []; for (const t of tabs) { const cat = (t && t.tab) || '热门线路'; for (const l of ((t && Array.isArray(t.recommendLine)) ? t.recommendLine : [])) { if (!l || !l.fromCity || !l.toCity) continue; const id = l.fromCity + '-' + l.toCity; if (seen[id]) continue; seen[id] = 1; const pr = vars._dec(l.price); const tags = Array.isArray(l.tags) ? l.tags.join(' · ') : ''; out.push({ id, title: l.fromCity + ' → ' + l.toCity, body: [cat, pr ? ('¥' + pr + '起') : '', tags].filter(Boolean).join(' · '), price: pr, cat, orig: l.fromCity, dest: l.toCity }); } } return out; })()"
+      "expr": "(() => { const out = [], seen = {}; const tabs = Array.isArray(input.response.json.data) ? input.response.json.data : []; for (const t of tabs) { const cat = (t && t.tab) || '热门线路'; for (const l of ((t && Array.isArray(t.recommendLine)) ? t.recommendLine : [])) { if (!l || !l.fromCity || !l.toCity) continue; const id = l.fromCity + '-' + l.toCity; if (seen[id]) continue; seen[id] = 1; const cur = vars._cur(l.price, l.currency); const isF = !!(cur && cur !== 'CNY'); const pfx = isF ? (cur + ' ') : '¥'; const pr = vars._dec(l.price); const tags = Array.isArray(l.tags) ? l.tags.join(' · ') : ''; out.push({ id, title: l.fromCity + ' → ' + l.toCity, body: [cat, pr ? (pfx + pr + '起') : '', tags].filter(Boolean).join(' · '), price: isF ? undefined : pr, currency: cur, cat, orig: l.fromCity, dest: l.toCity }); } } return out; })()"
     }
   },
   "each": [
@@ -40,6 +43,9 @@
             },
             "attribute.price": {
               "expr": "it.price"
+            },
+            "attribute.currency": {
+              "expr": "it.currency"
             },
             "attribute.category": {
               "expr": "it.cat"

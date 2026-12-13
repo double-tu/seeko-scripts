@@ -10,14 +10,17 @@
     ]
   },
   "vars": {
-    "items": {
-      "expr": "(() => { const tags = (input.response.json && input.response.json.data && Array.isArray(input.response.json.data.food_spu_tags)) ? input.response.json.data.food_spu_tags : []; const out = [], seen = {}; for (const t of tags) { if (!t) continue; const list = [] .concat(Array.isArray(t.spus) ? t.spus : []).concat(Array.isArray(t.dynamic_spus) ? t.dynamic_spus : []); for (const s of list) { if (!s || !s.id || typeof s.name !== 'string' || !s.name.trim()) continue; const id = String(s.id); if (seen[id]) continue; seen[id] = 1; out.push({ id, s, tagName: typeof t.name === 'string' ? t.name.trim() : '' }); } } return out.slice(0, 100); })()"
-    },
     "cleanURL": {
       "expr": "(u => { if (typeof u !== 'string') return undefined; const s = u.split('?')[0].split('#')[0].replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(s) ? s : undefined; })"
     },
     "dec": {
-      "expr": "(v => typeof v === 'number' && isFinite(v) && v >= 0 ? String(Math.round(v * 100) / 100) : undefined)"
+      "expr": "(v => { if (typeof v === 'number') return (isFinite(v) && v >= 0) ? String(Math.round(v * 100) / 100) : undefined; if (typeof v === 'string') { const s = v.replace(/,/g, '').trim(); if (!s || /(?:^|[^\\d.])-\\s*[¥￥$]?\\s*\\d/.test(s)) return undefined; const m = /\\d+(?:\\.\\d+)?/.exec(s); if (m) { const n = Number(m[0]); if (isFinite(n) && n >= 0) return m[0]; } } return undefined; })"
+    },
+    "items": {
+      "expr": "(() => { const tags = (input.response.json && input.response.json.data && Array.isArray(input.response.json.data.food_spu_tags)) ? input.response.json.data.food_spu_tags : []; const out = [], seen = {}; for (const t of tags) { if (!t) continue; const list = [] .concat(Array.isArray(t.spus) ? t.spus : []).concat(Array.isArray(t.dynamic_spus) ? t.dynamic_spus : []); for (const s of list) { if (!s || !s.id || typeof s.name !== 'string' || !s.name.trim()) continue; const id = String(s.id); if (seen[id]) continue; seen[id] = 1; out.push({ id, s, tagName: typeof t.name === 'string' ? t.name.trim() : '' }); } } return out.slice(0, 100); })()"
+    },
+    "pickSku": {
+      "expr": "((list, minRaw) => { if (!Array.isArray(list) || !list.length) return null; const t = vars.dec(minRaw), tn = t !== undefined ? Number(t) : NaN; let best = null, bp = Infinity; for (const sk of list) { if (!sk || typeof sk !== 'object') continue; const sp = vars.dec(sk.price); if (sp === undefined) continue; const num = Number(sp); if (!isNaN(tn) && Math.abs(num - tn) < 0.005) return sk; if (num < bp) { bp = num; best = sk; } } return best || (list[0] && typeof list[0] === 'object' ? list[0] : null); })"
     }
   },
   "each": [
@@ -45,7 +48,7 @@
               "expr": "(() => { const u = vars.cleanURL(n.s.picture); if (!u) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128); return id ? [{ id: 'prod:' + id, kind: 'image', role: 'cover', url: u }] : undefined; })()"
             },
             "attribute.price": {
-              "expr": "vars.dec(n.s.min_price)"
+              "expr": "(() => { const sk = vars.pickSku(n.s.skus, n.s.min_price); return vars.dec(n.s.min_price) ?? (sk ? vars.dec(sk.price) : undefined); })()"
             },
             "attribute.sales": {
               "expr": "(typeof n.s.month_saled_content === 'string' && n.s.month_saled_content.trim()) ? n.s.month_saled_content.trim() : undefined"
@@ -54,10 +57,10 @@
               "expr": "n.tagName || 'product'"
             },
             "attribute.originalPrice": {
-              "expr": "vars.dec((Array.isArray(n.s.skus) && n.s.skus[0] && n.s.skus[0].origin_price) ?? (n.s.log_data && n.s.log_data.original_price) ?? n.s.origin_price)"
+              "expr": "(() => { const sk = vars.pickSku(n.s.skus, n.s.min_price); return vars.dec(sk && sk.origin_price !== undefined && sk.origin_price !== null ? sk.origin_price : undefined) ?? vars.dec((n.s.log_data && n.s.log_data.original_price) ?? n.s.origin_price); })()"
             },
             "attribute.sku": {
-              "expr": "(Array.isArray(n.s.skus) && n.s.skus[0] && typeof n.s.skus[0].spec === 'string' && n.s.skus[0].spec.trim()) ? n.s.skus[0].spec.trim().slice(0, 80) : undefined"
+              "expr": "(() => { const sk = vars.pickSku(n.s.skus, n.s.min_price); return (sk && typeof sk.spec === 'string' && sk.spec.trim()) ? Array.from(sk.spec.trim()).slice(0, 80).join('') : undefined; })()"
             }
           }
         },

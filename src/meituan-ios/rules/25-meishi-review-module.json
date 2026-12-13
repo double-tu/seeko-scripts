@@ -11,7 +11,10 @@
   },
   "vars": {
     "_dec": {
-      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+      "expr": "(v => { if (typeof v === 'number') return (isFinite(v) && v >= 0) ? String(Number(v.toFixed(2))) : undefined; if (typeof v === 'string') { const s = v.replace(/,/g, '').trim(); if (!s || /(?:^|[^\\d.])-\\s*[¥￥$]?\\s*\\d/.test(s)) return undefined; const m = /\\d+(?:\\.\\d+)?/.exec(s); if (m) { const n = Number(m[0]); if (isFinite(n) && n >= 0) return m[0]; } } return undefined; })"
+    },
+    "_exactInt": {
+      "expr": "(v => { if (typeof v === 'number') return (Number.isInteger(v) && v >= 0 && v <= 9007199254740991) ? v : undefined; if (typeof v === 'string') { const s = v.trim(); if (/^\\d+(?:,\\d+)*$/.test(s)) { const n = Number(s.replace(/,/g, '')); if (Number.isInteger(n) && n >= 0 && n <= 9007199254740991) return n; } } return undefined; })"
     },
     "poiID": {
       "expr": "(() => { const q = input.request.query || {}; const direct = q.referid || q.poiId || q.poiid; if (direct) return String(direct).trim(); const j = input.response.json && input.response.json.data; const urls = [j && j.jumpUrl, ...((j && Array.isArray(j.reviews) ? j.reviews : []).map(r => r && r.jumpUrl))]; for (const u of urls) { if (typeof u !== 'string') continue; const m = /(?:poiId|referid)(?:=|%3D)(\\d+)/i.exec(u); if (m) return m[1]; } return undefined; })()"
@@ -83,7 +86,7 @@
                   "expr": "(() => { const us = r.userStar; const raw = (typeof us === 'number') ? us : (us && typeof us === 'object' ? (us.starValue ?? us.star ?? us.accurateValue) : undefined); return typeof raw === 'number' && isFinite(raw) && raw > 0 ? vars._dec(raw > 5 ? raw / 10 : raw) : undefined; })()"
                 },
                 "attribute.likes": {
-                  "expr": "(r.likeInfo && typeof r.likeInfo.likeCount === 'number') ? Math.round(r.likeInfo.likeCount) : undefined"
+                  "expr": "vars._exactInt(r.likeInfo && r.likeInfo.likeCount)"
                 },
                 "attribute.views": {
                   "expr": "typeof r.viewCount === 'number' && isFinite(r.viewCount) && r.viewCount >= 0 ? Math.round(r.viewCount) : undefined"
@@ -119,6 +122,31 @@
               "position": {
                 "expr": "index"
               }
+            }
+          ],
+          "each": [
+            {
+              "from": {
+                "expr": "(() => { const v = vars._exactInt(r.likeInfo && r.likeInfo.likeCount); return typeof v === 'number' ? [v] : []; })()"
+              },
+              "as": "lk",
+              "emit": [
+                {
+                  "type": "metricSample",
+                  "subject": {
+                    "model": "comment",
+                    "id": {
+                      "expr": "String(r.reviewId)"
+                    }
+                  },
+                  "name": "likes",
+                  "value": {
+                    "expr": "lk"
+                  },
+                  "unit": "count",
+                  "precision": "exact"
+                }
+              ]
             }
           ]
         }

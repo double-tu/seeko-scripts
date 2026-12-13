@@ -10,11 +10,14 @@
     ]
   },
   "vars": {
+    "_cur": {
+      "expr": "((raw, cur) => { const c0 = typeof cur === 'string' ? cur.trim().toUpperCase() : ''; if (c0 && c0 !== 'CNY' && c0 !== 'RMB' && c0 !== '¥' && c0 !== '￥') return c0; if (typeof raw !== 'string') return c0 ? 'CNY' : undefined; const s = raw.trim(); if (!s) return undefined; const m = [[/\\bHKD\\b|(?:^|[^A-Za-z])HK\\s*\\$|港币|港元/i, 'HKD'], [/\\bTWD\\b|(?:^|[^A-Za-z])NT\\s*\\$|新台币|台币/i, 'TWD'], [/\\bMOP\\b|(?:^|[^A-Za-z])MOP\\s*\\$|澳门币|澳门元/i, 'MOP'], [/\\bUSD\\b|(?:^|[^A-Za-z])US\\s*\\$|美元/i, 'USD'], [/\\bSGD\\b|(?:^|[^A-Za-z])S(?:G)?\\s*\\$|新币|新加坡元/i, 'SGD'], [/\\bAUD\\b|(?:^|[^A-Za-z])A(?:U)?\\s*\\$|澳元/i, 'AUD'], [/\\bCAD\\b|(?:^|[^A-Za-z])C(?:A)?\\s*\\$|加元/i, 'CAD'], [/\\bEUR\\b|€|欧元/i, 'EUR'], [/\\bGBP\\b|£|英镑/i, 'GBP'], [/\\bJPY\\b|JP¥|日元/i, 'JPY'], [/\\bKRW\\b|₩|韩元/i, 'KRW'], [/\\bTHB\\b|฿|泰铢/i, 'THB'], [/\\bCHF\\b|瑞士法郎/i, 'CHF'], [/\\bMYR\\b|(?:^|[^A-Za-z])RM\\s*\\d/i, 'MYR'], [/\\$/, 'USD'], [/\\b(?:CNY|RMB)\\b|[¥￥]|人民币/i, 'CNY']]; for (const [re, code] of m) if (re.test(s)) return code; return c0 ? 'CNY' : undefined; })"
+    },
     "_dec": {
-      "expr": "(v => { if (typeof v === 'number' && isFinite(v)) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; })"
+      "expr": "(v => { if (typeof v === 'number' && isFinite(v) && v >= 0) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const s = v.replace(/,/g, '').trim(); if (!s || /(?:^|[^\\d.])-\\s*(?:[A-Za-z¥￥$€£]*\\s*)?\\d/.test(s)) return undefined; const m = /\\d+(?:\\.\\d+)?/.exec(s); if (m) { const n = Number(m[0]); if (isFinite(n) && n >= 0) return m[0]; } } return undefined; })"
     },
     "d": {
-      "expr": "(input.response.json && input.response.json.data && input.response.json.data.busNumber) ? input.response.json.data : null"
+      "expr": "(() => { const d = input.response.json && input.response.json.data; if (!d || typeof d !== 'object') return null; const uid = [d.shiftId, d.scheduleId, d.scheduleNo, d.lineScheduleId, d.busScheduleId, d.id].find(v => v !== undefined && v !== null && String(v).trim() !== '' && String(v).trim() !== '0'); const id = uid !== undefined ? String(uid).trim() : [d.busNumber, d.fromDate, d.fromTime, d.fromStation, d.toStation].map(v => v !== undefined && v !== null ? String(v).trim() : '').filter(Boolean).join('|'); if (!id) return null; const spCur = vars._cur(d.ticketUnitSalePrice, d.currency); const opCur = vars._cur(d.ticketUnitOriginalPrice, spCur || d.currency); const isFS = !!(spCur && spCur !== 'CNY'); const isFO = !!(opCur && opCur !== 'CNY'); const sp = vars._dec(d.ticketUnitSalePrice); const op = vars._dec(d.ticketUnitOriginalPrice); const spPfx = isFS ? (spCur + ' ') : '¥'; const opPfx = isFO ? (opCur + ' ') : '¥'; const priceText = sp ? (spPfx + sp + (op && op !== sp ? ('（原价' + opPfx + op + '）') : '')) : (op ? ('原价' + opPfx + op) : ''); return { id, title: [d.fromCity && d.toCity ? (d.fromCity + ' → ' + d.toCity) : '', d.fromDate, d.fromTime].filter(Boolean).join(' ') || id, body: [d.fromStation && d.toStation ? (d.fromStation + ' → ' + d.toStation) : '', d.busType, d.costTime, priceText].filter(Boolean).join(' · ') || undefined, price: isFS ? undefined : sp, originalPrice: isFO ? undefined : op, currency: spCur || opCur || undefined, origin: d.fromCity || undefined, destination: d.toCity || undefined, schedule: [d.fromDate, d.fromTime].filter(Boolean).join(' ') || undefined, duration: (typeof d.costTime === 'string' && d.costTime.trim()) ? d.costTime.trim() : undefined, address: ((d.fromStationInfo && typeof d.fromStationInfo.address === 'string' && d.fromStationInfo.address.trim()) || (d.pointDetailExtraInfo && Array.isArray(d.pointDetailExtraInfo.fromStations) && d.pointDetailExtraInfo.fromStations[0] && typeof d.pointDetailExtraInfo.fromStations[0].address === 'string' && d.pointDetailExtraInfo.fromStations[0].address.trim())) || undefined }; })()"
     }
   },
   "each": [
@@ -28,36 +31,42 @@
           "type": "entity",
           "model": "post",
           "id": {
-            "expr": "'bus:' + String(d.busNumber)"
+            "expr": "'bus:' + d.id"
           },
           "fields": {
             "title": {
-              "expr": "[d.fromCity + ' → ' + d.toCity, d.fromDate, d.fromTime].filter(Boolean).join(' ')"
+              "expr": "d.title"
             },
             "body": {
-              "expr": "[d.fromStation && d.toStation ? (d.fromStation + ' → ' + d.toStation) : '', d.busType, d.costTime, d.ticketUnitSalePrice ? ('¥' + d.ticketUnitSalePrice) : ''].filter(Boolean).join(' · ') || undefined",
+              "expr": "d.body",
               "completeness": "complete"
             },
             "attribute.price": {
-              "expr": "vars._dec(d.ticketUnitSalePrice ?? d.ticketUnitOriginalPrice)"
+              "expr": "d.price"
+            },
+            "attribute.originalPrice": {
+              "expr": "d.originalPrice"
+            },
+            "attribute.currency": {
+              "expr": "d.currency"
             },
             "attribute.category": {
               "expr": "'城际巴士'"
             },
             "attribute.origin": {
-              "expr": "d.fromCity || undefined"
+              "expr": "d.origin"
             },
             "attribute.destination": {
-              "expr": "d.toCity || undefined"
+              "expr": "d.destination"
             },
             "attribute.schedule": {
-              "expr": "[d.fromDate, d.fromTime].filter(Boolean).join(' ') || undefined"
+              "expr": "d.schedule"
             },
             "attribute.duration": {
-              "expr": "(typeof d.costTime === 'string' && d.costTime.trim()) ? d.costTime.trim() : undefined"
+              "expr": "d.duration"
             },
             "attribute.address": {
-              "expr": "((d.fromStationInfo && typeof d.fromStationInfo.address === 'string' && d.fromStationInfo.address.trim()) || (d.pointDetailExtraInfo && Array.isArray(d.pointDetailExtraInfo.fromStations) && d.pointDetailExtraInfo.fromStations[0] && typeof d.pointDetailExtraInfo.fromStations[0].address === 'string' && d.pointDetailExtraInfo.fromStations[0].address.trim())) || undefined"
+              "expr": "d.address"
             }
           }
         }

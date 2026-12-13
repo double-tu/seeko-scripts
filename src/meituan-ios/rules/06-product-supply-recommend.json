@@ -10,14 +10,17 @@
     ]
   },
   "vars": {
-    "items": {
-      "expr": "(() => { const list = (input.response.json && input.response.json.data && input.response.json.data.recommend_product && Array.isArray(input.response.json.data.recommend_product.product_base_list)) ? input.response.json.data.recommend_product.product_base_list : []; const out = [], seen = {}; for (const p of list) { if (!p || !p.id || typeof p.name !== 'string' || !p.name.trim()) continue; const id = String(p.id); if (seen[id]) continue; seen[id] = 1; out.push({ id, p }); } return out; })()"
-    },
     "cleanURL": {
       "expr": "(u => { if (typeof u !== 'string') return undefined; const s = u.split('?')[0].split('#')[0].replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(s) ? s : undefined; })"
     },
     "dec": {
-      "expr": "(v => typeof v === 'number' && isFinite(v) && v >= 0 ? String(Math.round(v * 100) / 100) : undefined)"
+      "expr": "(v => { if (typeof v === 'number') return (isFinite(v) && v >= 0) ? String(Math.round(v * 100) / 100) : undefined; if (typeof v === 'string') { const s = v.replace(/,/g, '').trim(); if (!s || /(?:^|[^\\d.])-\\s*[¥￥$]?\\s*\\d/.test(s)) return undefined; const m = /\\d+(?:\\.\\d+)?/.exec(s); if (m) { const n = Number(m[0]); if (isFinite(n) && n >= 0) return m[0]; } } return undefined; })"
+    },
+    "items": {
+      "expr": "(() => { const list = (input.response.json && input.response.json.data && input.response.json.data.recommend_product && Array.isArray(input.response.json.data.recommend_product.product_base_list)) ? input.response.json.data.recommend_product.product_base_list : []; const out = [], seen = {}; for (const p of list) { if (!p || !p.id || typeof p.name !== 'string' || !p.name.trim()) continue; const id = String(p.id); if (seen[id]) continue; seen[id] = 1; out.push({ id, p }); } return out; })()"
+    },
+    "pickSku": {
+      "expr": "((list, minRaw) => { if (!Array.isArray(list) || !list.length) return null; const t = vars.dec(minRaw), tn = t !== undefined ? Number(t) : NaN; let best = null, bp = Infinity; for (const sk of list) { if (!sk || typeof sk !== 'object') continue; const sp = vars.dec(sk.price); if (sp === undefined) continue; const num = Number(sp); if (!isNaN(tn) && Math.abs(num - tn) < 0.005) return sk; if (num < bp) { bp = num; best = sk; } } return best || (list[0] && typeof list[0] === 'object' ? list[0] : null); })"
     }
   },
   "each": [
@@ -45,7 +48,7 @@
               "expr": "(() => { const ms = (n.p.product_media && Array.isArray(n.p.product_media.media_info)) ? n.p.product_media.media_info : []; const u = ms.length ? vars.cleanURL(ms[0].url) : undefined; if (!u) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128); return id ? [{ id: 'prod:' + id, kind: 'image', role: 'cover', url: u }] : undefined; })()"
             },
             "attribute.price": {
-              "expr": "vars.dec(n.p.min_sku_price)"
+              "expr": "(() => { const sk = vars.pickSku(n.p.sku_list, n.p.min_sku_price); return vars.dec(n.p.min_sku_price) ?? (sk ? vars.dec(sk.price) : undefined); })()"
             },
             "attribute.sales": {
               "expr": "(typeof n.p.month_sale_tips === 'string' && n.p.month_sale_tips.trim()) ? n.p.month_sale_tips.trim() : undefined"
@@ -54,10 +57,10 @@
               "expr": "'product'"
             },
             "attribute.originalPrice": {
-              "expr": "vars.dec((Array.isArray(n.p.sku_list) && n.p.sku_list[0] && n.p.sku_list[0].origin_price) ?? n.p.origin_price)"
+              "expr": "(() => { const sk = vars.pickSku(n.p.sku_list, n.p.min_sku_price); return vars.dec(sk && sk.origin_price !== undefined && sk.origin_price !== null ? sk.origin_price : undefined) ?? vars.dec(n.p.origin_price); })()"
             },
             "attribute.sku": {
-              "expr": "(Array.isArray(n.p.sku_list) && n.p.sku_list[0] && typeof n.p.sku_list[0].spec === 'string' && n.p.sku_list[0].spec.trim()) ? n.p.sku_list[0].spec.trim().slice(0, 80) : undefined"
+              "expr": "(() => { const sk = vars.pickSku(n.p.sku_list, n.p.min_sku_price); return (sk && typeof sk.spec === 'string' && sk.spec.trim()) ? Array.from(sk.spec.trim()).slice(0, 80).join('') : undefined; })()"
             }
           }
         }

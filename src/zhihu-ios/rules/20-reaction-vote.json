@@ -10,17 +10,20 @@
     ]
   },
   "vars": {
-    "kindPrefix": {
-      "expr": "(t => { const s = String(t || '').toLowerCase(); return s === 'article' || s === 'articles' ? 'article:' : s === 'question' || s === 'questions' ? 'question:' : s === 'pin' || s === 'pins' ? 'pin:' : s === 'zvideo' || s === 'zvideos' ? 'zvideo:' : 'answer:'; })"
-    },
-    "postID": {
-      "expr": "vars.kindPrefix(input.endpoint.pathParams.kind) + String(input.endpoint.pathParams.targetID)"
+    "_exactInt": {
+      "expr": "(v => { if (typeof v === 'number') return (Number.isInteger(v) && v >= 0 && v <= 9007199254740991) ? v : undefined; if (typeof v === 'string') { const s = v.trim(); if (/^\\d+(?:,\\d+)*$/.test(s)) { const n = Number(s.replace(/,/g, '')); if (Number.isInteger(n) && n >= 0 && n <= 9007199254740991) return n; } } return undefined; })"
     },
     "dir": {
       "expr": "String(input.endpoint.pathParams.direction || '').toLowerCase()"
     },
+    "kindPrefix": {
+      "expr": "(t => { const s = String(t || '').toLowerCase(); return s === 'article' || s === 'articles' ? 'article:' : s === 'question' || s === 'questions' ? 'question:' : s === 'pin' || s === 'pins' ? 'pin:' : s === 'zvideo' || s === 'zvideos' ? 'zvideo:' : 'answer:'; })"
+    },
     "ok": {
       "expr": "input.response.json && input.response.json.success === true && (vars.dir === 'up' || vars.dir === 'down')"
+    },
+    "postID": {
+      "expr": "vars.kindPrefix(input.endpoint.pathParams.kind) + String(input.endpoint.pathParams.targetID)"
     }
   },
   "each": [
@@ -58,6 +61,31 @@
               "expr": "vars.postID"
             }
           }
+        }
+      ],
+      "each": [
+        {
+          "from": {
+            "expr": "(() => { const v = vars._exactInt(input.response.json && input.response.json.voteup_count); return typeof v === 'number' ? [v] : []; })()"
+          },
+          "as": "lk",
+          "emit": [
+            {
+              "type": "metricSample",
+              "subject": {
+                "model": "post",
+                "id": {
+                  "expr": "vars.postID"
+                }
+              },
+              "name": "likes",
+              "value": {
+                "expr": "lk"
+              },
+              "unit": "count",
+              "precision": "exact"
+            }
+          ]
         }
       ]
     }

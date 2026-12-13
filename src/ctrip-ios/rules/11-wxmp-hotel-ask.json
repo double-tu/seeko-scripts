@@ -7,6 +7,10 @@
     "path": "/restapi/soa2/34308/getHotelAskInfo",
     "status": [
       200
+    ],
+    "allowedRequestFields": [
+      "masterHotelId",
+      "hotelId"
     ]
   },
   "vars": {

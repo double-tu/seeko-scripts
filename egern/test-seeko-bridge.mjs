@@ -1811,6 +1811,63 @@ async function runTests() {
   assert.equal(overlapBodyDrain.entries[0].response.content.mimeType, "application/json");
   assert.equal(overlapBodyDrain.entries[1].response.content.text, 'data:{"stream":1}\n\n');
 
+  // Nested JSON-in-form allowedRequestFields projection (`data.keyword`, `data.pageNumber`):
+  // must strip unrelated keys and credentials inside JSON-encoded `data` before staging!
+  const nestedFormStorage = createMockStorage();
+  const nestedFormEnv = { BRIDGE_TOKEN: token };
+  await callBridge(makeControlCtx(nestedFormStorage, nestedFormEnv, {
+    method: "POST",
+    url: "https://bridge.seeko.internal/v1/config",
+    token,
+    body: {
+      version: 1,
+      endpoints: [
+        {
+          host: "g-acs.m.goofish.com",
+          method: "POST",
+          path: "/gw/mtop.taobao.idlemtopsearch.search/1.0",
+          status: [200],
+          allowedRequestFields: ["data.keyword", "data.pageNumber"],
+        },
+      ],
+    },
+  }));
+  await callBridge({
+    env: nestedFormEnv,
+    storage: nestedFormStorage,
+    request: {
+      method: "POST",
+      url: "https://g-acs.m.goofish.com/gw/mtop.taobao.idlemtopsearch.search/1.0",
+      headers: makeHeaders({
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": "IdleFish/7.0 CFNetwork/1498",
+      }),
+      async text() {
+        return `data=${encodeURIComponent(JSON.stringify({
+          keyword: "相机",
+          pageNumber: 2,
+          utdid: "secret-device",
+          token: "secret-tok",
+          address: "private-home",
+        }))}&sign=secret-sign`;
+      },
+    },
+    response: {
+      status: 200,
+      headers: makeHeaders({ "Content-Type": "application/json" }),
+      async text() { return JSON.stringify({ data: { resultList: [] } }); },
+    },
+  });
+  const nestedFormDrain = JSON.parse((await callBridge(makeControlCtx(nestedFormStorage, nestedFormEnv, {
+    url: "https://bridge.seeko.internal/v1/drain?limit=10", token,
+  }))).body);
+  assert.equal(nestedFormDrain.entries.length, 1);
+  const postedForm = nestedFormDrain.entries[0].request.postData.text;
+  assert.ok(!postedForm.includes("secret-device") && !postedForm.includes("secret-tok") && !postedForm.includes("secret-sign") && !postedForm.includes("private-home"),
+    "Nested JSON-in-form projection must strip unrelated/credential keys before staging");
+  const parsedProjected = JSON.parse(decodeURIComponent(postedForm.split("=")[1]));
+  assert.deepEqual(parsedProjected, { keyword: "相机", pageNumber: 2 });
+
   console.log("ALL_EGERN_BRIDGE_JS_TESTS_PASSED");
 }
 

@@ -10,6 +10,12 @@
     ]
   },
   "vars": {
+    "_exactInt": {
+      "expr": "(v => { if (typeof v === 'number') return (Number.isInteger(v) && v >= 0 && v <= 9007199254740991) ? v : undefined; if (typeof v === 'string') { const s = v.trim(); if (/^\\d+(?:,\\d+)*$/.test(s)) { const n = Number(s.replace(/,/g, '')); if (Number.isInteger(n) && n >= 0 && n <= 9007199254740991) return n; } } return undefined; })"
+    },
+    "_ts": {
+      "expr": "((...vs) => { for (const t of vs) { if (typeof t === 'number' && isFinite(t) && t > 0) return t > 1e12 ? Math.floor(t / 1000) : Math.floor(t); } return undefined; })"
+    },
     "homeNotes": {
       "expr": "(Array.isArray(input.response.json.data) ? input.response.json.data : []).filter(n => n && n.model_type === 'note' && n.id)"
     },
@@ -42,7 +48,7 @@
               "expr": "(n.user && n.user.nickname) || undefined"
             },
             "publishedAt": {
-              "expr": "typeof n.time==='number'&&n.time>0?n.time:typeof n.timestamp==='number'&&n.timestamp>0?n.timestamp:typeof n.create_time==='number'&&n.create_time>0?n.create_time:undefined"
+              "expr": "vars._ts(n.time, n.timestamp, n.create_time)"
             },
             "canonicalURL": {
               "expr": "'https://www.xiaohongshu.com/explore/' + n.id"
@@ -63,7 +69,7 @@
               "expr": "vars.parseCount(n.shared_count ?? n.share_count ?? (n.interact_info && n.interact_info.share_count))"
             },
             "attribute.ipLocation": {
-              "expr": "typeof n.ip_location==='string'&&n.ip_location.trim()?n.ip_location.trim().slice(0,64):undefined"
+              "expr": "typeof n.ip_location==='string'&&n.ip_location.trim()?Array.from(n.ip_location.trim()).slice(0,64).join(''):undefined"
             },
             "attribute.authorUserID": {
               "expr": "(n.user && (n.user.userid || n.user.user_id || n.user.id)) ? String(n.user.userid || n.user.user_id || n.user.id) : undefined"
@@ -87,6 +93,31 @@
           "position": {
             "expr": "index"
           }
+        }
+      ],
+      "each": [
+        {
+          "from": {
+            "expr": "(() => { const v = vars._exactInt(n.liked_count ?? n.likes ?? n.like_count ?? (n.interact_info && n.interact_info.liked_count)); return typeof v === 'number' ? [v] : []; })()"
+          },
+          "as": "lk",
+          "emit": [
+            {
+              "type": "metricSample",
+              "subject": {
+                "model": "post",
+                "id": {
+                  "expr": "n.id"
+                }
+              },
+              "name": "likes",
+              "value": {
+                "expr": "lk"
+              },
+              "unit": "count",
+              "precision": "exact"
+            }
+          ]
         }
       ]
     }

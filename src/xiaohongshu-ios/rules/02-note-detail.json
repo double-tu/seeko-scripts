@@ -10,6 +10,15 @@
     ]
   },
   "vars": {
+    "_exactInt": {
+      "expr": "(v => { if (typeof v === 'number') return (Number.isInteger(v) && v >= 0 && v <= 9007199254740991) ? v : undefined; if (typeof v === 'string') { const s = v.trim(); if (/^\\d+(?:,\\d+)*$/.test(s)) { const n = Number(s.replace(/,/g, '')); if (Number.isInteger(n) && n >= 0 && n <= 9007199254740991) return n; } } return undefined; })"
+    },
+    "_noteID": {
+      "expr": "(input.request.query && typeof input.request.query.note_id === 'string' && input.request.query.note_id.trim()) ? input.request.query.note_id.trim() : undefined"
+    },
+    "_ts": {
+      "expr": "((...vs) => { for (const t of vs) { if (typeof t === 'number' && isFinite(t) && t > 0) return t > 1e12 ? Math.floor(t / 1000) : Math.floor(t); } return undefined; })"
+    },
     "entry": {
       "expr": "(() => { const s=input.request.query.source || input.request.query.source_scene || ''; const head=s.split('&')[0]; const p={}; for (const part of s.split('&').slice(1)) { const at=part.indexOf('='); if(at<0) continue; const k=part.slice(0,at); if(!['keyword','searchId','search_id'].includes(k)) continue; let v=part.slice(at+1); try { v=decodeURIComponent(v); } catch (_) {} p[k]=v; } return {kind:head==='search'?'search':head==='user_view'?'profile':head==='explore_feed'||head==='explore'?'home':undefined,keyword:p.keyword,searchID:p.searchId||p.search_id}; })()"
     },
@@ -20,7 +29,7 @@
   "each": [
     {
       "from": {
-        "expr": "input.request.query.note_id ? [0] : []"
+        "expr": "(vars._noteID || (Array.isArray(input.response.json.data) && input.response.json.data.some(g => g && Array.isArray(g.note_list) && g.note_list.length))) ? [0] : []"
       },
       "as": "pageContextRow",
       "emit": [
@@ -29,7 +38,7 @@
           "collection": {
             "model": "detail",
             "id": {
-              "expr": "input.request.query.note_id"
+              "expr": "vars._noteID || input.context.sourceRecordId"
             }
           },
           "runID": {
@@ -40,7 +49,7 @@
             "subject": {
               "model": "post",
               "id": {
-                "expr": "input.request.query.note_id"
+                "expr": "vars._noteID || (((((input.response.json.data || []).find(g => g && Array.isArray(g.note_list) && g.note_list[0] && g.note_list[0].id) || {}).note_list) || [])[0] || {}).id || undefined"
               }
             },
             "entryKind": {
@@ -83,16 +92,16 @@
                       "completeness": "complete"
                     },
                     "authorName": {
-                      "expr": "(g.user && g.user.nickname) || undefined"
+                      "expr": "(g.user && g.user.nickname) || (n.user && n.user.nickname) || undefined"
                     },
                     "publishedAt": {
-                      "expr": "typeof n.time === 'number' && n.time > 0 ? n.time : undefined"
+                      "expr": "vars._ts(n.time, n.timestamp, n.create_time)"
                     },
                     "canonicalURL": {
                       "expr": "'https://www.xiaohongshu.com/explore/' + n.id"
                     },
                     "media": {
-                      "expr": "(function(){var L=Array.isArray(n.images_list)?n.images_list:undefined;var q=g.user||{};var A=typeof q.images==='string'?q.images:(typeof q.image==='string'?q.image:undefined);var U=q.userid||q.user_id||q.id;if(L===undefined&&A===undefined)return undefined;function C(u){if(typeof u!=='string')return undefined;u=u.split('?')[0].split('#')[0];if(u.indexOf('http://')!==0&&u.indexOf('https://')!==0)return undefined;var rest=u.slice(u.indexOf('://')+3);if(rest.indexOf('@')>=0||rest.length<1)return undefined;return u;}var K=Number(n.cover_image_index);if(!(K>=0&&Math.floor(K)===K))K=0;var O=[],S={};if(L!==undefined)(L||[]).forEach(function(m,i){if(!m||typeof m!=='object')return;var id=String(m.fileid||m.id||'');if(!id||id.length>512||S[id])return;var u=C(typeof m.url_size_large==='string'?m.url_size_large:(typeof m.url==='string'?m.url:undefined));if(!u)return;S[id]=1;O.push({id:id,kind:'image',role:(i===K)?'cover':'inline',url:u});});if(A!==undefined&&U){var aid='avatar:'+String(U);var au=C(A);if(au&&!S[aid]){S[aid]=1;O.unshift({id:aid,kind:'image',role:'avatar',url:au});}}return O.slice(0,32);})()"
+                      "expr": "(function(){var L=Array.isArray(n.images_list)?n.images_list:undefined;var gu=g.user,nu=n.user;var q=(gu&&(typeof gu.images==='string'||typeof gu.image==='string')&&(gu.userid||gu.user_id||gu.id))?gu:(nu||gu||{});var A=typeof q.images==='string'?q.images:(typeof q.image==='string'?q.image:undefined);var U=q.userid||q.user_id||q.id;if(L===undefined&&A===undefined)return undefined;function C(u){if(typeof u!=='string')return undefined;u=u.split('?')[0].split('#')[0];if(u.indexOf('http://')!==0&&u.indexOf('https://')!==0)return undefined;var rest=u.slice(u.indexOf('://')+3);if(rest.indexOf('@')>=0||rest.length<1)return undefined;return u;}var K=Number(n.cover_image_index);if(!(K>=0&&Math.floor(K)===K))K=0;var O=[],S={};if(L!==undefined)(L||[]).forEach(function(m,i){if(!m||typeof m!=='object')return;var id=String(m.fileid||m.id||'');if(!id||id.length>512||S[id])return;var u=C(typeof m.url_size_large==='string'?m.url_size_large:(typeof m.url==='string'?m.url:undefined));if(!u)return;S[id]=1;O.push({id:id,kind:'image',role:(i===K)?'cover':'inline',url:u});});if(A!==undefined&&U){var aid='avatar:'+String(U);var au=C(A);if(au&&!S[aid]){S[aid]=1;O.unshift({id:aid,kind:'image',role:'avatar',url:au});}}return O.slice(0,32);})()"
                     },
                     "attribute.likes": {
                       "expr": "vars.parseCount(n.liked_count ?? n.likes ?? n.like_count ?? (n.interact_info && n.interact_info.liked_count))"
@@ -107,7 +116,7 @@
                       "expr": "vars.parseCount(n.shared_count ?? n.share_count ?? (n.interact_info && n.interact_info.share_count))"
                     },
                     "attribute.ipLocation": {
-                      "expr": "typeof n.ip_location==='string'&&n.ip_location.trim()?n.ip_location.trim().slice(0,64):undefined"
+                      "expr": "typeof n.ip_location==='string'&&n.ip_location.trim()?Array.from(n.ip_location.trim()).slice(0,64).join(''):undefined"
                     },
                     "attribute.authorUserID": {
                       "expr": "(n.user && (n.user.userid || n.user.user_id)) || (g.user && (g.user.userid || g.user.user_id)) ? String((n.user && (n.user.userid || n.user.user_id)) || (g.user && (g.user.userid || g.user.user_id))) : undefined"
@@ -131,6 +140,31 @@
                   "position": {
                     "expr": "index"
                   }
+                }
+              ],
+              "each": [
+                {
+                  "from": {
+                    "expr": "(() => { const v = vars._exactInt(n.liked_count ?? n.likes ?? n.like_count ?? (n.interact_info && n.interact_info.liked_count)); return typeof v === 'number' ? [v] : []; })()"
+                  },
+                  "as": "lk",
+                  "emit": [
+                    {
+                      "type": "metricSample",
+                      "subject": {
+                        "model": "post",
+                        "id": {
+                          "expr": "n.id"
+                        }
+                      },
+                      "name": "likes",
+                      "value": {
+                        "expr": "lk"
+                      },
+                      "unit": "count",
+                      "precision": "exact"
+                    }
+                  ]
                 }
               ]
             }

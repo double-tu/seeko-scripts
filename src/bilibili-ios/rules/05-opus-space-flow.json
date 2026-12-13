@@ -11,7 +11,7 @@
   },
   "vars": {
     "items": {
-      "expr": "(() => { const out = [], seen = {}; const toMedia = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('?')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); if (!u.startsWith('https://')) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || 'cover'; return [{ id, kind: 'image', role: 'cover', url: u }]; }; const list = input.response.json && input.response.json.data && Array.isArray(input.response.json.data.item_list) ? input.response.json.data.item_list : []; for (const it of list) { if (!it || typeof it !== 'object') continue; const ext = it.extend || {}; const oid = String(it.oid || ext.dyn_id_str || ''); if (!oid || seen[oid]) continue; seen[oid] = 1; const author = ext.orig_name ? String(ext.orig_name).trim() : undefined; const body = Array.isArray(ext.orig_desc) ? ext.orig_desc.map(x => x && x.text ? String(x.text) : '').join('').trim() : ''; if (!body) continue; const title = Array.from(body.replace(/\\s+/g, ' ')).slice(0, 80).join(''); out.push({ id: oid, title, body, author, media: toMedia(ext.orig_img_url), url: 'https://www.bilibili.com/opus/' + oid }); } return out.slice(0, 60); })()"
+      "expr": "(() => { const out = [], seen = {}; const toMedia = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('?')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); if (!u.startsWith('https://')) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || 'cover'; return [{ id, kind: 'image', role: 'cover', url: u }]; }; const list = input.response.json && input.response.json.data && Array.isArray(input.response.json.data.item_list) ? input.response.json.data.item_list : []; for (const it of list) { if (!it || typeof it !== 'object') continue; const ext = it.extend || {}; const oid = String(it.oid || ext.dyn_id_str || ''); if (!oid || seen[oid]) continue; const author = ext.orig_name ? String(ext.orig_name).trim() : undefined; const body = Array.isArray(ext.orig_desc) ? ext.orig_desc.map(x => x && x.text ? String(x.text) : '').join('').trim() : ''; if (!body) continue; seen[oid] = 1; const title = Array.from(body.replace(/\\s+/g, ' ')).slice(0, 80).join(''); out.push({ id: oid, title, body, author, media: toMedia(ext.orig_img_url), url: 'https://www.bilibili.com/opus/' + oid }); } return out.slice(0, 60); })()"
     }
   },
   "each": [
@@ -73,7 +73,7 @@
       "collection": {
         "model": "space",
         "id": {
-          "expr": "(input.request.query && input.request.query.host_uid) ? ('opus:' + input.request.query.host_uid) : 'opus'"
+          "expr": "(() => { const q = input.request.query && input.request.query.host_uid; const s = q !== undefined && q !== null ? String(q).trim() : ''; return s ? ('opus:' + s) : 'opus'; })()"
         }
       },
       "runID": {
@@ -84,11 +84,11 @@
         "subject": {
           "model": "space",
           "id": {
-            "expr": "(input.request.query && input.request.query.host_uid) ? ('opus:' + input.request.query.host_uid) : 'opus'"
+            "expr": "(() => { const q = input.request.query && input.request.query.host_uid; const s = q !== undefined && q !== null ? String(q).trim() : ''; return s || 'opus'; })()"
           }
         },
         "title": {
-          "expr": "(vars.items.length && typeof vars.items[0].author === 'string' && vars.items[0].author.trim()) ? vars.items[0].author.trim().slice(0, 120) : 'UP主图文'"
+          "expr": "(vars.items.length && typeof vars.items[0].author === 'string' && vars.items[0].author.trim()) ? Array.from(vars.items[0].author.trim()).slice(0, 120).join('') : 'UP主图文'"
         }
       }
     }

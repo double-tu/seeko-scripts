@@ -13,14 +13,20 @@
     "_kindPrefix": {
       "expr": "(t => { const s = String(t || '').toLowerCase(); return s === 'article' || s === 'articles' ? 'article:' : s === 'question' || s === 'questions' ? 'question:' : s === 'pin' || s === 'pins' ? 'pin:' : s === 'zvideo' || s === 'zvideos' ? 'zvideo:' : 'answer:'; })"
     },
+    "_replyParent": {
+      "expr": "(c => { const r = c && c.reply_comment_id; if (r === undefined || r === null) return undefined; const s = String(r).trim(); return (s && s !== '0' && s !== String(c.id)) ? s : undefined; })"
+    },
     "_strip": {
       "expr": "(s => typeof s === 'string' ? s.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|div|li|h[1-6]|blockquote)>/gi, '\\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#39;/g, \"'\").replace(/\\n{3,}/g, '\\n\\n').trim() : '')"
     },
-    "postID": {
-      "expr": "vars._kindPrefix(input.endpoint.pathParams.kind) + String(input.endpoint.pathParams.targetID)"
+    "_ts": {
+      "expr": "(t => (typeof t === 'number' && isFinite(t) && t > 0) ? (t > 1e12 ? Math.floor(t / 1000) : Math.floor(t)) : undefined)"
     },
     "c": {
       "expr": "input.response.json && input.response.json.id && vars._strip(input.response.json.content) ? input.response.json : null"
+    },
+    "postID": {
+      "expr": "vars._kindPrefix(input.endpoint.pathParams.kind) + String(input.endpoint.pathParams.targetID)"
     }
   },
   "each": [
@@ -30,49 +36,6 @@
       },
       "as": "c",
       "emit": [
-        {
-          "type": "entity",
-          "model": "comment",
-          "id": {
-            "expr": "String(c.id)"
-          },
-          "fields": {
-            "title": {
-              "expr": "Array.from(vars._strip(c.content)).slice(0, 80).join('')"
-            },
-            "body": {
-              "expr": "vars._strip(c.content)",
-              "completeness": "complete"
-            },
-            "authorName": {
-              "expr": "(c.author && c.author.name) || undefined"
-            },
-            "publishedAt": {
-              "expr": "typeof c.created_time === 'number' && c.created_time > 0 ? c.created_time : undefined"
-            },
-            "attribute.authorUserID": {
-              "expr": "(c.author && c.author.id) ? String(c.author.id) : undefined"
-            },
-            "attribute.ipLocation": {
-              "expr": "(() => { const tags = Array.isArray(c.comment_tag) ? c.comment_tag : []; const ip = tags.find(t => t && t.type === 'ip_info' && typeof t.text === 'string' && t.text.trim()); return ip ? ip.text.replace(/^IP\\s*属地\\s*/, '').trim().slice(0, 64) : undefined; })()"
-            },
-            "attribute.isAuthor": {
-              "expr": "c.is_author === true ? true : undefined"
-            },
-            "attribute.isPinned": {
-              "expr": "(c.is_author_top === true || c.top === true) ? true : undefined"
-            },
-            "attribute.isHot": {
-              "expr": "(c.hot === true || (Array.isArray(c.comment_tag) && c.comment_tag.some(t => t && t.type === 'hot'))) ? true : undefined"
-            }
-          },
-          "parent": {
-            "model": "post",
-            "id": {
-              "expr": "vars.postID"
-            }
-          }
-        },
         {
           "type": "actionEvent",
           "action": "comment",
@@ -89,7 +52,117 @@
             "id": {
               "expr": "String(c.id)"
             }
+          },
+          "parent": {
+            "model": "comment",
+            "id": {
+              "expr": "vars._replyParent(c)"
+            }
           }
+        }
+      ],
+      "each": [
+        {
+          "from": {
+            "expr": "vars._replyParent(c) ? [] : [c]"
+          },
+          "as": "r",
+          "emit": [
+            {
+              "type": "entity",
+              "model": "comment",
+              "id": {
+                "expr": "String(r.id)"
+              },
+              "fields": {
+                "title": {
+                  "expr": "Array.from(vars._strip(r.content)).slice(0, 80).join('')"
+                },
+                "body": {
+                  "expr": "vars._strip(r.content)",
+                  "completeness": "complete"
+                },
+                "authorName": {
+                  "expr": "(r.author && r.author.name) || undefined"
+                },
+                "publishedAt": {
+                  "expr": "vars._ts(r.created_time)"
+                },
+                "attribute.authorUserID": {
+                  "expr": "(r.author && r.author.id) ? String(r.author.id) : undefined"
+                },
+                "attribute.ipLocation": {
+                  "expr": "(() => { const tags = Array.isArray(r.comment_tag) ? r.comment_tag : []; const ip = tags.find(t => t && t.type === 'ip_info' && typeof t.text === 'string' && t.text.trim()); return ip ? Array.from(ip.text.replace(/^IP\\s*属地\\s*/, '').trim()).slice(0, 64).join('') : undefined; })()"
+                },
+                "attribute.isAuthor": {
+                  "expr": "r.is_author === true ? true : undefined"
+                },
+                "attribute.isPinned": {
+                  "expr": "(r.is_author_top === true || r.top === true) ? true : undefined"
+                },
+                "attribute.isHot": {
+                  "expr": "(r.hot === true || (Array.isArray(r.comment_tag) && r.comment_tag.some(t => t && t.type === 'hot'))) ? true : undefined"
+                }
+              },
+              "parent": {
+                "model": "post",
+                "id": {
+                  "expr": "vars.postID"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "from": {
+            "expr": "vars._replyParent(c) ? [c] : []"
+          },
+          "as": "r",
+          "emit": [
+            {
+              "type": "entity",
+              "model": "comment",
+              "id": {
+                "expr": "String(r.id)"
+              },
+              "fields": {
+                "title": {
+                  "expr": "Array.from(vars._strip(r.content)).slice(0, 80).join('')"
+                },
+                "body": {
+                  "expr": "vars._strip(r.content)",
+                  "completeness": "complete"
+                },
+                "authorName": {
+                  "expr": "(r.author && r.author.name) || undefined"
+                },
+                "publishedAt": {
+                  "expr": "vars._ts(r.created_time)"
+                },
+                "attribute.authorUserID": {
+                  "expr": "(r.author && r.author.id) ? String(r.author.id) : undefined"
+                },
+                "attribute.ipLocation": {
+                  "expr": "(() => { const tags = Array.isArray(r.comment_tag) ? r.comment_tag : []; const ip = tags.find(t => t && t.type === 'ip_info' && typeof t.text === 'string' && t.text.trim()); return ip ? Array.from(ip.text.replace(/^IP\\s*属地\\s*/, '').trim()).slice(0, 64).join('') : undefined; })()"
+                },
+                "attribute.isAuthor": {
+                  "expr": "r.is_author === true ? true : undefined"
+                },
+                "attribute.isPinned": {
+                  "expr": "(r.is_author_top === true || r.top === true) ? true : undefined"
+                },
+                "attribute.isHot": {
+                  "expr": "(r.hot === true || (Array.isArray(r.comment_tag) && r.comment_tag.some(t => t && t.type === 'hot'))) ? true : undefined"
+                }
+              },
+              "parent": {
+                "model": "comment",
+                "id": {
+                  "expr": "vars._replyParent(r)"
+                }
+              }
+            }
+          ]
         }
       ]
     }

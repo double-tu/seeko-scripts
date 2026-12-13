@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "taobao-ios",
   "name": "淘宝",
-  "revision": 16,
+  "revision": 17,
   "sourceNamespace": "taobao",
   "surface": "ios_app",
   "surfaces": [
@@ -106,7 +106,7 @@
     "comment": {
       "kind": "core.comment",
       "idPrefix": "taobao-rate:",
-      "version": 4,
+      "version": 5,
       "fields": {
         "attribute.sku": {
           "kind": "text"
@@ -126,6 +126,10 @@
         },
         "attribute.ipLocation": {
           "kind": "text"
+        },
+        "metric.likes": {
+          "kind": "number",
+          "unit": "count"
         }
       }
     },

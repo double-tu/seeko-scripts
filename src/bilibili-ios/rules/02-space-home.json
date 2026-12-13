@@ -91,7 +91,7 @@
       "collection": {
         "model": "space",
         "id": {
-          "expr": "(input.request.query && input.request.query.vmid) || (vars.items.length && vars.items[0].vmid) || 'up'"
+          "expr": "(() => { const q = input.request.query && input.request.query.vmid; const s = q !== undefined && q !== null ? String(q).trim() : ''; return s || (vars.items.length && vars.items[0].vmid) || 'up'; })()"
         }
       },
       "runID": {
@@ -100,12 +100,12 @@
       "pageContext": {
         "kind": "profile",
         "title": {
-          "expr": "(vars.items.length && typeof vars.items[0].author === 'string' && vars.items[0].author.trim()) ? vars.items[0].author.trim().slice(0, 120) : 'UP主主页'"
+          "expr": "(vars.items.length && typeof vars.items[0].author === 'string' && vars.items[0].author.trim()) ? Array.from(vars.items[0].author.trim()).slice(0, 120).join('') : 'UP主主页'"
         },
         "subject": {
           "model": "space",
           "id": {
-            "expr": "(input.request.query && input.request.query.vmid) || (vars.items.length && vars.items[0].vmid) || 'up'"
+            "expr": "(() => { const q = input.request.query && input.request.query.vmid; const s = q !== undefined && q !== null ? String(q).trim() : ''; return s || (vars.items.length && vars.items[0].vmid) || 'up'; })()"
           }
         }
       }

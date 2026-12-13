@@ -10,6 +10,9 @@
     ]
   },
   "vars": {
+    "_exactInt": {
+      "expr": "(v => { if (typeof v === 'number') return (Number.isInteger(v) && v >= 0 && v <= 9007199254740991) ? v : undefined; if (typeof v === 'string') { const s = v.trim(); if (/^\\d+(?:,\\d+)*$/.test(s)) { const n = Number(s.replace(/,/g, '')); if (Number.isInteger(n) && n >= 0 && n <= 9007199254740991) return n; } } return undefined; })"
+    },
     "notes": {
       "expr": "(((input.response.json.data || {}).items) || []).filter(n => n && (n.model_type === undefined || n.model_type === 'note') && typeof n.id === 'string' && n.id && (n.display_title || n.title || n.desc))"
     },
@@ -63,7 +66,7 @@
               "expr": "vars.parseCount(n.shared_count ?? n.share_count ?? (n.interact_info && n.interact_info.share_count))"
             },
             "attribute.ipLocation": {
-              "expr": "typeof n.ip_location==='string'&&n.ip_location.trim()?n.ip_location.trim().slice(0,64):undefined"
+              "expr": "typeof n.ip_location==='string'&&n.ip_location.trim()?Array.from(n.ip_location.trim()).slice(0,64).join(''):undefined"
             },
             "attribute.viewerLiked": {
               "expr": "n.inlikes === true ? true : undefined"
@@ -90,6 +93,31 @@
           "position": {
             "expr": "index"
           }
+        }
+      ],
+      "each": [
+        {
+          "from": {
+            "expr": "(() => { const v = vars._exactInt(n.liked_count ?? n.likes ?? n.like_count ?? (n.interact_info && n.interact_info.liked_count)); return typeof v === 'number' ? [v] : []; })()"
+          },
+          "as": "lk",
+          "emit": [
+            {
+              "type": "metricSample",
+              "subject": {
+                "model": "post",
+                "id": {
+                  "expr": "n.id"
+                }
+              },
+              "name": "likes",
+              "value": {
+                "expr": "lk"
+              },
+              "unit": "count",
+              "precision": "exact"
+            }
+          ]
         }
       ]
     }

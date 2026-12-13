@@ -80,7 +80,7 @@
       "collection": {
         "model": "shop",
         "id": {
-          "expr": "(input.request.query && (input.request.query.poiId || input.request.query.shopId)) || 'mstore-menu'"
+          "expr": "(() => { const q = input.request.query || {}; const v = q.poiId ?? q.shopId; const s = v !== undefined && v !== null ? String(v).trim() : ''; return s || 'mstore-menu'; })()"
         }
       },
       "runID": {

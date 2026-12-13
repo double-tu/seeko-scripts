@@ -1475,17 +1475,43 @@ function sanitizeFormBody(rawForm) {
 }
 
 function filterFormByAllowedFields(rawForm, allowedFields) {
-  const allowed = new Set(allowedFields.filter((f) => typeof f === "string" && f.length > 0 && !f.includes(".")));
-  if (allowed.size === 0) return null;
+  const allowedTop = new Set();
+  const nestedByTop = new Map();
+  for (const fp of allowedFields) {
+    if (typeof fp !== "string" || !fp || fp.length > 128) continue;
+    const segs = fp.split(".");
+    if (segs.length === 0 || segs.length > 8) continue;
+    if (segs.some((s) => !s || s === "__proto__" || s === "prototype" || s === "constructor" || isSensitiveParam(s))) continue;
+    if (segs.length === 1) {
+      allowedTop.add(segs[0]);
+    } else {
+      const head = segs[0];
+      const rest = segs.slice(1).join(".");
+      let set = nestedByTop.get(head);
+      if (!set) { set = new Set(); nestedByTop.set(head, set); }
+      set.add(rest);
+    }
+  }
+  if (allowedTop.size === 0 && nestedByTop.size === 0) return null;
   const kept = [];
   for (const pair of String(rawForm || "").split("&")) {
     if (!pair) continue;
     const idx = pair.indexOf("=");
     const rawKey = idx >= 0 ? pair.slice(0, idx) : pair;
+    const rawVal = idx >= 0 ? pair.slice(idx + 1) : "";
     let decodedKey = rawKey;
     try { decodedKey = decodeURIComponent(rawKey.replace(/\+/g, " ")); } catch (_) {}
-    if (!allowed.has(decodedKey) || isSensitiveParam(decodedKey)) continue;
-    kept.push(pair);
+    if (isSensitiveParam(decodedKey)) continue;
+    if (allowedTop.has(decodedKey)) {
+      kept.push(pair);
+    } else if (nestedByTop.has(decodedKey)) {
+      let decodedVal = rawVal;
+      try { decodedVal = decodeURIComponent(rawVal.replace(/\+/g, " ")); } catch (_) {}
+      const projected = filterJsonByAllowedFields(decodedVal, [...nestedByTop.get(decodedKey)]);
+      if (projected) {
+        kept.push(`${encodeURIComponent(decodedKey)}=${encodeURIComponent(projected)}`);
+      }
+    }
   }
   return kept.length > 0 ? kept.join("&") : null;
 }

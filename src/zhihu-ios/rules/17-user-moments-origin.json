@@ -10,6 +10,12 @@
     ]
   },
   "vars": {
+    "_exactInt": {
+      "expr": "(v => { if (typeof v === 'number') return (Number.isInteger(v) && v >= 0 && v <= 9007199254740991) ? v : undefined; if (typeof v === 'string') { const s = v.trim(); if (/^\\d+(?:,\\d+)*$/.test(s)) { const n = Number(s.replace(/,/g, '')); if (Number.isInteger(n) && n >= 0 && n <= 9007199254740991) return n; } } return undefined; })"
+    },
+    "_ts": {
+      "expr": "(t => (typeof t === 'number' && isFinite(t) && t > 0) ? (t > 1e12 ? Math.floor(t / 1000) : Math.floor(t)) : undefined)"
+    },
     "items": {
       "expr": "(() => { const findTitle = node => { if (!node || typeof node !== 'object') return ''; if (node.id === 'title_isOrigin' && typeof node.text === 'string' && node.text.trim()) return node.text.trim(); if (Array.isArray(node.children)) { for (const ch of node.children) { const t = findTitle(ch); if (t) return t; } } return ''; }; return (Array.isArray(input.response.json.data) ? input.response.json.data : []).map(card => { const b = card && card.extra && card.extra.business_ext_map; if (!b || !b.content_info) return null; const ci = b.content_info; const token = ci.content_token || ci.content_id; if (!token) return null; const title = (ci.detail && ci.detail.title) || findTitle(card) || ''; const rawBody = (ci.detail && (ci.detail.content || ci.detail.summary)) || ''; if (!title && !rawBody) return null; return { b, ci, token: String(token), title, rawBody }; }).filter(Boolean); })()"
     },
@@ -54,7 +60,7 @@
               "expr": "(n.b.author && n.b.author.profile && n.b.author.profile.full_name) || undefined"
             },
             "publishedAt": {
-              "expr": "typeof n.ci.published_at === 'number' && n.ci.published_at > 0 ? n.ci.published_at : undefined"
+              "expr": "vars._ts(n.ci.published_at)"
             },
             "canonicalURL": {
               "expr": "(typeof n.b.router === 'string' && /^https?:\\/\\//.test(n.b.router)) ? n.b.router : vars.urlFor(n.ci.content_type, n.token)"
@@ -90,6 +96,31 @@
           "position": {
             "expr": "index"
           }
+        }
+      ],
+      "each": [
+        {
+          "from": {
+            "expr": "(() => { const v = vars._exactInt(n.b.statistics && (n.b.statistics.up_vote_count ?? n.b.statistics.like_count)); return typeof v === 'number' ? [v] : []; })()"
+          },
+          "as": "lk",
+          "emit": [
+            {
+              "type": "metricSample",
+              "subject": {
+                "model": "post",
+                "id": {
+                  "expr": "vars.kindPrefix(n.ci.content_type) + n.token"
+                }
+              },
+              "name": "likes",
+              "value": {
+                "expr": "lk"
+              },
+              "unit": "count",
+              "precision": "exact"
+            }
+          ]
         }
       ]
     }

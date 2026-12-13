@@ -10,20 +10,29 @@
     "pathTemplate": "/answers/v2/{answerID}"
   },
   "vars": {
+    "_exactInt": {
+      "expr": "(v => { if (typeof v === 'number') return (Number.isInteger(v) && v >= 0 && v <= 9007199254740991) ? v : undefined; if (typeof v === 'string') { const s = v.trim(); if (/^\\d+(?:,\\d+)*$/.test(s)) { const n = Number(s.replace(/,/g, '')); if (Number.isInteger(n) && n >= 0 && n <= 9007199254740991) return n; } } return undefined; })"
+    },
+    "_pubAt": {
+      "expr": "(n => { const t = n.created_time ?? n.created; if (typeof t === 'number' && isFinite(t) && t > 0) return t > 1e12 ? Math.floor(t / 1000) : Math.floor(t); const txt = n.content_end_info && n.content_end_info.create_time_text; if (typeof txt === 'string') { const m = /(\\d{4})-(\\d{2})-(\\d{2})(?:\\s+(\\d{2}):(\\d{2})(?::(\\d{2}))?)?/.exec(txt); if (m) return m[1] + '-' + m[2] + '-' + m[3] + 'T' + (m[4] || '00') + ':' + (m[5] || '00') + ':' + (m[6] || '00') + '+08:00'; } return undefined; })"
+    },
     "_strip": {
       "expr": "(s => typeof s === 'string' ? s.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/(p|div|li|h[1-6]|blockquote)>/gi, '\\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&#39;/g, \"'\").replace(/\\n{3,}/g, '\\n\\n').trim() : '')"
     },
-    "item": {
-      "expr": "(input.response.json && input.response.json.id && (input.response.json.structured_content || input.response.json.excerpt)) ? [input.response.json] : []"
-    },
-    "renderBody": {
-      "expr": "(n => { const segs = (n.structured_content && Array.isArray(n.structured_content.segments)) ? n.structured_content.segments : []; const out = []; for (const s of segs) { if (!s || typeof s !== 'object') continue; if (s.type === 'paragraph' && s.paragraph && s.paragraph.text) out.push(s.paragraph.text); else if (s.type === 'heading' && s.heading && s.heading.text) out.push('#'.repeat(Math.min(6, Math.max(1, s.heading.level || 2))) + ' ' + s.heading.text); else if (s.type === 'blockquote' && s.blockquote && s.blockquote.text) out.push('> ' + s.blockquote.text); else if (s.type === 'list_node' && s.list_node && Array.isArray(s.list_node.items)) { for (const li of s.list_node.items) { if (li && li.text) out.push('- ' + li.text); } } else if (s.type === 'code_block' && s.code_block && s.code_block.content) out.push('```' + (s.code_block.language || '') + '\\n' + s.code_block.content + '\\n```'); else if (s.type === 'hr') out.push('---'); else if (s.type === 'image' && s.image && s.image.description) out.push(s.image.description); } const joined = out.join('\\n\\n').trim(); return joined || (typeof n.excerpt === 'string' ? n.excerpt.trim() : ''); })"
+    "_ts": {
+      "expr": "(t => (typeof t === 'number' && isFinite(t) && t > 0) ? (t > 1e12 ? Math.floor(t / 1000) : Math.floor(t)) : undefined)"
     },
     "extractMedia": {
       "expr": "(n => { const out = [], seen = {}; const clean = u => { if (typeof u !== 'string') return undefined; const s = u.split('?')[0].split('#')[0]; return /^https?:\\/\\//.test(s) ? s : undefined; }; const av = n.author && n.author.avatar && n.author.avatar.avatar_image && n.author.avatar.avatar_image.day; const uid = n.author && (n.author.id || n.author.url_token); const avu = clean(av); if (avu && uid) { const aid = 'avatar:' + String(uid); seen[aid] = 1; out.push({ id: aid, kind: 'image', role: 'avatar', url: avu }); } const segs = (n.structured_content && Array.isArray(n.structured_content.segments)) ? n.structured_content.segments : []; let firstImg = true; for (const s of segs) { if (!s || s.type !== 'image' || !s.image) continue; const raw = (Array.isArray(s.image.original_urls) && s.image.original_urls[0]) || (Array.isArray(s.image.urls) && s.image.urls[0]); const u = clean(raw); const id = String(s.image.original_token || s.image.token || (u ? u.slice(u.lastIndexOf('/') + 1) : '')).slice(0, 128); if (!u || !id || seen[id]) continue; seen[id] = 1; out.push({ id, kind: 'image', role: firstImg ? 'cover' : 'inline', url: u }); firstImg = false; if (out.length >= 32) break; } return out.length ? out : undefined; })"
     },
+    "item": {
+      "expr": "(input.response.json && input.response.json.id && (input.response.json.structured_content || input.response.json.excerpt)) ? [input.response.json] : []"
+    },
     "num": {
       "expr": "(v => typeof v === 'number' && isFinite(v) && v >= 0 ? Math.round(v) : undefined)"
+    },
+    "renderFull": {
+      "expr": "(n => { const segs = (n.structured_content && Array.isArray(n.structured_content.segments)) ? n.structured_content.segments : []; const out = []; for (const s of segs) { if (!s || typeof s !== 'object') continue; if (s.type === 'paragraph' && s.paragraph && s.paragraph.text) out.push(s.paragraph.text); else if (s.type === 'heading' && s.heading && s.heading.text) out.push('#'.repeat(Math.min(6, Math.max(1, s.heading.level || 2))) + ' ' + s.heading.text); else if (s.type === 'blockquote' && s.blockquote && s.blockquote.text) out.push('> ' + s.blockquote.text); else if (s.type === 'list_node' && s.list_node && Array.isArray(s.list_node.items)) { for (const li of s.list_node.items) { if (li && li.text) out.push('- ' + li.text); } } else if (s.type === 'code_block' && s.code_block && s.code_block.content) out.push('```' + (s.code_block.language || '') + '\\n' + s.code_block.content + '\\n```'); else if (s.type === 'hr') out.push('---'); else if (s.type === 'image' && s.image && s.image.description) out.push(s.image.description); } return out.join('\\n\\n').trim(); })"
     }
   },
   "each": [
@@ -32,52 +41,132 @@
         "expr": "vars.item"
       },
       "as": "n",
-      "emit": [
-        {
-          "type": "entity",
-          "model": "post",
-          "id": {
-            "expr": "'answer:' + String(n.id)"
-          },
-          "fields": {
-            "title": {
-              "expr": "(n.question && n.question.title) || undefined"
-            },
-            "body": {
-              "expr": "vars.renderBody(n) || undefined",
-              "completeness": "complete"
-            },
-            "authorName": {
-              "expr": "(n.author && (n.author.fullname || n.author.name)) || undefined"
-            },
-            "canonicalURL": {
-              "expr": "(n.question && n.question.id ? 'https://www.zhihu.com/question/' + String(n.question.id) + '/answer/' : 'https://www.zhihu.com/answer/') + String(n.id)"
-            },
-            "media": {
-              "expr": "vars.extractMedia(n)"
-            },
-            "attribute.likes": {
-              "expr": "vars.num(n.reaction && n.reaction.statistics && n.reaction.statistics.up_vote_count)"
-            },
-            "attribute.collects": {
-              "expr": "vars.num(n.reaction && n.reaction.statistics && n.reaction.statistics.favorites)"
-            },
-            "attribute.comments": {
-              "expr": "vars.num(n.reaction && n.reaction.statistics && n.reaction.statistics.comment_count)"
-            },
-            "attribute.shares": {
-              "expr": "vars.num(n.reaction && n.reaction.statistics && n.reaction.statistics.share_count)"
-            },
-            "attribute.ipLocation": {
-              "expr": "(n.content_end_info && typeof n.content_end_info.ip_info === 'string' && n.content_end_info.ip_info.trim()) ? n.content_end_info.ip_info.trim().slice(0, 64) : undefined"
-            },
-            "publishedAt": {
-              "expr": "(() => { const t = n.created_time ?? n.created ?? n.updated_time; if (typeof t === 'number' && isFinite(t) && t > 1000000000) return t > 1e12 ? Math.floor(t / 1000) : Math.floor(t); const txt = n.content_end_info && (n.content_end_info.create_time_text || n.content_end_info.update_time_text); if (typeof txt === 'string') { const m = /(\\d{4})-(\\d{2})-(\\d{2})\\s+(\\d{2}):(\\d{2})(?::(\\d{2}))?/.exec(txt); if (m) return m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':' + (m[6] || '00') + '+08:00'; } return undefined; })()"
-            }
-          }
-        }
-      ],
       "each": [
+        {
+          "from": {
+            "expr": "vars.renderFull(n) ? [n] : []"
+          },
+          "as": "it",
+          "emit": [
+            {
+              "type": "entity",
+              "model": "post",
+              "id": {
+                "expr": "'answer:' + String(it.id)"
+              },
+              "fields": {
+                "title": {
+                  "expr": "(it.question && it.question.title) || undefined"
+                },
+                "body": {
+                  "expr": "vars.renderFull(it) || undefined",
+                  "completeness": "complete"
+                },
+                "authorName": {
+                  "expr": "(it.author && (it.author.fullname || it.author.name)) || undefined"
+                },
+                "canonicalURL": {
+                  "expr": "(it.question && it.question.id ? 'https://www.zhihu.com/question/' + String(it.question.id) + '/answer/' : 'https://www.zhihu.com/answer/') + String(it.id)"
+                },
+                "media": {
+                  "expr": "vars.extractMedia(it)"
+                },
+                "attribute.likes": {
+                  "expr": "vars.num(it.reaction && it.reaction.statistics && it.reaction.statistics.up_vote_count)"
+                },
+                "attribute.collects": {
+                  "expr": "vars.num(it.reaction && it.reaction.statistics && it.reaction.statistics.favorites)"
+                },
+                "attribute.comments": {
+                  "expr": "vars.num(it.reaction && it.reaction.statistics && it.reaction.statistics.comment_count)"
+                },
+                "attribute.shares": {
+                  "expr": "vars.num(it.reaction && it.reaction.statistics && it.reaction.statistics.share_count)"
+                },
+                "attribute.ipLocation": {
+                  "expr": "(it.content_end_info && typeof it.content_end_info.ip_info === 'string' && it.content_end_info.ip_info.trim()) ? Array.from(it.content_end_info.ip_info.trim()).slice(0, 64).join('') : undefined"
+                },
+                "publishedAt": {
+                  "expr": "vars._pubAt(it)"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "from": {
+            "expr": "vars.renderFull(n) ? [] : [n]"
+          },
+          "as": "it",
+          "emit": [
+            {
+              "type": "entity",
+              "model": "post",
+              "id": {
+                "expr": "'answer:' + String(it.id)"
+              },
+              "fields": {
+                "title": {
+                  "expr": "(it.question && it.question.title) || undefined"
+                },
+                "body": {
+                  "expr": "(typeof it.excerpt === 'string' && it.excerpt.trim()) ? it.excerpt.trim() : undefined",
+                  "completeness": "preview"
+                },
+                "authorName": {
+                  "expr": "(it.author && (it.author.fullname || it.author.name)) || undefined"
+                },
+                "canonicalURL": {
+                  "expr": "(it.question && it.question.id ? 'https://www.zhihu.com/question/' + String(it.question.id) + '/answer/' : 'https://www.zhihu.com/answer/') + String(it.id)"
+                },
+                "media": {
+                  "expr": "vars.extractMedia(it)"
+                },
+                "attribute.likes": {
+                  "expr": "vars.num(it.reaction && it.reaction.statistics && it.reaction.statistics.up_vote_count)"
+                },
+                "attribute.collects": {
+                  "expr": "vars.num(it.reaction && it.reaction.statistics && it.reaction.statistics.favorites)"
+                },
+                "attribute.comments": {
+                  "expr": "vars.num(it.reaction && it.reaction.statistics && it.reaction.statistics.comment_count)"
+                },
+                "attribute.shares": {
+                  "expr": "vars.num(it.reaction && it.reaction.statistics && it.reaction.statistics.share_count)"
+                },
+                "attribute.ipLocation": {
+                  "expr": "(it.content_end_info && typeof it.content_end_info.ip_info === 'string' && it.content_end_info.ip_info.trim()) ? Array.from(it.content_end_info.ip_info.trim()).slice(0, 64).join('') : undefined"
+                },
+                "publishedAt": {
+                  "expr": "vars._pubAt(it)"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "from": {
+            "expr": "(() => { const v = vars._exactInt(n.reaction && n.reaction.statistics && n.reaction.statistics.up_vote_count); return typeof v === 'number' ? [v] : []; })()"
+          },
+          "as": "lk",
+          "emit": [
+            {
+              "type": "metricSample",
+              "subject": {
+                "model": "post",
+                "id": {
+                  "expr": "'answer:' + String(n.id)"
+                }
+              },
+              "name": "likes",
+              "value": {
+                "expr": "lk"
+              },
+              "unit": "count",
+              "precision": "exact"
+            }
+          ]
+        },
         {
           "from": {
             "expr": "((n.third_business && n.third_business.comment && Array.isArray(n.third_business.comment.result)) ? n.third_business.comment.result : []).filter(c => c && c.id && !c.is_delete && vars._strip(c.content)).slice(0, 20)"
@@ -102,7 +191,7 @@
                   "expr": "(c.author && c.author.name) || undefined"
                 },
                 "publishedAt": {
-                  "expr": "typeof c.created_time === 'number' && c.created_time > 0 ? c.created_time : undefined"
+                  "expr": "vars._ts(c.created_time)"
                 },
                 "attribute.authorUserID": {
                   "expr": "(c.author && c.author.id) ? String(c.author.id) : undefined"
@@ -114,7 +203,7 @@
                   "expr": "vars.num(c.child_comment_count)"
                 },
                 "attribute.ipLocation": {
-                  "expr": "(() => { const tag = Array.isArray(c.comment_tag) ? c.comment_tag.find(t => t && t.type === 'ip_info' && typeof t.text === 'string' && t.text.trim()) : undefined; return tag ? tag.text.replace(/^IP\\s*属地\\s*/, '').trim().slice(0, 64) : undefined; })()"
+                  "expr": "(() => { const tag = Array.isArray(c.comment_tag) ? c.comment_tag.find(t => t && t.type === 'ip_info' && typeof t.text === 'string' && t.text.trim()) : undefined; return tag ? Array.from(tag.text.replace(/^IP\\s*属地\\s*/, '').trim()).slice(0, 64).join('') : undefined; })()"
                 },
                 "attribute.isAuthor": {
                   "expr": "c.is_author === true ? true : undefined"
@@ -132,6 +221,31 @@
                   "expr": "'answer:' + String(n.id)"
                 }
               }
+            }
+          ],
+          "each": [
+            {
+              "from": {
+                "expr": "(() => { const v = vars._exactInt(c.like_count); return typeof v === 'number' ? [v] : []; })()"
+              },
+              "as": "lk",
+              "emit": [
+                {
+                  "type": "metricSample",
+                  "subject": {
+                    "model": "comment",
+                    "id": {
+                      "expr": "String(c.id)"
+                    }
+                  },
+                  "name": "likes",
+                  "value": {
+                    "expr": "lk"
+                  },
+                  "unit": "count",
+                  "precision": "exact"
+                }
+              ]
             }
           ]
         }

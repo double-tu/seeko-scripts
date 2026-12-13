@@ -92,7 +92,7 @@
       "collection": {
         "model": "search",
         "id": {
-          "expr": "vars.query ? ('q:' + vars.query) : 'default'"
+          "expr": "vars.query ? ((s => { const a = Array.from(s); if (a.length <= 80) return 'q:' + s; let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return 'q:' + a.slice(0, 72).join('') + '~' + h.toString(16).padStart(8, '0'); })(vars.query)) : 'default'"
         }
       },
       "runID": {

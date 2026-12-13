@@ -11,7 +11,7 @@
   },
   "vars": {
     "items": {
-      "expr": "(() => { const list = Array.isArray(input.response.json && input.response.json.data) ? input.response.json.data : []; const out = [], seen = {}; for (const row of list) { const it = row && row.item; if (!it || !it.id || !it.title) continue; const bt = String((it.share_info && it.share_info.business_type) || it.type || 'question').toLowerCase(); const prefix = (bt === 'article' || bt === 'articles') ? 'article:' : (bt === 'answer' || bt === 'answers') ? 'answer:' : (bt === 'pin' || bt === 'pins') ? 'pin:' : (bt === 'zvideo' || bt === 'zvideos') ? 'zvideo:' : 'question:'; const eid = prefix + String(it.id); if (seen[eid]) continue; seen[eid] = 1; const at = typeof row.action_time === 'number' && row.action_time > 1000000000 ? (row.action_time > 1e12 ? Math.floor(row.action_time / 1000) : Math.floor(row.action_time)) : undefined; const url = typeof it.url === 'string' && /^https?:\\/\\//.test(it.url) ? it.url.split('?')[0] : undefined; const body = (it.foot_line && it.foot_line.content) || it.title; out.push({ eid, title: String(it.title).trim(), body: String(body).trim(), url, at, collects: typeof it.follower_count === 'number' && it.follower_count >= 0 ? Math.round(it.follower_count) : undefined, comments: typeof it.discussion_count === 'number' && it.discussion_count >= 0 ? Math.round(it.discussion_count) : undefined }); } return out.slice(0, 60); })()"
+      "expr": "(() => { const list = Array.isArray(input.response.json && input.response.json.data) ? input.response.json.data : []; const out = [], seen = {}; const num = v => typeof v === 'number' && isFinite(v) && v >= 0 ? Math.round(v) : undefined; for (const row of list) { const it = row && row.item; if (!it || !it.id || !it.title) continue; const bt = String((it.share_info && it.share_info.business_type) || it.type || 'question').toLowerCase(); const prefix = (bt === 'article' || bt === 'articles') ? 'article:' : (bt === 'answer' || bt === 'answers') ? 'answer:' : (bt === 'pin' || bt === 'pins') ? 'pin:' : (bt === 'zvideo' || bt === 'zvideos') ? 'zvideo:' : 'question:'; const eid = prefix + String(it.id); if (seen[eid]) continue; seen[eid] = 1; const rawTs = it.created_time ?? it.created ?? (row.target && (row.target.created_time ?? row.target.created)); const at = (typeof rawTs === 'number' && isFinite(rawTs) && rawTs > 0) ? (rawTs > 1e12 ? Math.floor(rawTs / 1000) : Math.floor(rawTs)) : undefined; const url = typeof it.url === 'string' && /^https?:\\/\\//.test(it.url) ? it.url.split('?')[0] : undefined; const body = (it.foot_line && it.foot_line.content) || it.title; out.push({ eid, title: String(it.title).trim(), body: String(body).trim(), url, at, followers: num(it.follower_count), answers: num(it.answer_count), comments: num(it.comment_count), collects: num(it.collection_count ?? it.favlists_count) }); } return out.slice(0, 60); })()"
     }
   },
   "each": [
@@ -40,6 +40,12 @@
             },
             "publishedAt": {
               "expr": "it.at"
+            },
+            "attribute.followers": {
+              "expr": "it.followers"
+            },
+            "attribute.answers": {
+              "expr": "it.answers"
             },
             "attribute.collects": {
               "expr": "it.collects"

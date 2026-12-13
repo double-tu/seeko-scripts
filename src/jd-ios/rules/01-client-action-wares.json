@@ -7,11 +7,19 @@
     "path": "/client.action",
     "status": [
       200
+    ],
+    "allowedRequestFields": [
+      "functionId",
+      "keyword",
+      "key"
     ]
   },
   "vars": {
     "items": {
-      "expr": "(() => { const cleanUrl = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('?')[0].split('#')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); return u.startsWith('https://') ? u : undefined; }; const dec = (v) => { if (typeof v === 'number' && isFinite(v) && v >= 0) return String(Number(v.toFixed(2))); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v.replace(/,/g, '')); if (m) return m[0]; } return undefined; }; const toInt = (v) => (typeof v === 'number' && isFinite(v) && v >= 0) ? Math.trunc(v) : undefined; const j = input.response.json || {}; const rawList = (j.result && Array.isArray(j.result.wareInfo)) ? j.result.wareInfo : (Array.isArray(j.wareInfoList) ? j.wareInfoList : []); const category = (j.result && Array.isArray(j.result.wareInfo)) ? '京东店内搜索' : '京东推荐商品'; const out = [], seen = {}; for (const w of rawList) { if (!w || typeof w !== 'object') continue; const id = String(w.wareId || w.skuId || '').trim(); const title = typeof w.wname === 'string' ? w.wname.trim() : ''; if (!id || !/^\\d+$/.test(id) || !title || seen[id]) continue; seen[id] = 1; let sku = w.skuId ? String(w.skuId).trim() : undefined; if (!sku && w.extension_id) { if (typeof w.extension_id === 'string') { try { const ex = JSON.parse(w.extension_id); if (ex && ex.sku) sku = String(ex.sku).trim(); } catch (_) {} } else if (typeof w.extension_id === 'object' && w.extension_id.sku) { sku = String(w.extension_id.sku).trim(); } } if (!sku) sku = id; const price = dec(w.jdPrice ?? w.price); const shop = typeof w.shopName === 'string' && w.shopName.trim() ? w.shopName.trim() : undefined; const comments = toInt(w.totalCount ?? w.commentCount); const good = typeof w.good === 'string' && w.good.trim() ? ('好评率 ' + w.good.trim()) : (typeof w.goodRate === 'string' && w.goodRate.trim() ? ('好评率 ' + w.goodRate.trim()) : ''); const sales = typeof w.commentCountText === 'string' && w.commentCountText.trim() ? w.commentCountText.trim() : (comments !== undefined ? (comments + '条评价') : undefined); const body = [price ? ('¥' + price) : '', shop || '', good, sales || ''].filter(Boolean).join(' · ') || title; const img = cleanUrl(w.squareImageUrl || w.imageurl || (Array.isArray(w.imgList) && w.imgList[0])); out.push({ id, sku, title, body, price, shop, sales, comments, category, cover: img, url: 'https://item.m.jd.com/product/' + id + '.html' }); } return out.slice(0, 60); })()"
+      "expr": "(() => { const cleanUrl = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('?')[0].split('#')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); return u.startsWith('https://') ? u : undefined; }; const dec = (v) => { if (typeof v === 'number') return (isFinite(v) && v >= 0) ? String(Number(v.toFixed(2))) : undefined; if (typeof v === 'string') { const s = v.replace(/,/g, '').trim(); if (!s || /(?:^|[^\\d.])-\\s*[¥￥$]?\\s*\\d/.test(s)) return undefined; const m = /\\d+(?:\\.\\d+)?/.exec(s); if (m) { const n = Number(m[0]); if (isFinite(n) && n >= 0) return m[0]; } } return undefined; }; const toInt = (v) => (typeof v === 'number' && isFinite(v) && v >= 0) ? Math.trunc(v) : undefined; const j = input.response.json || {}; const q = (input.request && input.request.query) || {}; const f = (input.request && input.request.form) || {}; const fnId = String(q.functionId || f.functionId || '').trim().toLowerCase(); const rawList = (j.result && Array.isArray(j.result.wareInfo)) ? j.result.wareInfo : (Array.isArray(j.wareInfoList) ? j.wareInfoList : []); const category = (j.result && Array.isArray(j.result.wareInfo)) ? '京东店内搜索' : (/search/.test(fnId) ? '京东商品搜索' : '京东推荐商品'); const out = [], seen = {}; for (const w of rawList) { if (!w || typeof w !== 'object') continue; let sku = (w.skuId !== undefined && w.skuId !== null) ? String(w.skuId).trim() : ''; if (!sku && w.extension_id) { if (typeof w.extension_id === 'string') { try { const ex = JSON.parse(w.extension_id); if (ex && ex.sku) sku = String(ex.sku).trim(); } catch (_) {} } else if (typeof w.extension_id === 'object' && w.extension_id.sku) { sku = String(w.extension_id.sku).trim(); } } const wareId = (w.wareId !== undefined && w.wareId !== null) ? String(w.wareId).trim() : ''; const id = (sku && /^\\d+$/.test(sku)) ? sku : wareId; const title = typeof w.wname === 'string' ? w.wname.trim() : ''; if (!id || !/^\\d+$/.test(id) || !title || seen[id]) continue; seen[id] = 1; if (!sku) sku = id; const price = dec(w.jdPrice ?? w.price); const shop = typeof w.shopName === 'string' && w.shopName.trim() ? w.shopName.trim() : undefined; const comments = toInt(w.totalCount ?? w.commentCount); const good = typeof w.good === 'string' && w.good.trim() ? ('好评率 ' + w.good.trim()) : (typeof w.goodRate === 'string' && w.goodRate.trim() ? ('好评率 ' + w.goodRate.trim()) : ''); const commentTip = typeof w.commentCountText === 'string' && w.commentCountText.trim() ? w.commentCountText.trim() : (comments !== undefined ? (comments + '条评价') : undefined); const body = [price ? ('¥' + price) : '', shop || '', good, commentTip || ''].filter(Boolean).join(' · ') || title; const img = cleanUrl(w.squareImageUrl || w.imageurl || (Array.isArray(w.imgList) && w.imgList[0])); out.push({ id, sku, title, body, price, shop, comments, category, cover: img, url: 'https://item.jd.com/' + id + '.html' }); } return out.slice(0, 60); })()"
+    },
+    "runMeta": {
+      "expr": "(() => { const j = input.response.json || {}; const q = (input.request && input.request.query) || {}; const f = (input.request && input.request.form) || {}; const fnId = String(q.functionId || f.functionId || '').trim().toLowerCase(); const isSearch = !!(j.result && Array.isArray(j.result.wareInfo)) || /search/.test(fnId); const pick = (v) => (typeof v === 'string' && v.trim()) ? v.trim() : undefined; let query = pick(q.keyword) || pick(q.key) || pick(f.keyword) || pick(f.key) || pick(j.keyword) || pick(j.keyWord) || (j.result && (pick(j.result.keyword) || pick(j.result.keyWord))); if (!query && typeof q.body === 'string' && q.body.trim().startsWith('{')) { try { const b = JSON.parse(q.body); query = pick(b && b.keyword) || pick(b && b.key) || pick(b && b.keyWord); } catch (_) {} } return { isSearch, query }; })()"
     }
   },
   "each": [
@@ -47,9 +55,6 @@
             "attribute.shop": {
               "expr": "w.shop"
             },
-            "attribute.sales": {
-              "expr": "w.sales"
-            },
             "attribute.comments": {
               "expr": "w.comments"
             },
@@ -64,7 +69,7 @@
         {
           "type": "memberOccurrence",
           "runID": {
-            "expr": "input.context.sourceRecordId"
+            "expr": "input.context.sourceRecordId + ':action'"
           },
           "member": {
             "model": "post",
@@ -80,20 +85,51 @@
     },
     {
       "from": {
-        "expr": "vars.items.length ? [1] : []"
+        "expr": "vars.items.length && vars.runMeta.isSearch ? [vars.runMeta] : []"
       },
-      "as": "_run",
+      "as": "_srun",
+      "emit": [
+        {
+          "type": "collectionRun",
+          "collection": {
+            "model": "search",
+            "id": {
+              "expr": "_srun.query ? ((s => { const a = Array.from(s); if (a.length <= 80) return 'q:' + s; let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return 'q:' + a.slice(0, 72).join('') + '~' + h.toString(16).padStart(8, '0'); })(_srun.query)) : 'jd-search-ware'"
+            }
+          },
+          "runID": {
+            "expr": "input.context.sourceRecordId + ':action'"
+          },
+          "queryText": {
+            "expr": "_srun.query ? Array.from(_srun.query).slice(0, 1000).join('') : undefined"
+          },
+          "pageContext": {
+            "kind": "search",
+            "title": "京东商品搜索"
+          }
+        }
+      ]
+    },
+    {
+      "from": {
+        "expr": "vars.items.length && !vars.runMeta.isSearch ? [vars.runMeta] : []"
+      },
+      "as": "_frun",
       "emit": [
         {
           "type": "collectionRun",
           "collection": {
             "model": "feed",
             "id": {
-              "expr": "(input.response.json && input.response.json.result && Array.isArray(input.response.json.result.wareInfo)) ? 'jd-search-ware' : 'jd-recommend'"
+              "expr": "'jd-recommend'"
             }
           },
           "runID": {
-            "expr": "input.context.sourceRecordId"
+            "expr": "input.context.sourceRecordId + ':action'"
+          },
+          "pageContext": {
+            "kind": "home",
+            "title": "京东推荐商品"
           }
         }
       ]

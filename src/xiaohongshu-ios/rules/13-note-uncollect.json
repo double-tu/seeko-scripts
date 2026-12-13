@@ -7,6 +7,11 @@
     "path": "/api/sns/v1/note/uncollect",
     "status": [
       200
+    ],
+    "allowedRequestFields": [
+      "note_id",
+      "notes_id",
+      "oid"
     ]
   },
   "each": [

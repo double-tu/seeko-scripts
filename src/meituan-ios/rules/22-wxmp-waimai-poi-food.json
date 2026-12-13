@@ -18,7 +18,7 @@
       "expr": "(u => { if (typeof u !== 'string') return undefined; const s = u.split('?')[0].split('#')[0].split('@')[0].replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(s) ? s : undefined; })"
     },
     "dec": {
-      "expr": "(v => { if (typeof v === 'number' && isFinite(v) && v >= 0) return String(Math.round(v * 100) / 100); if (typeof v === 'string') { const m = /\\d+(?:\\.\\d+)?/.exec(v); if (m) return m[0]; } return undefined; })"
+      "expr": "(v => { if (typeof v === 'number') return (isFinite(v) && v >= 0) ? String(Math.round(v * 100) / 100) : undefined; if (typeof v === 'string') { const s = v.replace(/,/g, '').trim(); if (!s || /(?:^|[^\\d.])-\\s*[¥￥$]?\\s*\\d/.test(s)) return undefined; const m = /\\d+(?:\\.\\d+)?/.exec(s); if (m) { const n = Number(m[0]); if (isFinite(n) && n >= 0) return m[0]; } } return undefined; })"
     },
     "shop": {
       "expr": "(() => { const p = input.response.json && input.response.json.data && input.response.json.data.poi_info; if (!p || typeof p.name !== 'string' || !p.name.trim()) return []; const sid = String(p.poi_id_str || p.wm_poi_id || '').trim(); if (!sid) return []; return [{ sid, p }]; })()"

@@ -31,7 +31,7 @@
   },
   "vars": {
     "items": {
-      "expr": "(() => { const cleanUrl = u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(c) ? c : undefined; }; const m = (input.response.json && input.response.json['0xef84']) || {}; const q = input.request.query || {}; const jMatch = typeof m.jumpUrl === 'string' ? /shopuuid=([A-Za-z0-9]+)/i.exec(m.jumpUrl) : null; const shopId = String(q.shopuuid || (jMatch && jMatch[1]) || '').trim(); const list = Array.isArray(m.shopGuideLines) ? m.shopGuideLines : []; const out = [], seen = {}; list.forEach((g, idx) => { if (!g || typeof g !== 'object') return; const body = String(g.content || '').trim(); const title = String(g.title || '').trim() || Array.from(body.replace(/\\s+/g, ' ')).slice(0, 80).join(''); if (!title && !body) return; const sm = typeof g.schema === 'string' ? /(?:feedid|noteid|id)=(\\d+)/i.exec(g.schema) : null; const id = (sm && sm[1]) ? sm[1] : (shopId ? ('guide-' + shopId + '-' + idx) : ('guide-' + idx)); if (seen[id]) return; seen[id] = 1; const author = typeof g.userName === 'string' && g.userName.trim() ? g.userName.trim() : undefined; const likes = (g.feedPraiseInfo && typeof g.feedPraiseInfo.praiseCnt === 'number' && isFinite(g.feedPraiseInfo.praiseCnt) && g.feedPraiseInfo.praiseCnt >= 0) ? Math.trunc(g.feedPraiseInfo.praiseCnt) : undefined; const cover = cleanUrl(g.icon); const uid = g.feedNewUserId ? String(g.feedNewUserId).trim() : undefined; out.push({ id, title, body: body || title, author, uid, likes, cover }); }); return out.slice(0, 30); })()"
+      "expr": "(() => { const cleanUrl = u => { if (typeof u !== 'string') return undefined; let c = u.split('?')[0].split('#')[0].split('@')[0].replace(/%40.*$/, '').replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(c) ? c : undefined; }; const toExactInt = (v) => { if (typeof v === 'number') return (Number.isInteger(v) && v >= 0 && v <= 9007199254740991) ? v : undefined; if (typeof v === 'string') { const s = v.trim(); if (/^\\d+(?:,\\d+)*$/.test(s)) { const n = Number(s.replace(/,/g, '')); if (Number.isInteger(n) && n >= 0 && n <= 9007199254740991) return n; } } return undefined; }; const m = (input.response.json && input.response.json['0xef84']) || {}; const q = input.request.query || {}; const jMatch = typeof m.jumpUrl === 'string' ? /(?:^|[?&])shopuuid=([A-Za-z0-9]+)/i.exec(m.jumpUrl) : null; const shopId = String(q.shopuuid || (jMatch && jMatch[1]) || '').trim(); const list = Array.isArray(m.shopGuideLines) ? m.shopGuideLines : []; const out = [], seen = {}; list.forEach((g, idx) => { if (!g || typeof g !== 'object') return; const body = String(g.content || '').trim(); const title = String(g.title || '').trim() || Array.from(body.replace(/\\s+/g, ' ')).slice(0, 80).join(''); if (!title && !body) return; const sm = typeof g.schema === 'string' ? /(?:^|[?&])(?:feedid|noteid|id)=(\\d+)/i.exec(g.schema) : null; const id = (sm && sm[1]) ? sm[1] : (shopId ? ('guide-' + shopId + '-' + idx) : ('guide-' + idx)); if (seen[id]) return; seen[id] = 1; const author = typeof g.userName === 'string' && g.userName.trim() ? g.userName.trim() : undefined; const likes = toExactInt(g.feedPraiseInfo && g.feedPraiseInfo.praiseCnt); const cover = cleanUrl(g.icon); const uid = g.feedNewUserId ? String(g.feedNewUserId).trim() : undefined; out.push({ id, title, body: body || title, author, uid, likes, cover }); }); return out.slice(0, 30); })()"
     }
   },
   "each": [
@@ -87,6 +87,31 @@
             "expr": "index"
           }
         }
+      ],
+      "each": [
+        {
+          "from": {
+            "expr": "typeof it.likes === 'number' ? [it.likes] : []"
+          },
+          "as": "lk",
+          "emit": [
+            {
+              "type": "metricSample",
+              "subject": {
+                "model": "post",
+                "id": {
+                  "expr": "'note:' + it.id"
+                }
+              },
+              "name": "likes",
+              "value": {
+                "expr": "lk"
+              },
+              "unit": "count",
+              "precision": "exact"
+            }
+          ]
+        }
       ]
     }
   ],
@@ -96,7 +121,7 @@
       "collection": {
         "model": "shop",
         "id": {
-          "expr": "input.request.query.shopuuid ? ('guidelines:' + String(input.request.query.shopuuid)) : input.context.sourceRecordId"
+          "expr": "(() => { const sid = input.request.query && input.request.query.shopuuid !== undefined ? String(input.request.query.shopuuid).trim() : ''; return sid ? ('guidelines:' + sid) : input.context.sourceRecordId; })()"
         }
       },
       "runID": {

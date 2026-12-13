@@ -10,6 +10,9 @@
     "pathTemplate": "/api/v4/questions/{questionID}"
   },
   "vars": {
+    "_ts": {
+      "expr": "(t => (typeof t === 'number' && isFinite(t) && t > 0) ? (t > 1e12 ? Math.floor(t / 1000) : Math.floor(t)) : undefined)"
+    },
     "items": {
       "expr": "(/^\\/api\\/v4\\/questions\\/(\\d+)$/.test(input.endpoint.path) && input.response.json && input.response.json.id && input.response.json.title) ? [input.response.json] : []"
     },
@@ -23,37 +26,90 @@
         "expr": "vars.items"
       },
       "as": "n",
-      "emit": [
+      "each": [
         {
-          "type": "entity",
-          "model": "post",
-          "id": {
-            "expr": "'question:' + String(n.id)"
+          "from": {
+            "expr": "vars.strip(n.detail) ? [n] : []"
           },
-          "fields": {
-            "title": {
-              "expr": "n.title"
-            },
-            "body": {
-              "expr": "vars.strip(n.detail || n.excerpt || n.except) || undefined",
-              "completeness": "complete"
-            },
-            "authorName": {
-              "expr": "(n.author && n.author.name) || undefined"
-            },
-            "publishedAt": {
-              "expr": "typeof n.created === 'number' && n.created > 0 ? n.created : undefined"
-            },
-            "canonicalURL": {
-              "expr": "'https://www.zhihu.com/question/' + String(n.id)"
-            },
-            "attribute.comments": {
-              "expr": "typeof n.answer_count === 'number' && n.answer_count >= 0 ? Math.round(n.answer_count) : undefined"
-            },
-            "attribute.collects": {
-              "expr": "typeof n.follower_count === 'number' && n.follower_count >= 0 ? Math.round(n.follower_count) : undefined"
+          "as": "it",
+          "emit": [
+            {
+              "type": "entity",
+              "model": "post",
+              "id": {
+                "expr": "'question:' + String(it.id)"
+              },
+              "fields": {
+                "title": {
+                  "expr": "it.title"
+                },
+                "body": {
+                  "expr": "vars.strip(it.detail) || undefined",
+                  "completeness": "complete"
+                },
+                "authorName": {
+                  "expr": "(it.author && it.author.name) || undefined"
+                },
+                "publishedAt": {
+                  "expr": "vars._ts(it.created)"
+                },
+                "canonicalURL": {
+                  "expr": "'https://www.zhihu.com/question/' + String(it.id)"
+                },
+                "attribute.answers": {
+                  "expr": "typeof it.answer_count === 'number' && isFinite(it.answer_count) && it.answer_count >= 0 ? Math.round(it.answer_count) : undefined"
+                },
+                "attribute.followers": {
+                  "expr": "typeof it.follower_count === 'number' && isFinite(it.follower_count) && it.follower_count >= 0 ? Math.round(it.follower_count) : undefined"
+                },
+                "attribute.comments": {
+                  "expr": "typeof it.comment_count === 'number' && isFinite(it.comment_count) && it.comment_count >= 0 ? Math.round(it.comment_count) : undefined"
+                }
+              }
             }
-          }
+          ]
+        },
+        {
+          "from": {
+            "expr": "vars.strip(n.detail) ? [] : [n]"
+          },
+          "as": "it",
+          "emit": [
+            {
+              "type": "entity",
+              "model": "post",
+              "id": {
+                "expr": "'question:' + String(it.id)"
+              },
+              "fields": {
+                "title": {
+                  "expr": "it.title"
+                },
+                "body": {
+                  "expr": "vars.strip(it.excerpt || it.except) || undefined",
+                  "completeness": "preview"
+                },
+                "authorName": {
+                  "expr": "(it.author && it.author.name) || undefined"
+                },
+                "publishedAt": {
+                  "expr": "vars._ts(it.created)"
+                },
+                "canonicalURL": {
+                  "expr": "'https://www.zhihu.com/question/' + String(it.id)"
+                },
+                "attribute.answers": {
+                  "expr": "typeof it.answer_count === 'number' && isFinite(it.answer_count) && it.answer_count >= 0 ? Math.round(it.answer_count) : undefined"
+                },
+                "attribute.followers": {
+                  "expr": "typeof it.follower_count === 'number' && isFinite(it.follower_count) && it.follower_count >= 0 ? Math.round(it.follower_count) : undefined"
+                },
+                "attribute.comments": {
+                  "expr": "typeof it.comment_count === 'number' && isFinite(it.comment_count) && it.comment_count >= 0 ? Math.round(it.comment_count) : undefined"
+                }
+              }
+            }
+          ]
         }
       ]
     }

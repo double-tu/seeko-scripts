@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "jd-ios",
   "name": "京东",
-  "revision": 4,
+  "revision": 5,
   "sourceNamespace": "jd",
   "surface": "ios_app",
   "surfaces": [
@@ -51,7 +51,7 @@
     "comment": {
       "kind": "core.comment",
       "idPrefix": "jd-rate:",
-      "version": 1,
+      "version": 2,
       "fields": {
         "attribute.sku": {
           "kind": "text"
@@ -61,6 +61,10 @@
         },
         "attribute.likes": {
           "kind": "number"
+        },
+        "metric.likes": {
+          "kind": "number",
+          "unit": "count"
         }
       }
     },

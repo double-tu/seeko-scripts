@@ -24,7 +24,7 @@
   },
   "vars": {
     "items": {
-      "expr": "(() => { const toArr = (x) => Array.isArray(x) ? x : (x && typeof x === 'object' ? [x] : []); const toInt = (v) => (typeof v === 'number' && isFinite(v)) ? Math.trunc(v) : undefined; const toDur = (sec) => { if (typeof sec !== 'number' || !isFinite(sec) || sec <= 0) return undefined; const h = Math.floor(sec / 3600); const m = Math.floor((sec % 3600) / 60); const s = Math.floor(sec % 60); const p2 = n => (n < 10 ? '0' : '') + n; return h > 0 ? (h + ':' + p2(m) + ':' + p2(s)) : (m + ':' + p2(s)); }; const toMedia = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('?')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); if (!u.startsWith('https://')) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || 'cover'; return [{ id, kind: 'image', role: 'cover', url: u }]; }; const list = toArr(input.response && input.response.json && input.response.json['1']); const out = [], seen = {}; for (const row of list) { if (!row || typeof row !== 'object') continue; if (row['7'] !== 'av') continue; const id = (row['8'] !== undefined && /^\\d+$/.test(String(row['8']).trim())) ? String(row['8']).trim() : (row['1'] !== undefined ? String(row['1']).trim() : ''); const title = typeof row['3'] === 'string' ? row['3'].trim() : ''; if (!id || !/^\\d+$/.test(id) || !title || seen[id]) continue; seen[id] = 1; const owner = (row['4'] && typeof row['4'] === 'object') ? row['4'] : {}; const author = typeof owner['2'] === 'string' && owner['2'].trim() ? owner['2'].trim() : undefined; const authorUserID = owner['1'] !== undefined ? String(owner['1']).trim() : undefined; const stat = (row['5'] && typeof row['5'] === 'object') ? row['5'] : {}; const views = toInt(stat['2']); const danmaku = toInt(stat['3']); const likes = toInt(stat['10']); const duration = toDur(row['6']); const body = [views !== undefined ? ('播放 ' + views) : '', danmaku !== undefined ? ('弹幕 ' + danmaku) : '', likes !== undefined ? ('点赞 ' + likes) : '', duration ? ('时长 ' + duration) : ''].filter(Boolean).join(' · ') || title; out.push({ id, title, body, author, authorUserID: authorUserID || undefined, views, danmaku, likes, duration, media: toMedia(row['2']), url: 'https://www.bilibili.com/video/av' + id }); if (out.length >= 40) break; } return out; })()"
+      "expr": "(() => { const toArr = (x) => Array.isArray(x) ? x : (x && typeof x === 'object' ? [x] : []); const toInt = (v) => (typeof v === 'number' && isFinite(v)) ? Math.trunc(v) : undefined; const parseExactInt = (v) => { if (typeof v === 'number') return (Number.isInteger(v) && v >= 0 && v <= 9007199254740991) ? v : undefined; if (typeof v === 'string') { const s = v.trim(); if (/^\\d+(?:,\\d+)*$/.test(s)) { const n = Number(s.replace(/,/g, '')); if (Number.isInteger(n) && n >= 0 && n <= 9007199254740991) return n; } } return undefined; }; const toDur = (sec) => { if (typeof sec !== 'number' || !isFinite(sec) || sec <= 0) return undefined; const h = Math.floor(sec / 3600); const m = Math.floor((sec % 3600) / 60); const s = Math.floor(sec % 60); const p2 = n => (n < 10 ? '0' : '') + n; return h > 0 ? (h + ':' + p2(m) + ':' + p2(s)) : (m + ':' + p2(s)); }; const toMedia = (raw) => { if (typeof raw !== 'string') return undefined; let u = raw.trim().split('?')[0]; if (u.startsWith('//')) u = 'https:' + u; if (u.startsWith('http://')) u = 'https://' + u.slice(7); if (!u.startsWith('https://')) return undefined; const id = u.slice(u.lastIndexOf('/') + 1).slice(0, 128) || 'cover'; return [{ id, kind: 'image', role: 'cover', url: u }]; }; const list = toArr(input.response && input.response.json && input.response.json['1']); const out = [], seen = {}; for (const row of list) { if (!row || typeof row !== 'object') continue; if (row['7'] !== 'av') continue; const id = (row['8'] !== undefined && /^\\d+$/.test(String(row['8']).trim())) ? String(row['8']).trim() : (row['1'] !== undefined ? String(row['1']).trim() : ''); const title = typeof row['3'] === 'string' ? row['3'].trim() : ''; if (!id || !/^\\d+$/.test(id) || !title || seen[id]) continue; seen[id] = 1; const owner = (row['4'] && typeof row['4'] === 'object') ? row['4'] : {}; const author = typeof owner['2'] === 'string' && owner['2'].trim() ? owner['2'].trim() : undefined; const authorUserID = owner['1'] !== undefined ? String(owner['1']).trim() : undefined; const stat = (row['5'] && typeof row['5'] === 'object') ? row['5'] : {}; const views = toInt(stat['2']); const danmaku = toInt(stat['3']); const exactLikes = parseExactInt(stat['10']); const likes = exactLikes !== undefined ? exactLikes : toInt(stat['10']); const duration = toDur(row['6']); const body = [views !== undefined ? ('播放 ' + views) : '', danmaku !== undefined ? ('弹幕 ' + danmaku) : '', likes !== undefined ? ('点赞 ' + likes) : '', duration ? ('时长 ' + duration) : ''].filter(Boolean).join(' · ') || title; out.push({ id, title, body, author, authorUserID: authorUserID || undefined, views, danmaku, likes, exactLikes, duration, media: toMedia(row['2']), url: 'https://www.bilibili.com/video/av' + id }); if (out.length >= 40) break; } return out; })()"
     },
     "runGate": {
       "expr": "vars.items.length > 0 ? [1] : []"
@@ -118,6 +118,31 @@
           "position": {
             "expr": "index"
           }
+        }
+      ],
+      "each": [
+        {
+          "from": {
+            "expr": "typeof it.exactLikes === 'number' ? [it.exactLikes] : []"
+          },
+          "as": "lk",
+          "emit": [
+            {
+              "type": "metricSample",
+              "subject": {
+                "model": "post",
+                "id": {
+                  "expr": "'av:' + it.id"
+                }
+              },
+              "name": "likes",
+              "value": {
+                "expr": "lk"
+              },
+              "unit": "count",
+              "precision": "exact"
+            }
+          ]
         }
       ]
     }

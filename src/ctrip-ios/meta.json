@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "ctrip-ios",
   "name": "携程旅行",
-  "revision": 19,
+  "revision": 20,
   "sourceNamespace": "ctrip",
   "surface": "ios_app",
   "surfaces": [
@@ -43,7 +43,7 @@
     "post": {
       "kind": "core.post",
       "idPrefix": "ctrip:",
-      "version": 4,
+      "version": 5,
       "fields": {
         "attribute.price": {
           "kind": "decimal",
@@ -52,6 +52,9 @@
         "attribute.originalPrice": {
           "kind": "decimal",
           "unit": "CNY"
+        },
+        "attribute.currency": {
+          "kind": "text"
         },
         "attribute.score": {
           "kind": "decimal"
@@ -131,11 +134,14 @@
     "room": {
       "kind": "ctrip.room",
       "idPrefix": "room:",
-      "version": 1,
+      "version": 2,
       "fields": {
         "attribute.price": {
           "kind": "decimal",
           "unit": "CNY"
+        },
+        "attribute.currency": {
+          "kind": "text"
         },
         "attribute.schedule": {
           "kind": "text"

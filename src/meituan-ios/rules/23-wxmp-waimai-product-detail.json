@@ -14,20 +14,23 @@
     ]
   },
   "vars": {
-    "item": {
-      "expr": "(() => { const d = input.response.json && input.response.json.data; const pb = d && d.product_base; if (!pb || !pb.id || typeof pb.name !== 'string' || !pb.name.trim()) return []; return [{ id: String(pb.id), pb, pi: d.poi_info || {}, pd: d.product_detail || {}, pc: d.product_comment || {} }]; })()"
-    },
     "cleanURL": {
       "expr": "(u => { if (typeof u !== 'string') return undefined; const s = u.split('?')[0].split('#')[0].split('@')[0].replace(/^http:\\/\\//i, 'https://'); return /^https:\\/\\//.test(s) ? s : undefined; })"
     },
+    "commentsOf": {
+      "expr": "(n => { const out = [], seen = {}; for (const key of ['wm_comments', 'dp_comments']) { const list = (n.pc[key] && Array.isArray(n.pc[key].comment_list)) ? n.pc[key].comment_list : []; for (const c of list) { if (!c || typeof c.comment_content !== 'string' || !c.comment_content.trim()) continue; const cid = String(c.wm_comment_id || c.comment_id || c.id || '').trim(); if (!cid) continue; const eid = (key === 'dp_comments' && !c.wm_comment_id ? 'dp:' : 'wm:') + cid; if (seen[eid]) continue; seen[eid] = 1; out.push({ eid, c, text: c.comment_content.trim() }); } } return out.slice(0, 40); })"
+    },
     "dec": {
-      "expr": "(v => typeof v === 'number' && isFinite(v) && v >= 0 ? String(Math.round(v * 100) / 100) : undefined)"
+      "expr": "(v => { if (typeof v === 'number') return (isFinite(v) && v >= 0) ? String(Math.round(v * 100) / 100) : undefined; if (typeof v === 'string') { const s = v.replace(/,/g, '').trim(); if (!s || /(?:^|[^\\d.])-\\s*[¥￥$]?\\s*\\d/.test(s)) return undefined; const m = /\\d+(?:\\.\\d+)?/.exec(s); if (m) { const n = Number(m[0]); if (isFinite(n) && n >= 0) return m[0]; } } return undefined; })"
+    },
+    "item": {
+      "expr": "(() => { const d = input.response.json && input.response.json.data; const pb = d && d.product_base; if (!pb || !pb.id || typeof pb.name !== 'string' || !pb.name.trim()) return []; return [{ id: String(pb.id), pb, pi: d.poi_info || {}, pd: d.product_detail || {}, pc: d.product_comment || {} }]; })()"
+    },
+    "pickSku": {
+      "expr": "((list, minRaw) => { if (!Array.isArray(list) || !list.length) return null; const t = vars.dec(minRaw), tn = t !== undefined ? Number(t) : NaN; let best = null, bp = Infinity; for (const sk of list) { if (!sk || typeof sk !== 'object') continue; const sp = vars.dec(sk.price); if (sp === undefined) continue; const num = Number(sp); if (!isNaN(tn) && Math.abs(num - tn) < 0.005) return sk; if (num < bp) { bp = num; best = sk; } } return best || (list[0] && typeof list[0] === 'object' ? list[0] : null); })"
     },
     "renderBody": {
-      "expr": "(n => { const lines = []; const price = vars.dec(n.pb.min_sku_price ?? n.pb.min_price); const head = [price !== undefined ? ('¥' + price) : '', n.pb.unit || '', n.pb.month_sale_tips || '', n.pd.packing_charges_tips || ''].filter(Boolean).join(' · '); if (head) lines.push(head); const desc = (n.pd.product_desc && typeof n.pd.product_desc.desc_text === 'string' && n.pd.product_desc.desc_text.trim()) || (typeof n.pb.description === 'string' && n.pb.description.trim()) || ''; if (desc) lines.push(desc); const cp = n.pd.combo_package_info && n.pd.combo_package_info.value_group && Array.isArray(n.pd.combo_package_info.value_group.selectGroupsDesc) ? n.pd.combo_package_info.value_group.selectGroupsDesc : []; for (const g of cp) { if (!g) continue; const items = Array.isArray(g.itemsDesc) ? g.itemsDesc.join(' / ') : ''; if (g.title || items) lines.push('- ' + [g.title, items].filter(Boolean).join('：')); } return lines.join('\\n').trim() || n.pb.name.trim(); })"
-    },
-    "commentsOf": {
-      "expr": "(n => { const out = [], seen = {}; for (const key of ['wm_comments', 'dp_comments']) { const list = (n.pc[key] && Array.isArray(n.pc[key].comment_list)) ? n.pc[key].comment_list : []; for (const c of list) { if (!c || typeof c.comment_content !== 'string' || !c.comment_content.trim()) continue; const cid = String(c.wm_comment_id || c.comment_id || c.id || ''); if (!cid || seen[cid]) continue; seen[cid] = 1; out.push({ cid, c, text: c.comment_content.trim() }); } } return out.slice(0, 40); })"
+      "expr": "(n => { const lines = []; const minRaw = n.pb.min_sku_price ?? n.pb.min_price; const sk = vars.pickSku(n.pb.sku_list, minRaw); const price = vars.dec(minRaw) ?? (sk ? vars.dec(sk.price) : undefined); const head = [price !== undefined ? ('¥' + price) : '', n.pb.unit || '', n.pb.month_sale_tips || '', n.pd.packing_charges_tips || ''].filter(Boolean).join(' · '); if (head) lines.push(head); const desc = (n.pd.product_desc && typeof n.pd.product_desc.desc_text === 'string' && n.pd.product_desc.desc_text.trim()) || (typeof n.pb.description === 'string' && n.pb.description.trim()) || ''; if (desc) lines.push(desc); const cp = n.pd.combo_package_info && n.pd.combo_package_info.value_group && Array.isArray(n.pd.combo_package_info.value_group.selectGroupsDesc) ? n.pd.combo_package_info.value_group.selectGroupsDesc : []; for (const g of cp) { if (!g) continue; const items = Array.isArray(g.itemsDesc) ? g.itemsDesc.join(' / ') : ''; if (g.title || items) lines.push('- ' + [g.title, items].filter(Boolean).join('：')); } return lines.join('\\n').trim() || n.pb.name.trim(); })"
     }
   },
   "each": [
@@ -55,7 +58,7 @@
               "expr": "(typeof n.pi.poi_name === 'string' && n.pi.poi_name.trim()) ? n.pi.poi_name.trim() : undefined"
             },
             "attribute.price": {
-              "expr": "vars.dec(n.pb.min_sku_price ?? n.pb.min_price)"
+              "expr": "(() => { const minRaw = n.pb.min_sku_price ?? n.pb.min_price; const sk = vars.pickSku(n.pb.sku_list, minRaw); return vars.dec(minRaw) ?? (sk ? vars.dec(sk.price) : undefined); })()"
             },
             "attribute.sales": {
               "expr": "(typeof n.pb.month_sale_tips === 'string' && n.pb.month_sale_tips.trim()) ? n.pb.month_sale_tips.trim() : undefined"
@@ -67,10 +70,10 @@
               "expr": "'product'"
             },
             "attribute.originalPrice": {
-              "expr": "vars.dec((Array.isArray(n.pb.sku_list) && n.pb.sku_list[0] && n.pb.sku_list[0].origin_price) ?? n.pb.origin_price)"
+              "expr": "(() => { const minRaw = n.pb.min_sku_price ?? n.pb.min_price; const sk = vars.pickSku(n.pb.sku_list, minRaw); return vars.dec(sk && sk.origin_price !== undefined && sk.origin_price !== null ? sk.origin_price : undefined) ?? vars.dec(n.pb.origin_price); })()"
             },
             "attribute.sku": {
-              "expr": "(Array.isArray(n.pb.sku_list) && n.pb.sku_list[0] && typeof n.pb.sku_list[0].spec === 'string' && n.pb.sku_list[0].spec.trim()) ? n.pb.sku_list[0].spec.trim().slice(0, 80) : undefined"
+              "expr": "(() => { const minRaw = n.pb.min_sku_price ?? n.pb.min_price; const sk = vars.pickSku(n.pb.sku_list, minRaw); return (sk && typeof sk.spec === 'string' && sk.spec.trim()) ? Array.from(sk.spec.trim()).slice(0, 80).join('') : undefined; })()"
             },
             "attribute.comments": {
               "expr": "(n.pc && typeof n.pc.comment_count === 'number' && isFinite(n.pc.comment_count) && n.pc.comment_count >= 0) ? Math.round(n.pc.comment_count) : undefined"
@@ -110,7 +113,7 @@
               "type": "entity",
               "model": "comment",
               "id": {
-                "expr": "'waimai:' + cm.cid"
+                "expr": "cm.eid"
               },
               "fields": {
                 "title": {
@@ -122,6 +125,9 @@
                 },
                 "authorName": {
                   "expr": "(typeof cm.c.user_name === 'string' && cm.c.user_name.trim()) ? cm.c.user_name.trim() : undefined"
+                },
+                "publishedAt": {
+                  "expr": "typeof cm.c.comment_unix_time === 'number' && isFinite(cm.c.comment_unix_time) && cm.c.comment_unix_time > 0 ? (cm.c.comment_unix_time > 1e12 ? Math.floor(cm.c.comment_unix_time / 1000) : cm.c.comment_unix_time) : undefined"
                 },
                 "attribute.authorUserID": {
                   "expr": "(cm.c.wm_user_id || cm.c.user_id) ? String(cm.c.wm_user_id || cm.c.user_id) : undefined"

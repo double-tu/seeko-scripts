@@ -2,7 +2,7 @@
   "format": "seeko.mapping/2",
   "id": "zhihu-ios",
   "name": "知乎",
-  "revision": 15,
+  "revision": 16,
   "sourceNamespace": "zhihu",
   "surface": "ios_app",
   "surfaces": [
@@ -23,7 +23,7 @@
     "post": {
       "kind": "core.post",
       "idPrefix": "zhihu:",
-      "version": 2,
+      "version": 3,
       "fields": {
         "attribute.likes": {
           "kind": "number"
@@ -32,6 +32,12 @@
           "kind": "number"
         },
         "attribute.comments": {
+          "kind": "number"
+        },
+        "attribute.answers": {
+          "kind": "number"
+        },
+        "attribute.followers": {
           "kind": "number"
         },
         "attribute.shares": {
@@ -45,13 +51,17 @@
         },
         "attribute.viewerCollected": {
           "kind": "flag"
+        },
+        "metric.likes": {
+          "kind": "number",
+          "unit": "count"
         }
       }
     },
     "comment": {
       "kind": "core.comment",
       "idPrefix": "comment:",
-      "version": 2,
+      "version": 3,
       "fields": {
         "attribute.authorUserID": {
           "kind": "text"
@@ -73,6 +83,10 @@
         },
         "attribute.isHot": {
           "kind": "flag"
+        },
+        "metric.likes": {
+          "kind": "number",
+          "unit": "count"
         }
       }
     },
